@@ -972,7 +972,10 @@ export class HudController {
     ctx.fillRect(0, 0, W, H);
     const xs = level.buildings.map((b) => b.x);
     const ys = level.buildings.map((b) => b.y);
-    for (const w of level.walls) xs.push(w.x1, w.x2), ys.push(w.y1, w.y2);
+    for (const w of level.walls) {
+      xs.push(w.x1, w.x2);
+      ys.push(w.y1, w.y2);
+    }
     const minX = (xs.length ? Math.min(...xs) : 0) - 30;
     const maxX = (xs.length ? Math.max(...xs) : 800) + 30;
     const minY = (ys.length ? Math.min(...ys) : 0) - 30;
