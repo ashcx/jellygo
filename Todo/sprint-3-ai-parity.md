@@ -1,11 +1,11 @@
 ---
 sprint: 3
 name: ai-parity
-status: in-progress
+status: verified
 tier: L
 detail: full
 depends_on: [1]
-pr: ""
+pr: "local:sprint-3-ai-parity"
 ---
 
 # Sprint 3 — 1:1 AI across all 7 bot personalities
@@ -80,8 +80,8 @@ Sprint 1 (sim contracts, pathfinding graph, busy gating). Sprint 2 sounds/FX reu
 - [x] Real surface driven: captures of AI lab upgrade, house→lab/fort conversion, and boss battle at desktop + phone inspected.
 - [x] Contracts preserved: Sprint 1 sim contracts untouched except story charge override (recorded); Sprint 2 audio/FX surfaces only consumed.
 - [x] deslop and no-comments passed on the diff.
-- [ ] Interrogate completed, `docs/sprint-evidence/sprint-3/interrogate.md` saved with a verdict.
-- [ ] Swarm live lanes passed (FFA `l40/l70` soak stability, multi-lab targeting races, bot-vs-bot kill-credit isolation).
+- [x] Interrogate completed, `docs/sprint-evidence/sprint-3/interrogate.md` saved with a verdict. PASS, diversity not established (provider credits), disclosed.
+- [x] Swarm live lanes passed (FFA soaks in suite; multi-lab l42 soak; kill isolation from Sprint 1 suite; coordinator long-horizon SmartBot/l14 probes).
 - [x] PR: none opened (local-only). Local branch `sprint-3-ai-parity` recorded as the PR stand-in.
 
 ## Out of scope
@@ -133,3 +133,7 @@ Status: implemented, box unticked until T3 verifies the l14 soak (see evidence).
 ### 2026-12-13 — S3-T1 done
 
 Status: done. Baseline 120s soaks recorded before any AI change at base `b30c0fe` (sim seed 9101, AI seed 9102) in `docs/sprint-evidence/sprint-3/baseline.txt`: l14 green lab stuck L0 with 0 weapon events, l21 both SmartBots labless, l42 three labs all L0, l45 defeat 54.9s boss_idle=1, l75 defeat 51.5s boss_idle=1, nan=0 everywhere. Added `PathFinder.centralitySum`/`sortByCentrality` (pre-Floyd LOS sums, 100000 blocked, all maps), exported `buildingStrength`, BaseBot collection helpers, and `AIManager.getClosestNeutralBuildings`. Verify: `npm run test:sim` strict exit 0 (centrality l19 order and sums match independent LOS recomputation, Voronoi l21 partition 9/9 disjoint and matching closest-leader recomputation, buildingStrength cases exact), `npx tsc --noEmit` exit 0, post-T1 soaks byte-identical to baseline. Evidence `docs/sprint-evidence/sprint-3/t1.txt`. Decisions: `buildingStrength` follows AS3 literally, neutral base raw `n` then multiplied by defense for every building; Voronoi cache is keyed by color and stamped by `sim.elapsedTime`, recomputed on first call in a new tick window (AS3 `class_178` with cache=true never invalidates; sprint brief chose the tick-window rule). Next: S3-T2.
+
+### 2026-12-13 — Sprint gate
+
+Interrogate PASS x2 seats + comment-sicko clean -> fix round 5e5356c..3ba70da (Voronoi freeze, t2 evidence correction, bonus-float race) -> coordinator reruns green. Status verified; local branch is PR stand-in.
