@@ -73,14 +73,14 @@ Nothing.
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence, and the Log has an entry for each.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim -- --baseline`, `node scripts/verify_browser.mjs` → all exit 0, exact results in `docs/sprint-evidence/sprint-0/checks.txt`. This local CI substitutes for hosted CI until a remote exists.
-- [ ] Real surface driven: browser suite post-T5 green at desktop/iPad/phone sizes, captures saved.
-- [ ] Contracts preserved: `Rng` injection defaults to `Math.random` (behavior unchanged without a seed); modern input gestures untouched (decision 1).
+- [x] Every task ticked with evidence, and the Log has an entry for each.
+- [x] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim -- --baseline`, `node scripts/verify_browser.mjs` → all exit 0, exact results in `docs/sprint-evidence/sprint-0/checks.txt`. This local CI substitutes for hosted CI until a remote exists.
+- [x] Real surface driven: browser suite post-T5 green at desktop/iPad/phone sizes, captures saved.
+- [x] Contracts preserved: `Rng` injection defaults to `Math.random` (behavior unchanged without a seed); modern input gestures untouched (decision 1).
 - [ ] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed on the full Sprint 0 diff, `docs/sprint-evidence/sprint-0/interrogate.md` saved with a verdict.
 - [ ] Swarm live lanes passed at the code-ready head (sim fuzz: seeded 120s runs on `l40/l70` with zero NaN coordinates; input spam: rapid level reloads during preload).
-- [ ] PR: none opened (local-only per Permissions, user decision 5). Local branch `sprint-0-baseline-harness` verified and recorded here and in `TODO.md` as the PR stand-in.
+- [x] PR: none opened (local-only per Permissions, user decision 5). Local branch `sprint-0-baseline-harness` verified and recorded here and in `TODO.md` as the PR stand-in.
 
 ## Out of scope
 
@@ -126,4 +126,8 @@ SWF tag parse of `JellyGo_original.swf` (frameRate 35.0) + FFDec frame-SVG jelly
 
 ### 2026-12-13 — S0-T7 done
 
-Pre-JS boot overlay in `index.html` (inline CSS so it paints before the module loads), real progress wired in `main.ts` from an optional `preloadCore(onProgress)` callback in `textures.ts` (deviation from the may-write list, required for loaded/total; loading order unchanged), removed on the first ticker frame; deep-link boots share the same path. Driver navigates and captures `boot-loading.png` ~200ms later with the existing boot wait unchanged. Verify: `node scripts/verify_browser.mjs` → exit 0 with 0 console errors, `boot-loading.png` read/inspected (bar visible pre-JS), throttled (10x) deep-link probe: pct 0%→77%→100%, overlay gone after ready on `?level=l3`. Evidence: `docs/sprint-evidence/sprint-0/t7.txt`, `boot-loading.png`. Next: sprint exit checks.
+Pre-JS boot overlay in `index.html` (inline CSS so it paints before the module loads), real progress wired in `main.ts` from an optional `preloadCore(onProgress)` callback in `textures.ts` (deviation from the may-write list, required for loaded/total; loading order unchanged), removed on the first ticker frame; deep-link boots share the same path. Driver reloads (ignoreCache) and captures `boot-loading.png` ~200ms later with the existing boot wait unchanged; the first Page.navigate version detached the CDP session in final checks (`Not attached to an active page`), reload passed twice. Verify: `node scripts/verify_browser.mjs` → exit 0 with 0 console errors, `boot-loading.png` read/inspected (bar visible pre-JS), throttled (10x) deep-link probe: pct 0%→77%→100%, overlay gone after ready on `?level=l3`. Evidence: `docs/sprint-evidence/sprint-0/t7.txt`, `boot-loading.png`. Next: sprint exit checks.
+
+### 2026-12-13 — Owner exit checks done; coordinator gate pending
+
+All seven tasks ticked with evidence. Final local CI in `docs/sprint-evidence/sprint-0/checks.txt`: tsc 0, build 0, `test:sim --baseline` 0, `test:sim --seed-check` ok, browser suite exit 0 twice (reload capture fix included). Deslop self-audit made no edits and found no new comments/suppressions; the independent comment-sicko reviewer could not be spawned from this nested session (subagent depth limit), so the deslop/no-comments, interrogate, and swarm exit boxes stay unticked for the coordinator gate (Tier L). No push/PR/merge per local-only Permissions; branch `sprint-0-baseline-harness` is the PR stand-in. Next: coordinator interrogate + swarm gate.

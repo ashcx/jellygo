@@ -1,5 +1,5 @@
 S0-T7 evidence
-Change: index.html inline #jg-boot-loading overlay (paints before JS) + src/main.ts progress wiring and removal on first ticker frame + driver Page.navigate + 200ms boot-loading.png capture (existing boot wait unchanged). Deviation: src/render/textures.ts gained an optional preloadCore(onProgress) callback (file not in the T7 may-write list) because real loaded/total progress is otherwise unavailable to main.ts; asset loading order unchanged and callback is optional.
+Change: index.html inline #jg-boot-loading overlay (paints before JS) + src/main.ts progress wiring and removal on first ticker frame + driver reload(ignoreCache) + 200ms boot-loading.png capture (existing boot wait unchanged; reload replaced Page.navigate after final checks hit a CDP session detach, suite then passed twice). Deviation: src/render/textures.ts gained an optional preloadCore(onProgress) callback (file not in the T7 may-write list) because real loaded/total progress is otherwise unavailable to main.ts; asset loading order unchanged and callback is optional.
 == npx tsc --noEmit ==
 tsc_exit=0
 == node scripts/verify_browser.mjs ==
