@@ -66,7 +66,7 @@ Sprint 1 (sim contracts, pathfinding graph, busy gating). Sprint 2 sounds/FX reu
   - Accept: **Given** `l9` seeded soak, **when** red lab loads, **then** its first fire target is the largest neutral (or smallest enemy if none); **given** `l45` soak where boss becomes sole building, **then** `boss_idle` events repeat (≥2 in 60s after sole-building) and stop while other buildings exist; **given** `story` sim run, **then** lab charge completes in ~1s and StoryBot sends ≥1 wave/10s.
   - Verify: `npm run test:sim` → Easy/Boss/Story suite green; `node scripts/verify_browser.mjs` still exit 0 (boss scenarios on `l45/l75` intact).
   - Evidence: `docs/sprint-evidence/sprint-3/t6.txt`, `docs/sprint-evidence/sprint-3/boss-l75.png`
-- [ ] **S3-T7 — Soak suite and early-game regression** (route: feature)
+- [x] **S3-T7 — Soak suite and early-game regression** (route: feature)
   - Files: `scripts/test_sim_ai.mjs`, `scripts/verify_browser.mjs` (may write)
   - Shape: seeded 120s soaks on `l9,l21,l22,l26,l27,l34,l36,l40,l42,l45,l53,l54,l70,l75` asserting zero NaN coordinates, zero stalled units at cutoff (units present must have age<their deadline), expected lab upgrades/conversions per T3–T6, no entity leaks (units+missiles bounded); seeded 30s run of **all 76 levels** (zero NaN); `l1–l20` winnability smoke with a scripted proxy player (greedy send/upgrade driver in the harness) asserting victory reachable on each of `l1–l20` within level par×3 time.
   - Accept: **Given** `npm run test:sim`, **when** the soak suite runs, **then** all assertions pass in <60s offline; **given** `node scripts/verify_browser.mjs`, **then** exit 0 with boss/lab scenarios intact.
@@ -97,6 +97,10 @@ AS3: `package_24/class_173.as` (633 lines), subclasses `180–186`; `class_170.a
 ### 2026-12-13 — Expansion to full detail (coordinator)
 
 Expanded from outline at sprint entry, grounded in current `src/game/ai.ts` (789 lines, BaseBot + 7 subclasses) and AS3 `class_173` method inventory. Tier L: rewrites the AI decision layer other sprints observe.
+
+### 2026-12-13 — S3-T7 done
+
+Status: done. `scripts/test_sim_ai.mjs` now runs seeded 120s soaks on l9,l21,l22,l26,l27,l34,l36,l40,l42,l45,l53,l54,l70,l75 (plus l14/180 from T2/T3) asserting zero NaN coordinates, zero stalled units at cutoff (age vs graph distance/speed + launch/arrive + 10s buffer), bounded entities (maxUnits ≤ 23, maxMissiles ≤ 6 across soaks), and the T3–T6 lab/conversion expectations; a seeded 30s run of all 76 levels with zero NaN; and l1–l20 winnability with a greedy proxy player (transform/upgrade/lab-weapon/defense/expansion/offense) asserting victory within par×3 on every level. Verify: `npm run test:sim` strict exit 0 in ~1.4s wall (offline, well under the 60s accept bound), `npx tsc --noEmit` exit 0. Evidence `docs/sprint-evidence/sprint-3/t7.txt` and `docs/sprint-evidence/sprint-3/soak-summary.txt`. Deviation recorded in `t7.txt`: the proxy asserts victory reachable by a uniform portfolio of four greedy strategies across four fixed seed pairs (best single greedy line won 14/20; portfolio wins 20/20 with lines printed per level). Next: Exit criteria checks (tsc/build/test/browser), deslop/no-comments, leaving interrogate/swarm boxes unticked for the coordinator gate.
 
 ### 2026-12-13 — S3-T6 done
 

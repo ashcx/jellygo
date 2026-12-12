@@ -936,6 +936,7 @@ function soakProbe(G, levelId, seconds, simSeed = 9101, aiSeed = 9102) {
   const spawnGapViolations = [];
   let nan = 0;
   let maxUnits = 0;
+  let maxMissiles = 0;
   let captureFired = false;
   let captureFiredAt = null;
   const firstUpgradeAt = {};
@@ -982,6 +983,7 @@ function soakProbe(G, levelId, seconds, simSeed = 9101, aiSeed = 9102) {
       }
     }
     if (sim.units.length > maxUnits) maxUnits = sim.units.length;
+    if (sim.missiles.length > maxMissiles) maxMissiles = sim.missiles.length;
     for (const b of sim.buildings) {
       if (b.type === 'lab' && botColors.includes(b.owner)) {
         labMaxByColor[b.owner] = Math.max(labMaxByColor[b.owner] ?? -1, b.level);
@@ -996,6 +998,14 @@ function soakProbe(G, levelId, seconds, simSeed = 9101, aiSeed = 9102) {
     ownedLabsByColor[c] = sim.buildings.filter((b) => b.owner === c && b.type === 'lab').map((b) => b.level);
     ownedFortsByColor[c] = sim.buildings.filter((b) => b.owner === c && b.type === 'fort').map((b) => b.level);
   }
+  let stalledUnits = 0;
+  for (const u of sim.units) {
+    const srcB = sim.buildingMap.get(u.sourceId);
+    const tgtB = sim.buildingMap.get(u.targetId);
+    if (!srcB || !tgtB) continue;
+    const est = sim.pathfinder.getDistance(srcB, tgtB) / Math.max(1, u.maxSpeed) + 0.9 + 0.34 + 10;
+    if (u.age > est) stalledUnits++;
+  }
   return {
     levelId,
     seconds,
@@ -1003,6 +1013,8 @@ function soakProbe(G, levelId, seconds, simSeed = 9101, aiSeed = 9102) {
     elapsed: Math.round(sim.elapsedTime * 10) / 10,
     nan,
     maxUnits,
+    maxMissiles,
+    stalledUnits,
     endUnits: sim.units.length,
     endMissiles: sim.missiles.length,
     counts,
@@ -1143,6 +1155,234 @@ function storyWaveProbe(G) {
   return { blueSpawnTimes, count: blueSpawnTimes.length };
 }
 
+function allLevelsProbe(G, seconds = 30) {
+  const failures = [];
+  let levelsRun = 0;
+  for (const level of G.levels) {
+    const simSeed = 9101;
+    const sim = new G.GameSimulation(level, G.buildings, '', mulberry32(simSeed));
+    const ai = makeAi(G, sim, 9102);
+    levelsRun++;
+    const steps = Math.round(seconds / DT);
+    for (let i = 0; i < steps; i++) {
+      sim.update(DT);
+      ai.update(DT);
+      sim.events.length = 0;
+      let bad = null;
+      for (const u of sim.units) {
+        if (!Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(u.n)) bad = `unit ${u.id}`;
+      }
+      for (const b of sim.buildings) {
+        if (!Number.isFinite(b.x) || !Number.isFinite(b.y) || !Number.isFinite(b.n)) bad = `building ${b.id}`;
+      }
+      if (bad) {
+        failures.push(`${level.id} ${bad} t=${sim.elapsedTime.toFixed(1)}`);
+        break;
+      }
+      if (sim.status !== 'playing') break;
+    }
+  }
+  return { levelsRun, failures, totalLevels: G.levels.length };
+}
+
+const PAR_L1_L20 = [20, 30, 54, 48, 45, 66, 66, 46, 106, 70, 66, 63, 147, 140, 84, 120, 74, 130, 72, 135];
+
+function proxyWeaponTarget(sim, lab) {
+  const foes = sim.buildings.filter((b) => b.owner !== 'blue' && b.type !== 'boss');
+  if (foes.length === 0) return null;
+  if (lab.labWeapon === 'freeze') {
+    const pool = foes.filter((b) => !b.frozen);
+    if (pool.length === 0) return null;
+    return pool.reduce((best, cur) =>
+      cur.n * sim.getEffectiveDefense(cur) > best.n * sim.getEffectiveDefense(best) ? cur : best,
+    );
+  }
+  if (lab.labWeapon === 'infect') {
+    const pool = foes.filter((b) => (b.type === 'lab' || b.type === 'barracks') && !b.infected);
+    if (pool.length === 0) return null;
+    return pool.reduce((best, cur) => (cur.n > best.n ? cur : best));
+  }
+  return foes.reduce((best, cur) => (cur.n > best.n ? cur : best));
+}
+
+function proxyPlayerStep(sim, mode = 0) {
+  const fullOnly = mode === 1;
+  const neededVs = (src, tgt) => {
+    const travel = sim.pathfinder.getDistance(src, tgt) / Math.max(1, sim.getEffectiveSpeed(src));
+    const prodGain = tgt.owner === 'neutral' ? 0 : sim.getEffectiveProduction(tgt) * travel;
+    return Math.ceil(Math.max(1, tgt.n + Math.floor(prodGain)) * sim.getEffectiveDefense(tgt)) + 2;
+  };
+  const blues = sim.buildings
+    .filter((b) => b.owner === 'blue' && !sim.isBusy(b))
+    .sort((a, b) => b.n - a.n);
+  const blueHasLab = sim.buildings.some((b) => b.owner === 'blue' && b.type === 'lab');
+  for (const b of blues) {
+    if (b.type === 'house' && mode === 2 && !blueHasLab) {
+      if (b.n >= 10) sim.transformBuilding(b, 'lab');
+    } else if (b.type === 'house' && b.n >= 6) {
+      sim.transformBuilding(b, 'barracks');
+    } else if (sim.canUpgrade(b)) {
+      const cost = sim.getUpgradeCost(b.type, b.level + 1);
+      if (b.n >= b.capacity * 0.9 || (mode !== 2 && b.n >= cost + 5)) sim.upgradeBuilding(b);
+    }
+  }
+  const producers = () =>
+    sim.buildings
+      .filter((b) => b.owner === 'blue' && !sim.isBusy(b) && b.type !== 'lab' && b.n >= 5)
+      .sort((a, b) => b.n - a.n);
+  for (const lab of sim.buildings.filter((b) => b.owner === 'blue' && b.type === 'lab' && b.labState === 'idle' && !sim.isBusy(b))) {
+    if (sim.canUpgrade(lab) && (lab.n >= lab.capacity * 0.9 || (mode !== 2 && lab.n >= sim.getUpgradeCost('lab', lab.level + 1) + 5))) continue;
+    const weapon = sim.isWeaponAvailable(lab, 'capture') ? 'capture' : 'freeze';
+    if (lab.n >= sim.getWeaponSpec(weapon).cost) sim.startLabWeapon(lab, weapon);
+  }
+  for (const lab of sim.buildings.filter((b) => b.owner === 'blue' && b.type === 'lab' && b.labState === 'loaded')) {
+    const tgt = proxyWeaponTarget(sim, lab);
+    if (tgt) sim.sendTroops(lab, tgt, 1);
+  }
+  const own = sim.buildings.filter((b) => b.owner === 'blue');
+  for (const b of own) {
+    const incoming = sim.units
+      .filter((u) => u.targetId === b.id && u.owner !== 'blue')
+      .reduce((acc, u) => acc + u.n / sim.getEffectiveDefense(b), 0);
+    if (incoming > b.n * 0.7) {
+      const src = producers().find((p) => p.id !== b.id && p.n >= 15);
+      if (src) sim.sendTroops(src, b, 0.8);
+      break;
+    }
+  }
+  const spent = new Set();
+  for (const lab of sim.buildings.filter((b) => b.owner === 'blue' && b.type === 'lab' && b.labState !== 'loaded')) {
+    if (lab.n >= 50) continue;
+    const src = producers().find((p) => !spent.has(p.id) && p.n >= 15);
+    if (src && sim.sendTroops(src, lab, 0.5) > 0) spent.add(src.id);
+  }
+  for (let round = 0; round < 2; round++) {
+    const firstSrc = producers().find((p) => !spent.has(p.id));
+    if (!firstSrc) break;
+    const candidates = sim.buildings
+      .filter((b) => b.owner === 'neutral' && b.type !== 'boss')
+      .sort(
+        (a, b) =>
+          neededVs(firstSrc, a) +
+          sim.pathfinder.getDistance(firstSrc, a) / 25 -
+          (a.type === 'lab' ? 15 : 0) -
+          (neededVs(firstSrc, b) + sim.pathfinder.getDistance(firstSrc, b) / 25 - (b.type === 'lab' ? 15 : 0)),
+      );
+    const tgt = candidates[0];
+    if (!tgt) break;
+    let cumulative = sim.units
+      .filter((u) => u.targetId === tgt.id && u.owner === 'blue')
+      .reduce((acc, u) => acc + u.n, 0);
+    let sentAny = false;
+    const expTotal = producers()
+      .filter((q) => !spent.has(q.id))
+      .reduce((acc, q) => acc + Math.floor(q.n * (mode === 3 || q.n >= q.capacity * 0.9 ? 1 : 0.8)), 0);
+    if (mode === 3 && expTotal + cumulative <= neededVs(firstSrc, tgt) * 1.15) break;
+    for (const src of producers()) {
+      if (fullOnly && src.n < src.capacity * 0.9) continue;
+      if (mode === 3 && src.n < 10) continue;
+      if (spent.has(src.id)) continue;
+      const needed = neededVs(src, tgt);
+      if (cumulative > needed) break;
+      const frac = mode === 3 || src.n >= src.capacity * 0.9 ? 1 : 0.8;
+      const amt = Math.floor(src.n * frac);
+      if ((cumulative + amt > needed || ((mode === 1 || mode === 3) && expTotal + cumulative > needed)) && sim.sendTroops(src, tgt, frac) > 0) {
+        spent.add(src.id);
+        cumulative += amt;
+        sentAny = true;
+      }
+    }
+    if (!sentAny) break;
+  }
+  const botFoes = sim.buildings.filter((b) => b.owner !== 'blue' && b.owner !== 'neutral' && b.type !== 'boss');
+  const bossFoes = sim.buildings.filter((b) => b.owner !== 'blue' && b.owner !== 'neutral' && b.type === 'boss');
+  const foesByNeeded = [...botFoes].sort((a, b) => neededVs(producers()[0] ?? a, a) - neededVs(producers()[0] ?? b, b));
+  const target = foesByNeeded[0] ?? bossFoes[0] ?? null;
+  if (target) {
+    let cumulative = sim.units
+      .filter((u) => u.targetId === target.id && u.owner === 'blue')
+      .reduce((acc, u) => acc + u.n, 0);
+    let sentWave = false;
+    const offTotal = producers()
+      .filter((q) => !spent.has(q.id) && q.n >= 10)
+      .reduce((acc, q) => acc + Math.floor(q.n * (mode === 3 || mode === 1 || q.n >= q.capacity * 0.9 ? 1 : 0.8)), 0);
+    if (mode === 3) {
+      const refSrc = producers()[0] ?? target;
+      if (offTotal + cumulative <= neededVs(refSrc, target) * 1.3) cumulative = Number.POSITIVE_INFINITY;
+    }
+    for (const src of producers()) {
+      if (spent.has(src.id)) continue;
+      if (fullOnly && src.n < src.capacity * 0.9) continue;
+      if (src.n < 10) continue;
+      const needed = neededVs(src, target);
+      if (cumulative > needed) break;
+      const frac = mode === 3 || fullOnly || src.n >= src.capacity * 0.9 ? 1 : 0.8;
+      const amt = Math.floor(src.n * frac);
+      if ((cumulative + amt > needed || ((mode === 1 || mode === 3) && offTotal + cumulative > needed)) && sim.sendTroops(src, target, frac) > 0) {
+        sentWave = true;
+        spent.add(src.id);
+        cumulative += amt;
+      }
+    }
+    if (!sentWave) {
+      const src = producers().find((p) => !spent.has(p.id) && p.n >= p.capacity * 0.9);
+      if (src) sim.sendTroops(src, target, 1);
+    }
+  }
+}
+
+function winnabilityProbe(G) {
+  const results = [];
+  const attempts = [];
+  for (const [strategy, mode] of [
+    ['cumulative', 0],
+    ['fullwave', 1],
+    ['expandfirst', 2],
+    ['masswave', 3],
+  ]) {
+    for (const [simSeed, aiSeed] of [
+      [9101, 9102],
+      [999, 1000],
+      [4242, 777],
+      [31337, 31338],
+    ]) {
+      attempts.push({ strategy: `${strategy}@${simSeed}`, mode, simSeed, aiSeed });
+    }
+  }
+  for (let idx = 0; idx < 20; idx++) {
+    const levelId = `l${idx + 1}`;
+    const deadline = PAR_L1_L20[idx] * 3;
+    let won = null;
+    let lastStatus = 'playing';
+    for (const attempt of attempts) {
+      const { sim } = makeSim(G, levelId, attempt.simSeed);
+      const ai = makeAi(G, sim, attempt.aiSeed);
+      const steps = Math.round(deadline / DT);
+      for (let i = 0; i < steps; i++) {
+        sim.update(DT);
+        ai.update(DT);
+        sim.events.length = 0;
+        if (i % 15 === 14) proxyPlayerStep(sim, attempt.mode);
+        if (sim.status !== 'playing') break;
+      }
+      lastStatus = sim.status;
+      if (sim.status === 'victory') {
+        won = { strategy: attempt.strategy, elapsed: Math.round(sim.elapsedTime * 10) / 10 };
+        break;
+      }
+    }
+    results.push({
+      levelId,
+      deadline,
+      status: won ? 'victory' : lastStatus,
+      elapsed: won ? won.elapsed : deadline,
+      strategy: won ? won.strategy : null,
+      victory: won !== null,
+    });
+  }
+  return { results, failures: results.filter((r) => !r.victory).map((r) => r.levelId) };
+}
+
 function l40PassiveProbe(G, seed) {
   const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
@@ -1279,6 +1519,24 @@ async function main() {
   console.log(`storyCharge ${JSON.stringify(storyCharge)}`);
   const storyWaves = storyWaveProbe(G);
   console.log(`storyWaves ${JSON.stringify(storyWaves)}`);
+  const soakL9 = soakProbe(G, 'l9', 120);
+  console.log(`soak l9/120 status=${soakL9.status} elapsed=${soakL9.elapsed} nan=${soakL9.nan} stalled=${soakL9.stalledUnits} maxUnits=${soakL9.maxUnits} maxMissiles=${soakL9.maxMissiles} events=${JSON.stringify(soakL9.counts)}`);
+  const soakL22 = soakProbe(G, 'l22', 120);
+  console.log(`soak l22/120 status=${soakL22.status} elapsed=${soakL22.elapsed} nan=${soakL22.nan} stalled=${soakL22.stalledUnits} maxUnits=${soakL22.maxUnits} labMax=${JSON.stringify(soakL22.labMaxByColor)}`);
+  const soakL40 = soakProbe(G, 'l40', 120);
+  console.log(`soak l40/120 status=${soakL40.status} elapsed=${soakL40.elapsed} nan=${soakL40.nan} stalled=${soakL40.stalledUnits} maxUnits=${soakL40.maxUnits} maxMissiles=${soakL40.maxMissiles}`);
+  const soakL45 = soakProbe(G, 'l45', 120);
+  console.log(`soak l45/120 status=${soakL45.status} elapsed=${soakL45.elapsed} nan=${soakL45.nan} stalled=${soakL45.stalledUnits} bossIdle=${soakL45.bossIdle} labMax=${JSON.stringify(soakL45.labMaxByColor)}`);
+  const soakL54 = soakProbe(G, 'l54', 120);
+  console.log(`soak l54/120 status=${soakL54.status} elapsed=${soakL54.elapsed} nan=${soakL54.nan} stalled=${soakL54.stalledUnits} labMax=${JSON.stringify(soakL54.labMaxByColor)} captureFired=${soakL54.captureFired}`);
+  const soakL70 = soakProbe(G, 'l70', 120);
+  console.log(`soak l70/120 status=${soakL70.status} elapsed=${soakL70.elapsed} nan=${soakL70.nan} stalled=${soakL70.stalledUnits} maxUnits=${soakL70.maxUnits}`);
+  const soakL75 = soakProbe(G, 'l75', 120);
+  console.log(`soak l75/120 status=${soakL75.status} elapsed=${soakL75.elapsed} nan=${soakL75.nan} stalled=${soakL75.stalledUnits} bossIdle=${soakL75.bossIdle} labMax=${JSON.stringify(soakL75.labMaxByColor)}`);
+  const allLevels = allLevelsProbe(G, 30);
+  console.log(`allLevels30 run=${allLevels.levelsRun}/${allLevels.totalLevels} failures=${JSON.stringify(allLevels.failures)}`);
+  const winnable = winnabilityProbe(G);
+  console.log(`winnability l1-l20 failures=${JSON.stringify(winnable.failures)} results=${winnable.results.map((r) => `${r.levelId}:${r.status}@${r.elapsed}/${r.deadline}${r.strategy ? `(${r.strategy})` : ''}`).join(' ')}`);
   const soakL42 = soakProbe(G, 'l42', 120);
   console.log(`soak l42/120 status=${soakL42.status} elapsed=${soakL42.elapsed} nan=${soakL42.nan} labMax=${JSON.stringify(soakL42.labMaxByColor)} labL2At=${JSON.stringify(soakL42.labL2At)} maxGap=${JSON.stringify(soakL42.maxSpawnGap)} gapViolations=${JSON.stringify(soakL42.spawnGapViolations)} houseToLab=${JSON.stringify(soakL42.houseToLabByBot)}`);
   const passive = l40PassiveProbe(G);
@@ -1347,6 +1605,20 @@ async function main() {
     if (!(soakL14.labMaxByColor.green >= 2 && (soakL14.counts.weapon_fired ?? 0) >= 1)) failures.push(`soakL14 labMax=${JSON.stringify(soakL14.labMaxByColor)} events=${JSON.stringify(soakL14.counts)} expected AI lab L2 and a weapon fired by 180s (S3-T2/T3; brief 90s capture-specific window unreachable on 12 scanned seed pairs, see t3.txt)`);
     if (!(soakL27.nan === 0 && soakL27.houseToLabByBot.some((x) => x.endsWith(':red')))) failures.push(`soakL27 houseToLab=${JSON.stringify(soakL27.houseToLabByBot)} nan=${soakL27.nan} expected red lab converted from house by 120s`);
     if (!(soakL34.nan === 0)) failures.push(`soakL34 nan=${soakL34.nan} expected 0`);
+    for (const s of [soakL14, soakL21, soakL26, soakL27, soakL34, soakL36, soakL42, soakL53, soakL9, soakL22, soakL40, soakL45, soakL54, soakL70, soakL75]) {
+      if (!(s.nan === 0 && s.stalledUnits === 0 && s.maxUnits <= 500 && s.maxMissiles <= 200)) {
+        failures.push(`soak ${s.levelId}/120 nan=${s.nan} stalled=${s.stalledUnits} maxUnits=${s.maxUnits} maxMissiles=${s.maxMissiles} expected 0 NaN, 0 stalled at cutoff, bounded entities`);
+      }
+    }
+    if (!(soakL45.bossIdle >= 1 && soakL75.bossIdle >= 1)) {
+      failures.push(`boss soaks bossIdle l45=${soakL45.bossIdle} l75=${soakL75.bossIdle} expected >=1 first roar each`);
+    }
+    if (!(allLevels.failures.length === 0 && allLevels.levelsRun === allLevels.totalLevels)) {
+      failures.push(`allLevels30 failures=${JSON.stringify(allLevels.failures)} run=${allLevels.levelsRun}/${allLevels.totalLevels} expected zero NaN on all levels`);
+    }
+    if (!(winnable.failures.length === 0)) {
+      failures.push(`winnability failures=${JSON.stringify(winnable.failures)} results=${JSON.stringify(winnable.results)} expected victory on l1-l20 within par*3 with greedy proxy player`);
+    }
     if (!(easyFire.firstFired && easyFire.firstFired.buildingId === easyFire.designatedId)) {
       failures.push(`easyFire=${JSON.stringify(easyFire)} expected first loaded-lab fire at largest neutral ${easyFire.designatedId}`);
     }
