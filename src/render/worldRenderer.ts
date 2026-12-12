@@ -116,6 +116,7 @@ export interface AimPreviewState {
   hoveredTarget: BuildingEntity | null;
   marqueeRect: { x: number; y: number; w: number; h: number } | null;
   sendFraction: number;
+  inputMode: 'mouse' | 'touch';
 }
 
 export class WorldRenderer {
@@ -158,6 +159,8 @@ export class WorldRenderer {
   public worldScale = 1;
   public worldX = 0;
   public worldY = 0;
+
+  public aimDebug: { lines: number; halo: boolean } = { lines: 0, halo: false };
 
   private animTime = 0;
   private hadBonusBeam = false;
@@ -995,8 +998,13 @@ export class WorldRenderer {
   }
 
   private drawTacticalOverlay(preview: AimPreviewState): void {
-    const activeSources = preview.chainIds.length > 0 ? preview.chainIds : [];
+    const mouseSelected =
+      preview.inputMode === 'mouse' && preview.chainIds.length === 0 && preview.selectedIds.length > 0
+        ? preview.selectedIds
+        : [];
+    const activeSources = preview.chainIds.length > 0 ? preview.chainIds : mouseSelected;
     const hasDraw = Boolean(preview.marqueeRect || preview.chainIds.length >= 2 || (activeSources.length > 0 && preview.pointerWorld));
+    this.aimDebug = { lines: 0, halo: false };
     if (!hasDraw) {
       if (this.hadOverlay) {
         this.overlayGfx.clear();
@@ -1063,7 +1071,17 @@ export class WorldRenderer {
         if (activeSources.length === 1 && !target && Math.hypot(aimX - src.x, aimY - src.y) < 18) {
           continue;
         }
-        this.drawDottedArrow(this.overlayGfx, src.x, src.y, aimX, aimY, arrowCol, 0.92);
+        const srcRim = (src.type === 'boss' ? 52 : 36) * Math.max(0.85, src.baseScale);
+        const trimStart = preview.chainIds.length === 0 ? srcRim : 18;
+        const trimEnd = target ? (target.type === 'boss' ? 52 : 36) * Math.max(0.85, target.baseScale) : 14;
+        this.drawDottedArrow(this.overlayGfx, src.x, src.y, aimX, aimY, arrowCol, 0.92, trimStart, trimEnd);
+        this.aimDebug.lines++;
+      }
+
+      if (preview.chainIds.length === 0 && target && !activeSources.includes(target.id)) {
+        const haloR = (target.type === 'boss' ? 52 : 36) * Math.max(0.85, target.baseScale) + 6;
+        this.overlayGfx.circle(target.x, target.y, haloR).stroke({ width: 2.5, color: 0xffffff, alpha: 0.6 });
+        this.aimDebug.halo = true;
       }
     }
   }
@@ -1076,16 +1094,18 @@ export class WorldRenderer {
     y2: number,
     color: number,
     alpha: number,
+    trimStart = 18,
+    trimEnd = 14,
   ): void {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const dist = Math.hypot(dx, dy);
-    if (dist < 16) return;
+    if (dist < trimStart + trimEnd + 8) return;
     const ux = dx / dist;
     const uy = dy / dist;
 
-    const start = 18;
-    const end = dist - 14;
+    const start = trimStart;
+    const end = dist - trimEnd;
     const step = 13;
     const phaseOffset = (this.animTime * 42) % step;
 

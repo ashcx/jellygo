@@ -1,0 +1,10 @@
+S2-T1 mouse aim lines (base ce2c852)
+
+Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs (after npm run build)
+Result: exit 0, ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+New assertions:
+✓ S2-T1 mouse aim line + halo over hovered enemy: { lines: 1, halo: true, hovered: 'l9_b1' }
+✓ S2-T1 mouse aim line follows cursor over empty space: { lines: 1, halo: false }
+✓ S2-T1 touch tap-select renders no aim line: { lines: 0, halo: false }
+Screenshot aim-lines-desktop.png inspected: dotted line runs rim-to-rim from selected blue barracks to hovered enemy with 0.6-alpha halo ring; no text clipping or overlap defects found (hovered enemy sits at the screen edge by level design).
+Full run log: t1-run.log in this directory (regenerated screenshots polish_*.png in same dir are driver byproducts, not committed evidence).

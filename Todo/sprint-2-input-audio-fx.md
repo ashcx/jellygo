@@ -20,9 +20,9 @@ in the original z-order.
 
 ## Entry criteria
 
-- [ ] Sprint 1 verified; frozen contracts (`busyTimer`, phases, `SimEvent`) live in `src/game/types.ts`.
-- [ ] All 18 missing named SWF mp3s inventoried from `decompiled/sounds/` (47 named total).
-- [ ] Baseline: `node scripts/verify_browser.mjs` green at Sprint 1 head, saved to evidence.
+- [x] Sprint 1 verified; frozen contracts (`busyTimer`, phases, `SimEvent`) live in `src/game/types.ts`.
+- [x] All 18 missing named SWF mp3s inventoried from `decompiled/sounds/` (47 named total).
+- [x] Baseline: `node scripts/verify_browser.mjs` green at Sprint 1 head, saved to evidence.
 
 ## Depends on
 
@@ -30,7 +30,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
 
 ## Tasks
 
-- [ ] **S2-T1 — Mouse aim lines for tap-selected buildings** (route: feature)
+- [x] **S2-T1 — Mouse aim lines for tap-selected buildings** (route: feature)
   - Files: `src/render/worldRenderer.ts`, `src/ui/inputController.ts`, `scripts/verify_browser.mjs` (may write)
   - Shape: extend `drawTacticalOverlay` so in mouse mode, lines run from every `selectedIds` building to the cursor (rim-to-rim when hovering a building) reusing the existing dotted-arrow renderer; target halo at 0.6 alpha on the hovered building (AS3 `class_193` magnitudes). Touch mode unchanged: no persistent line after tap (chain-drag arrows only).
   - Accept: **Given** a mouse click-select on `l9` (no drag), **when** the pointer moves across the map, **then** a line from the building follows the cursor and snaps rim-to-rim + halo over a hovered enemy; **given** touch tap-select, **then** no line renders.
@@ -101,3 +101,6 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — S2-T1 mouse aim lines
+Status: done. `AimPreviewState.inputMode` from InputController; `drawTacticalOverlay` draws rim-to-rim dotted arrows from every mouse-mode `selectedIds` building to cursor/hovered building reusing `drawDottedArrow` (trimmed at both rims), halo stroke alpha 0.6 on hovered non-selected building; touch mode unchanged (no line after tap, chain-drag arrows only). `renderer.aimDebug {lines, halo}` is the driver-observable state. Baseline at ce2c852: `npx tsc --noEmit` 0, `npm run test:sim` ok. Verify: `JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs` exit 0 (one flaky Chrome attach failure before green rerun, unrelated infra). Evidence: `docs/sprint-evidence/sprint-2/t1.txt`, `aim-lines-desktop.png` inspected, no text placement defects. Next: S2-T2.
