@@ -104,7 +104,6 @@ export class AssetRegistry {
   public bakedFills = new Map<string, Texture>();
   public hats = new Map<string, Texture>();
   public sprites = new Map<string, Texture>();
-  /** Fort missile body per owner: the SWF fill (#b70000) recoloured like Flash's ColorTransform. */
   public missiles = new Map<FactionColor, Texture>();
   public missileGloss!: Texture;
   public glowTex!: Texture;
