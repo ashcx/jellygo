@@ -319,7 +319,8 @@ export class HudController {
     if (this.modalOpen !== 'none') return;
     this.modalOpen = 'restart';
     this.restartPopEl.classList.remove('hidden');
-    document.addEventListener('pointerdown', this.onRestartOutside, true);
+    // Bubble phase so canvas pointerdown handlers still see the open modal and stay gated.
+    document.addEventListener('pointerdown', this.onRestartOutside);
     this.cb.onRestartConfirmOpen();
   }
 
@@ -327,7 +328,7 @@ export class HudController {
     if (this.modalOpen !== 'restart') return;
     this.modalOpen = 'none';
     this.restartPopEl.classList.add('hidden');
-    document.removeEventListener('pointerdown', this.onRestartOutside, true);
+    document.removeEventListener('pointerdown', this.onRestartOutside);
     if (confirmed) {
       this.cb.onRestartConfirmed();
     } else {
@@ -351,7 +352,7 @@ export class HudController {
     this.sim = sim;
     this.modalOpen = 'none';
     this.restartPopEl.classList.add('hidden');
-    document.removeEventListener('pointerdown', this.onRestartOutside, true);
+    document.removeEventListener('pointerdown', this.onRestartOutside);
     this.resultShown = false;
     this.modalBackdrop.classList.add('hidden');
     this.lastRadialKey = '';
