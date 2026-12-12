@@ -6,12 +6,17 @@ Commands:
     reinforcePop l21 {"sourceId":"l21_b2","labId":"l21_b1","fortId":"l21_b3","firstLabSpawnAt":14.7,"burstTargets":["l21_b1"],"burstOnlyLab":true}
     plus all Sprint 1/2 suites and T1 centrality/Voronoi/strength suites still green.
   npx tsc --noEmit -> exit 0
-Method_78 return decision:
-  Decompiled class_173.method_78 ends `return _loc4_` where _loc4_ is the Number best-score
-  (init Number.MAX_VALUE) and _loc8_ is the building assigned on every score improvement.
-  The declared return type is class_125 and every caller uses the result as a building
-  (method_81/move.dispatch targets in expand, SmartBot think). Returning the score would
-  make all callers no-ops. Port returns the scored pick (_loc8_). Distinguishing probe:
+Method_78 return decision (corrected in fix round; earlier text here misstated the return):
+  Decompiled class_173.method_78 returns _loc8_ at line 361 (`return _loc8_;`), the
+  class_125 building assigned on every score improvement (line 356). _loc4_ is the Number
+  best-score accumulator (init Number.MAX_VALUE, line 347), updated alongside _loc8_ and
+  never returned. The declared return type is class_125 (line 337), as is the early
+  `return null`. Every caller uses the result as a building: class_173 expand (line 141,
+  method_81 target), class_183 SmartBot think (line 52), SmartBot expand (line 79) and
+  expansionIsPossible (line 122), class_185 DefenseBot expand (lines 209, 214) and
+  class_186 Easy think (line 82, method_81 target). Port scoreAndPickTarget likewise
+  returns the scored pick (`best`, the _loc8_ analogue) or null (ai.ts scoreAndPickTarget).
+  Code is unchanged by this correction. Distinguishing probe:
   base expand relies on method_78 on l14/l36 (green/black captured neutrals in soaks only
   if a building is returned); T1/T2 suites keep those captures green.
 Freeze pick deviation from brief paraphrase:
