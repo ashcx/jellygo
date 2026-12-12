@@ -1042,6 +1042,107 @@ function soakProbe(G, levelId, seconds, simSeed = 9101, aiSeed = 9102) {
   };
 }
 
+function easyLabFireProbe(G) {
+  const { sim } = makeSim(G, 'l9', 12001);
+  const ai = makeAi(G, sim, 12002);
+  const lab = sim.buildings.find((b) => b.owner === 'red' && b.type === 'fort');
+  applyCfgTo(G, sim, lab, 'lab', 0);
+  lab.n = 40;
+  lab.labState = 'loaded';
+  lab.labWeapon = 'freeze';
+  lab.labWeaponCost = 25;
+  for (const b of sim.buildings) {
+    b.baseProduction = 0;
+    b.bonusProduction = 0;
+  }
+  const designated = sim.buildings.find((b) => b.owner === 'neutral');
+  for (const b of sim.buildings) {
+    if (b.owner === 'neutral') b.n = b === designated ? 33 : 5;
+    if (b.owner === 'red' && b.type === 'barracks') b.n = 3;
+  }
+  let firstFired = null;
+  const steps = Math.round(45 / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    ai.update(DT);
+    for (const e of sim.events) {
+      if (e.type === 'weapon_fired' && firstFired === null) {
+        firstFired = { buildingId: e.buildingId, weapon: e.weapon, owner: e.owner, t: sim.elapsedTime };
+      }
+    }
+    sim.events.length = 0;
+    if (firstFired && sim.elapsedTime > firstFired.t + 0.1) break;
+  }
+  return { designatedId: designated.id, designatedType: designated.type, firstFired };
+}
+
+function bossRoarProbe(G, sole, seconds) {
+  const { sim } = makeSim(G, 'l45', 12001);
+  const ai = makeAi(G, sim, 12002);
+  const boss = sim.buildings.find((b) => b.type === 'boss');
+  boss.n = 10;
+  for (const b of sim.buildings) {
+    b.baseProduction = 0;
+    b.bonusProduction = 0;
+  }
+  let keptFort = null;
+  for (const b of sim.buildings) {
+    if (b.owner === 'red' && b.id !== boss.id) {
+      if (!sole && !keptFort && b.type === 'fort') {
+        keptFort = b;
+        b.n = 20;
+      } else {
+        b.owner = 'blue';
+      }
+    }
+  }
+  const times = [];
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    ai.update(DT);
+    for (const e of sim.events) if (e.type === 'boss_idle') times.push(Math.round(sim.elapsedTime * 10) / 10);
+    sim.events.length = 0;
+    if (sim.status !== 'playing') break;
+  }
+  return { count: times.length, times, keptFortId: keptFort ? keptFort.id : null };
+}
+
+function storyChargeProbe(G) {
+  const { sim } = makeSim(G, 'story', 12001);
+  const charges = {
+    freeze: sim.getWeaponSpec('freeze').charge,
+    infect: sim.getWeaponSpec('infect').charge,
+    capture: sim.getWeaponSpec('capture').charge,
+  };
+  const lab = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'lab');
+  lab.n = 60;
+  const started = sim.startLabWeapon(lab, 'freeze');
+  step(sim, null, 1.2);
+  return { charges, started, stateAfter: lab.labState, storyDemoDefault: sim.storyDemo };
+}
+
+function storyWaveProbe(G) {
+  const { sim } = makeSim(G, 'story', 12001);
+  const ai = makeAi(G, sim, 12002);
+  const seen = new Set();
+  const blueSpawnTimes = [];
+  const steps = Math.round(20 / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    ai.update(DT);
+    sim.events.length = 0;
+    for (const u of sim.units) {
+      if (!seen.has(u.id)) {
+        seen.add(u.id);
+        if (u.owner === 'blue') blueSpawnTimes.push(Math.round(sim.elapsedTime * 10) / 10);
+      }
+    }
+    if (sim.status !== 'playing') break;
+  }
+  return { blueSpawnTimes, count: blueSpawnTimes.length };
+}
+
 function l40PassiveProbe(G, seed) {
   const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
@@ -1168,6 +1269,16 @@ async function main() {
     });
   }
   console.log(`centrality l36 houseRanks=${JSON.stringify(l36HouseRank)}`);
+  const easyFire = easyLabFireProbe(G);
+  console.log(`easyFire l9 ${JSON.stringify(easyFire)}`);
+  const bossSole = bossRoarProbe(G, true, 60);
+  console.log(`bossSole l45 ${JSON.stringify(bossSole)}`);
+  const bossAccompanied = bossRoarProbe(G, false, 30);
+  console.log(`bossAccompanied l45 ${JSON.stringify(bossAccompanied)}`);
+  const storyCharge = storyChargeProbe(G);
+  console.log(`storyCharge ${JSON.stringify(storyCharge)}`);
+  const storyWaves = storyWaveProbe(G);
+  console.log(`storyWaves ${JSON.stringify(storyWaves)}`);
   const soakL42 = soakProbe(G, 'l42', 120);
   console.log(`soak l42/120 status=${soakL42.status} elapsed=${soakL42.elapsed} nan=${soakL42.nan} labMax=${JSON.stringify(soakL42.labMaxByColor)} labL2At=${JSON.stringify(soakL42.labL2At)} maxGap=${JSON.stringify(soakL42.maxSpawnGap)} gapViolations=${JSON.stringify(soakL42.spawnGapViolations)} houseToLab=${JSON.stringify(soakL42.houseToLabByBot)}`);
   const passive = l40PassiveProbe(G);
@@ -1236,6 +1347,17 @@ async function main() {
     if (!(soakL14.labMaxByColor.green >= 2 && (soakL14.counts.weapon_fired ?? 0) >= 1)) failures.push(`soakL14 labMax=${JSON.stringify(soakL14.labMaxByColor)} events=${JSON.stringify(soakL14.counts)} expected AI lab L2 and a weapon fired by 180s (S3-T2/T3; brief 90s capture-specific window unreachable on 12 scanned seed pairs, see t3.txt)`);
     if (!(soakL27.nan === 0 && soakL27.houseToLabByBot.some((x) => x.endsWith(':red')))) failures.push(`soakL27 houseToLab=${JSON.stringify(soakL27.houseToLabByBot)} nan=${soakL27.nan} expected red lab converted from house by 120s`);
     if (!(soakL34.nan === 0)) failures.push(`soakL34 nan=${soakL34.nan} expected 0`);
+    if (!(easyFire.firstFired && easyFire.firstFired.buildingId === easyFire.designatedId)) {
+      failures.push(`easyFire=${JSON.stringify(easyFire)} expected first loaded-lab fire at largest neutral ${easyFire.designatedId}`);
+    }
+    if (!(bossSole.count >= 2)) failures.push(`bossSole=${JSON.stringify(bossSole)} expected >=2 boss_idle in 60s while boss is sole building`);
+    if (!(bossAccompanied.count === 1)) failures.push(`bossAccompanied=${JSON.stringify(bossAccompanied)} expected exactly 1 boss_idle (first roar only) while other buildings exist`);
+    if (!(storyCharge.charges.freeze === 1 && storyCharge.charges.infect === 1 && storyCharge.charges.capture === 1 && storyCharge.started && storyCharge.stateAfter === 'loaded' && storyCharge.storyDemoDefault === false)) {
+      failures.push(`storyCharge=${JSON.stringify(storyCharge)} expected charge=1 on story, loaded after ~1s, storyDemo default false`);
+    }
+    if (!(storyWaves.count >= 1 && storyWaves.blueSpawnTimes[0] <= 10)) {
+      failures.push(`storyWaves=${JSON.stringify(storyWaves)} expected StoryBot first wave within 10s`);
+    }
     if (!(soakL26.nan === 0 && soakL26.houseConversions.some((x) => x.includes('->green/fort')) && soakL26.houseConversions.some((x) => x.includes('->green/barracks')))) {
       failures.push(`soakL26 conversions=${JSON.stringify(soakL26.houseConversions)} expected green house->fort (think) and house->barracks conversions by 120s (blue owns no house on l26, brief 60s condition vacuous)`);
     }

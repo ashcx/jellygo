@@ -36,8 +36,8 @@ abstract class BaseBot {
   protected readonly sim: GameSimulation;
   protected readonly rng: Rng;
   public readonly color: FactionColor;
-  private timer = 0;
-  private interval = 0.5;
+  protected timer = 0;
+  protected interval = 0.5;
   protected state: 'evaluate' | 'think' | 'expand' | 'baseExpand' | 'regenerate' | 'attack' | 'rage' = 'evaluate';
   private stateDuration = 0;
   private readonly voronoi: VoronoiProvider;
@@ -569,16 +569,13 @@ class EasyBot extends BaseBot {
       } else if (lab.labState === 'loaded') {
         if (this.readyLabTimer === 0) this.readyLabTimer = this.sim.elapsedTime;
         if (this.sim.elapsedTime - this.readyLabTimer > 30) {
-          const tgt = this.largest(this.otherBuildings().filter((b) => b.owner !== 'neutral')) ?? this.weakest(this.nonNeutralEnemies());
+          const neutrals = this.sim.buildings.filter((b) => b.owner === 'neutral');
+          const tgt = this.largest(neutrals) ?? this.smallest(this.nonNeutralEnemies());
           if (tgt) this.sim.sendTroops(lab, tgt, 1);
           this.readyLabTimer = 0;
         }
       }
-      this.reinforceList(
-        own.filter((b) => b.type === 'barracks' && b.n >= b.capacity * 0.5),
-        [lab],
-        0.8,
-      );
+      this.reinforceList(this.fullBuildings(this.byType(own, 'barracks'), 0.5), [lab], 0.8);
     }
 
     const tgt = this.scoreAndPickTarget(src, this.otherBuildings(), src.n);
@@ -985,6 +982,7 @@ class SmartBot extends BaseBot {
 class BossBot extends BaseBot {
   private bossId: string | null = null;
   private roared = false;
+  private roarCounter = 15;
 
   protected override evaluate(): void {
     if (!this.bossId) {
@@ -1012,9 +1010,17 @@ class BossBot extends BaseBot {
     }
 
     const own = [...this.ownBuildings()].sort(
-      (a, b) => this.sim.pathfinder.getDistance(a, boss) - this.sim.pathfinder.getDistance(b, boss),
+      (a, b) => Math.trunc(dist2D(a.x, a.y, boss.x, boss.y) - dist2D(b.x, b.y, boss.x, boss.y) + 0.5),
     );
-    for (const l of own.filter((b) => b.type === 'lab')) {
+    if (own.length === 1 && own[0].id === boss.id) {
+      if (this.roarCounter > 15) {
+        this.roarCounter = 0;
+        this.sim.events.push({ type: 'boss_idle', x: boss.x, y: boss.y, owner: this.color });
+      } else {
+        this.roarCounter++;
+      }
+    }
+    for (const l of this.byType(own, 'lab')) {
       this.operateLab(l);
     }
     for (const b of own) {
@@ -1033,11 +1039,34 @@ class BossBot extends BaseBot {
 }
 
 class StoryBot extends BaseBot {
+  constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random, voronoi?: VoronoiProvider) {
+    super(sim, color, rng, voronoi);
+    this.interval = 1;
+    this.timer = 1;
+  }
+
   protected override evaluate(): void {
     this.setState('think', 10);
   }
+
   protected override think(): void {
-    this.expand();
+    const own = this.ownBuildings();
+    if (own.length === 0) return;
+    const firstEnemy = this.nonNeutralEnemies()[0] ?? null;
+    if (firstEnemy) {
+      for (const b of this.fullBuildings(this.byType(own, 'barracks'), 0.9)) {
+        this.sim.sendTroops(b, firstEnemy, 1);
+      }
+    }
+    for (const lab of this.byType(own, 'lab')) {
+      if (lab.labState === 'idle') {
+        this.sim.startLabWeapon(lab, this.sim.isWeaponAvailable(lab, 'capture') ? 'capture' : 'freeze');
+      } else if (lab.labState === 'loaded') {
+        const fort = this.closestTo(this.byType(this.nonNeutralEnemies(), 'fort'), lab);
+        if (fort) this.sim.sendTroops(lab, fort, 1);
+        break;
+      }
+    }
   }
 }
 
