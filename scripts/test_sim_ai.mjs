@@ -574,6 +574,42 @@ function bonusTimingProbe(G) {
   return out;
 }
 
+function avoidanceProbe(G) {
+  function run(obstacleType) {
+    const { sim } = makeSim(G, 'l75', BASELINE_SEEDS.routing);
+    const src = sim.buildings.find((b) => b.owner === 'blue');
+    const obstacle = sim.buildings.find((b) => b.type === obstacleType);
+    const tgt = sim.buildings.find((b) => b.type === 'fort' && b.id !== obstacle.id) ?? sim.buildings.find((b) => b.id !== obstacle.id && b.id !== src.id);
+    const keep = [src.id, obstacle.id, tgt.id];
+    parkOthers(sim, keep);
+    src.x = 200;
+    src.y = 300;
+    src.n = 100;
+    src.baseProduction = 0;
+    obstacle.x = 450;
+    obstacle.y = 300;
+    obstacle.baseProduction = 0;
+    tgt.x = 700;
+    tgt.y = 300;
+    tgt.n = 5;
+    tgt.baseProduction = 0;
+    const obstacleRadius = sim.getBuildingVisualRadius(obstacle);
+    const sent = sim.sendTroops(src, tgt, 0.5);
+    let minDist = Number.MAX_VALUE;
+    let arrived = false;
+    for (let i = 0; i < Math.round(30 / DT); i++) {
+      sim.update(DT);
+      if (sim.events.length > 0) sim.events.length = 0;
+      const u = sim.units.find((x) => x.sourceId === src.id && x.targetId === tgt.id);
+      if (!u) { arrived = true; break; }
+      const d = Math.hypot(u.x - obstacle.x, u.y - obstacle.y);
+      if (d < minDist) minDist = d;
+    }
+    return { sent, arrived, minDist: Math.round(minDist * 10) / 10, obstacleRadius: Math.round(obstacleRadius * 10) / 10 };
+  }
+  return { boss: run('boss'), fort: run('fort') };
+}
+
 function scoreProbe(G) {
   const { sim } = makeSim(G, 'l1', BASELINE_SEEDS.score);
   const blue = sim.buildings.find((b) => b.owner === 'blue');
@@ -663,6 +699,8 @@ async function main() {
   console.log(`tutorialBonus ${JSON.stringify(bonus)}`);
   const bonusTiming = bonusTimingProbe(G);
   console.log(`bonusTiming ${JSON.stringify(bonusTiming)}`);
+  const avoidance = avoidanceProbe(G);
+  console.log(`avoidance ${JSON.stringify(avoidance)}`);
   const score = scoreProbe(G);
   console.log(`scoreRounding elapsed=${score.elapsedTime} flooredT=${score.flooredT} score=${score.score} expectedAs3=${score.expectedAs3}`);
   const passive = l40PassiveProbe(G);
@@ -715,6 +753,10 @@ async function main() {
     if (!bonusTiming.landingCapture.fallSeen || Math.abs(bonusTiming.landingCapture.fallSeen.fallDuration - bonusTiming.landingCapture.fallSeen.expected) > 1e-9) failures.push(`bonusTiming fall=${JSON.stringify(bonusTiming.landingCapture.fallSeen)} expected fallDuration=|targetY+50|/60`);
     if (bonusTiming.landingCapture.stateAfterHalf !== 'landing') failures.push(`bonusTiming landing=${JSON.stringify(bonusTiming.landingCapture)} expected still landing at +0.5s`);
     if (bonusTiming.landingCapture.finalState !== 'active' || bonusTiming.landingCapture.activeOwner !== 'green') failures.push(`bonusTiming landing=${JSON.stringify(bonusTiming.landingCapture)} expected active/green at +1.1s`);
+    if (avoidance.boss.sent <= 0 || !avoidance.boss.arrived) failures.push(`avoidance boss=${JSON.stringify(avoidance.boss)} expected arrival within 30s`);
+    if (!(avoidance.boss.minDist > avoidance.boss.obstacleRadius * 0.8)) failures.push(`avoidance boss minDist=${avoidance.boss.minDist} expected > ${avoidance.boss.obstacleRadius * 0.8} (no sprite overlap)`);
+    if (avoidance.fort.sent <= 0 || !avoidance.fort.arrived) failures.push(`avoidance fort=${JSON.stringify(avoidance.fort)} expected arrival within 30s`);
+    if (!(avoidance.fort.minDist > avoidance.fort.obstacleRadius * 0.8)) failures.push(`avoidance fort minDist=${avoidance.fort.minDist} expected > ${avoidance.fort.obstacleRadius * 0.8} (no sprite overlap)`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
   }
 

@@ -1,0 +1,20 @@
+S1-T7 measured avoidance half-widths
+Base: e4a4e23 (post T6)
+
+Spike freeze (docs/sprint-evidence/sprint-0/spike-busy-widths.md, jelly body width/2 at scale 1):
+house_l0 26.25; barracks 26.25/36.58/38.96/39.91/42.5; fort 25.45/26.25/28.5/31.35/32.35;
+lab 29.11/30.82/31.65; boss_l0 68.92. Scaled by building baseScale.
+
+Fix: getBuildingVisualRadius uses the measured per-type+level table * baseScale, replacing the
+54/28/30 * scale approximation. AS3 method_471 repulsion formula unchanged
+(50 * rUnit * rBldg / dSq plus perpendicular term).
+
+Verify (npm run test:sim, avoidance probe on l75):
+- boss pass-by: sent=50, arrived=true within 30s, minDist to boss center=62.9 (radius 68.9, ratio 0.91)
+- fort pass-by: sent=50, arrived=true within 30s, minDist=20.4 (radius 24.2 for fort_l2 at scale 0.85)
+  Both assert minDist > 0.8 * measured half-width and arrival (no stall).
+- Browser l75-avoidance.png (1280x800): staged blue unit deflected below the boss on its way to the
+  fort beyond (eval minDist=62.9, bossRadius=68.9, unit pinned mid-pass for capture).
+- npx tsc --noEmit exit 0; full strict test:sim ok.
+
+Baseline list: unchanged (empty since T6; no baseline defect for T7).

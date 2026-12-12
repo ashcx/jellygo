@@ -41,6 +41,14 @@ export const BUSY_TRANSFORM_SECONDS = 20 / 35;
 export const BUSY_CAPTURE_SECONDS = 18 / 35;
 export const BUSY_CAPTURE_BOSS_SECONDS = 25 / 35;
 
+const BUILDING_HALF_WIDTHS: Record<BuildingType, number[]> = {
+  house: [26.25],
+  barracks: [26.25, 36.58, 38.96, 39.91, 42.5],
+  fort: [25.45, 26.25, 28.5, 31.35, 32.35],
+  lab: [29.11, 30.82, 31.65],
+  boss: [68.92],
+};
+
 const BONUS_DEFS: Array<{ stat: BonusStat; add: number; duration: number }> = [
   { stat: 'production', add: 1, duration: 25 },
   { stat: 'defense', add: 1.5, duration: 40 },
@@ -193,8 +201,9 @@ export class GameSimulation {
   }
 
   public getBuildingVisualRadius(b: BuildingEntity): number {
-    const base = b.type === 'boss' ? 54 : b.type === 'fort' ? 28 : 30;
-    return base * b.scale;
+    const table = BUILDING_HALF_WIDTHS[b.type];
+    const half = table[Math.min(b.level, table.length - 1)];
+    return half * b.baseScale;
   }
 
   public getUpgradeCost(type: BuildingType, targetLevel: number): number {

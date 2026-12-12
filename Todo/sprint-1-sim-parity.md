@@ -65,7 +65,7 @@ Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
   - Accept: **Given** `l2` (tutorial, neutrals present) run 70s, **then** no bonus exists; **given** `l9` with all neutrals removed before spawn, **then** no bonus spawns at 65s and none appears when a neutral is later created by freeze; **given** capture of the bonus host 0.5s into landing, **then** the new owner activates it at 1.0s.
   - Verify: `npm run test:sim` → bonus suite green; live `l20` drop capture shows the orb in landing before activation.
   - Evidence: `docs/sprint-evidence/sprint-1/t6.txt`, `docs/sprint-evidence/sprint-1/l20-landing.png`
-- [ ] **S1-T7 — Measured avoidance half-widths** (route: bug-fix)
+- [x] **S1-T7 — Measured avoidance half-widths** (route: bug-fix)
   - Files: `src/game/simulation.ts`, `scripts/test_sim_ai.mjs` (may write); `docs/sprint-evidence/sprint-0/spike-busy-widths.md` (read only)
   - Shape: replace the `54/28/30 × scale` approximation in `getBuildingVisualRadius` callers/`applyBuildingAvoidance` with measured per type+level widths from the spike (scaled by `baseScale`), preserving the AS3 repulsion formula (`50 * rUnit * rBldg / dSq` + perpendicular term).
   - Accept: **Given** a unit routed past a boss (`l75`) and a high-level fort, **when** it flies for 30s, **then** it neither overlaps the building sprite nor stalls — asserted by a dedicated `l75` avoidance case in `test_sim_ai.mjs` (l75 has no walls, so it is not part of the T1 wall-pair suite) plus the live capture.
@@ -126,3 +126,7 @@ Status: done. Missile-killed units enter `'bursting'` for 5/35s shrinking to 0.2
 ### 2026-12-13 — S1-T6 done
 
 Status: done. Bonus spawn is a single attempt suppressed on tutorial levels; fall uses Quad-out ease over `|targetY+50|/60`s; 1.0s landing phase precedes ownership check/arming, so captures during landing receive the bonus at completion. Verify: l2 tutorial run has no bonus; l20 one-shot probe (plan text's l9 is itself tutorial cid 1030) never spawns after neutrals removed/created; landing capture activates green at +1.1s. Browser `l20-landing.png`. Evidence: `docs/sprint-evidence/sprint-1/t6.txt`. Baseline list now empty; full strict `test:sim` green for the first time. Next: S1-T7.
+
+### 2026-12-13 — S1-T7 done
+
+Status: done. `getBuildingVisualRadius` uses measured jelly-body half-widths per type+level scaled by `baseScale`; AS3 repulsion formula preserved. Verify: l75 boss pass-by arrives in 30s with minDist 62.9 vs radius 68.9 (no stall, >0.8×radius clearance asserted); fort pass-by likewise. Browser `l75-avoidance.png`. Evidence: `docs/sprint-evidence/sprint-1/t7.txt`. Baseline list unchanged (empty). Next: exit checks.
