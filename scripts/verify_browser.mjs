@@ -1644,6 +1644,99 @@ async function main() {
     await client.eval(`document.querySelector('.jg-modal-head .jg-close-btn').click()`);
     await sleep(120);
 
+    // S4-T5 level select progression, total score, minimap preview
+    await client.setViewport(1024, 768, false);
+    await client.eval(`localStorage.clear()`);
+    await reloadAndWait();
+    await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      save.state.topScores = { l1: 125 };
+      save.state.bestStars = { l1: 2 };
+      save.setSandboxUnlock(false);
+      window.__jellygo.loadLevel('l1');
+    })()`);
+    await sleep(120);
+    await client.eval(`document.querySelector('.jg-level-pill').click()`);
+    await sleep(150);
+    const s4lsLocked = await client.eval(`(() => {
+      const card = (id) => document.querySelector('.jg-lvl-card[data-lid="' + id + '"]');
+      return {
+        l1: card('l1')?.className ?? '',
+        l2: card('l2')?.className ?? '',
+        l3: card('l3')?.className ?? '',
+        total: document.querySelector('.jg-total-score').textContent,
+        errBefore: window.__jellygo.getAudio().playCounts['button_error'] ?? 0,
+      };
+    })()`);
+    assert(!s4lsLocked.l1.includes('locked') && !s4lsLocked.l2.includes('locked') && s4lsLocked.l3.includes('locked'),
+      `S4-T5 sandbox-off progression wrong: ${JSON.stringify(s4lsLocked)}`);
+    await client.eval(`document.querySelector('.jg-lvl-card[data-lid="l3"]').click()`);
+    await sleep(120);
+    const s4lsLockedClick = await client.eval(`(() => ({
+      stillOpen: Boolean(document.querySelector('.jg-lvl-card[data-lid="l3"]')),
+      errAfter: window.__jellygo.getAudio().playCounts['button_error'] ?? 0,
+      level: window.__jellygo.getSim().level.id,
+    }))()`);
+    assert(s4lsLockedClick.stillOpen && s4lsLockedClick.level === 'l1' && s4lsLockedClick.errAfter === s4lsLocked.errBefore + 1,
+      `S4-T5 locked click wrong: ${JSON.stringify(s4lsLockedClick)}`);
+    console.log('✓ S4-T5 sandbox OFF: l1 beaten -> l2 open, l3 locked + error sound:', s4lsLocked, s4lsLockedClick);
+    await client.eval(`document.querySelector('.jg-levels-modal .jg-close-btn').click()`);
+    await sleep(120);
+    await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      save.state.topScores = { l1: 125, l2: 56 };
+      save.state.bestStars = { l1: 3, l2: 1 };
+      save.setSandboxUnlock(true);
+      save.save();
+    })()`);
+    await client.eval(`document.querySelector('.jg-level-pill').click()`);
+    await sleep(150);
+    const s4lsTotal = await client.eval(`document.querySelector('.jg-total-score').textContent`);
+    assert(s4lsTotal.includes('181'), `S4-T5 total score wrong: ${s4lsTotal}`);
+    await client.eval(`document.querySelector('[data-act="ls-page"][data-page="4"]').click()`);
+    await sleep(150);
+    const s4lsPage5 = await client.eval(`(() => {
+      const card = (id) => document.querySelector('.jg-lvl-card[data-lid="' + id + '"]');
+      const l75 = card('l75');
+      l75.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      const canvas = document.querySelector('.jg-minimap');
+      const ctx = canvas.getContext('2d');
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let bossPixels = 0;
+      for (let y = 0; y < canvas.height / 2; y++) {
+        for (let x = canvas.width / 2; x < canvas.width; x++) {
+          const i = (y * canvas.width + x) * 4;
+          if (img[i] < 12 && img[i + 1] < 12 && img[i + 2] < 12) bossPixels++;
+        }
+      }
+      return {
+        l75Class: l75.className,
+        count: document.querySelectorAll('.jg-lvl-card').length,
+        previewLabel: document.querySelector('.jg-ls-preview-label').textContent,
+        bossPixels,
+      };
+    })()`);
+    assert(s4lsPage5.count === 15 && !s4lsPage5.l75Class.includes('locked') && s4lsPage5.previewLabel === 'Level 75' && s4lsPage5.bossPixels > 10,
+      `S4-T5 sandbox-on l75/preview wrong: ${JSON.stringify(s4lsPage5)}`);
+    console.log('✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 preview has black boss dot top-right:', s4lsPage5);
+    await client.screenshot(path.join(SHOT_DIR, 'levelselect.png'));
+    await client.setViewport(852, 393, true);
+    await sleep(200);
+    await client.screenshot(path.join(SHOT_DIR, 'levelselect-phone.png'));
+    await client.eval(`document.querySelector('[data-act="ls-prev"]').click()`);
+    await sleep(150);
+    const s4lsPage4 = await client.eval(`Boolean(document.querySelector('.jg-lvl-card[data-lid="l60"]')) && !document.querySelector('.jg-lvl-card[data-lid="l75"]')`);
+    assert(s4lsPage4, 'S4-T5 prev arrow did not move to page 4 (l60, no l75)');
+    await client.eval(`document.querySelector('[data-act="ls-hats"]').click()`);
+    await sleep(150);
+    const s4lsHatsBadgeReturn = await client.eval(`Boolean(document.querySelector('.jg-hat-card[data-hat="king"]'))`);
+    assert(s4lsHatsBadgeReturn, 'S4-T5 level-select hats button did not open hats modal');
+    await client.eval(`document.querySelector('.jg-close-btn').click()`);
+    await sleep(150);
+    const s4lsBack = await client.eval(`Boolean(document.querySelector('.jg-levels-modal'))`);
+    assert(s4lsBack, 'S4-T5 hats close did not return to level select');
+    console.log('✓ S4-T5 pagination arrows + hats-from-level-select returns to level select');
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');

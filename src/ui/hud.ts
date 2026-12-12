@@ -58,7 +58,8 @@ const MIN_RADIAL_BUTTON_PX = 58;
 /** Info_mc spans y 24.85..58.8 below the building origin. */
 const INFO_CARD_TOP_UNITS = 26;
 
-const FEATURED_SLICE = Array.from({ length: 20 }, (_, i) => `l${i + 1}`);
+const LEVELS_PER_PAGE = 15;
+const LEVEL_PAGES = 5;
 
 const HAT_LIST: Array<{ id: string; label: string }> = [
   { id: '', label: 'None' },
@@ -94,8 +95,9 @@ export class HudController {
   private currentHat = '';
   private modalOpen: HudModal = 'none';
   private hatsReturnToVictory = false;
+  private hatsReturnToLevels = false;
   private resultShown = false;
-  private showAllLevelsTab = false;
+  private levelsPage = 0;
 
   // Cached DOM references
   private levelBtn!: HTMLButtonElement;
@@ -427,6 +429,8 @@ export class HudController {
   private finishHats(): void {
     if (this.hatsReturnToVictory && this.sim && this.sim.status !== 'playing') {
       this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
+    } else if (this.hatsReturnToLevels) {
+      this.openLevelsModal();
     } else {
       this.closeModal();
     }
@@ -949,46 +953,109 @@ export class HudController {
     return out;
   }
 
+  private drawLevelPreview(levelId: string): void {
+    const canvas = this.modalBackdrop.querySelector<HTMLCanvasElement>('.jg-minimap');
+    const label = this.modalBackdrop.querySelector('.jg-ls-preview-label');
+    const level = this.levels.find((l) => l.id === levelId);
+    if (!canvas || !level) return;
+    if (label) label.textContent = `Level ${level.index}`;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.fillStyle = '#101736';
+    ctx.fillRect(0, 0, W, H);
+    const xs = level.buildings.map((b) => b.x);
+    const ys = level.buildings.map((b) => b.y);
+    for (const w of level.walls) xs.push(w.x1, w.x2), ys.push(w.y1, w.y2);
+    const minX = (xs.length ? Math.min(...xs) : 0) - 30;
+    const maxX = (xs.length ? Math.max(...xs) : 800) + 30;
+    const minY = (ys.length ? Math.min(...ys) : 0) - 30;
+    const maxY = (ys.length ? Math.max(...ys) : 600) + 30;
+    const px = (x: number) => ((x - minX) / Math.max(1, maxX - minX)) * W;
+    const py = (y: number) => ((y - minY) / Math.max(1, maxY - minY)) * H;
+    ctx.strokeStyle = '#8b93ad';
+    ctx.lineWidth = 2;
+    for (const w of level.walls) {
+      ctx.beginPath();
+      ctx.moveTo(px(w.x1), py(w.y1));
+      ctx.lineTo(px(w.x2), py(w.y2));
+      ctx.stroke();
+    }
+    const locked = this.save ? !this.save.isUnlocked(levelId) : false;
+    for (const b of level.buildings) {
+      ctx.beginPath();
+      ctx.arc(px(b.x), py(b.y), b.type === 'boss' ? 7 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = locked ? '#555b70' : FACTION_CSS[b.owner];
+      ctx.fill();
+    }
+    if (locked) {
+      ctx.fillStyle = 'rgba(255,210,0,0.9)';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LOCKED', W / 2, H / 2);
+    }
+  }
+
   public openLevelsModal(): void {
     this.modalOpen = 'levels';
     this.modalBackdrop.classList.remove('hidden');
 
+    const all = this.levels.filter((l) => l.id !== 'story').sort((a, b) => a.index - b.index);
+    const marker = this.save?.markerLevel() ?? this.sim.level.id;
+    const markerNum = Number.parseInt(marker.slice(1), 10);
+    this.levelsPage = Number.isFinite(markerNum)
+      ? Math.max(0, Math.min(LEVEL_PAGES - 1, Math.floor((markerNum - 1) / LEVELS_PER_PAGE)))
+      : 0;
+
     const render = () => {
-      const featured = FEATURED_SLICE.map((id) => this.levels.find((l) => l.id === id)!).filter(Boolean);
-      const all = this.levels.filter((l) => l.id !== 'story');
-      const list = this.showAllLevelsTab ? all : featured;
+      const list = all.slice(this.levelsPage * LEVELS_PER_PAGE, this.levelsPage * LEVELS_PER_PAGE + LEVELS_PER_PAGE);
+      const total = this.save?.totalScore() ?? 0;
+      const newHats = this.save?.state.newHats ?? false;
 
       this.modalBackdrop.innerHTML = `
-        <div class="jg-modal jg-modal-wide">
+        <div class="jg-modal jg-modal-wide jg-levels-modal">
           <div class="jg-modal-head">
             <h2>Select Level</h2>
-            <div class="jg-tabs">
-              <button class="jg-tab ${!this.showAllLevelsTab ? 'active' : ''}" data-tab="slice">Levels 1–20</button>
-              <button class="jg-tab ${this.showAllLevelsTab ? 'active' : ''}" data-tab="all">All 75 Levels</button>
-            </div>
+            <span class="jg-total-score">Total Score: ${total}</span>
+            <button class="jg-tab" data-act="ls-achievements" title="Achievements">Achievements</button>
+            <button class="jg-tab jg-ls-hats-btn" data-act="ls-hats" title="Choose Hat">
+              Hats${newHats ? '<span class="jg-badge-dot jg-badge-inline"></span>' : ''}
+            </button>
             <button class="jg-close-btn">✕</button>
           </div>
           <div class="jg-level-grid">
             ${list
               .map((l) => {
-                const isBoss = l.buildings.some((b) => b.type === 'boss');
-                const hasLab = l.buildings.some((b) => b.type === 'lab');
-                const hasWall = l.walls.length > 0;
-                const tag = isBoss ? 'BOSS' : hasLab ? 'LAB' : hasWall ? 'WALL' : '';
-                const stars = this.bestStarsFor(l.id);
+                const locked = this.save ? !this.save.isUnlocked(l.id) : false;
+                const skipped = this.save?.isSkipped(l.id) ?? false;
+                const stars = skipped ? 0 : this.bestStarsFor(l.id);
                 const starHtml =
                   stars > 0
                     ? `<span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>`
-                    : '';
-                const cur = l.id === this.sim.level.id ? 'current' : '';
+                    : skipped
+                      ? '<span class="tag">SKIPPED</span>'
+                      : locked
+                        ? '<span class="tag lock-tag">🔒</span>'
+                        : '';
+                const cur = l.id === marker ? 'current' : '';
                 return `
-                  <button class="jg-lvl-card ${cur}" data-lid="${l.id}">
+                  <button class="jg-lvl-card ${cur} ${locked ? 'locked' : ''} ${skipped ? 'skipped' : ''}" data-lid="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
                     <span class="num">${l.index}</span>
-                    ${starHtml || (tag ? `<span class="tag">${tag}</span>` : '')}
+                    ${starHtml}
                   </button>
                 `;
               })
               .join('')}
+          </div>
+          <div class="jg-ls-preview">
+            <canvas class="jg-minimap" width="320" height="150"></canvas>
+            <span class="jg-ls-preview-label">Level ${markerNum || 1}</span>
+          </div>
+          <div class="jg-ach-foot">
+            <button class="jg-tab" data-act="ls-prev" ${this.levelsPage === 0 ? 'disabled' : ''}>‹</button>
+            ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot ${i === this.levelsPage ? 'active' : ''}" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
+            <button class="jg-tab" data-act="ls-next" ${this.levelsPage === LEVEL_PAGES - 1 ? 'disabled' : ''}>›</button>
           </div>
         </div>
       `;
@@ -996,20 +1063,50 @@ export class HudController {
       this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
         this.closeLevelsBack();
       });
-      this.modalBackdrop.querySelectorAll('.jg-tab').forEach((el) => {
+      this.modalBackdrop.querySelector('[data-act="ls-achievements"]')!.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        this.openAchievementsModal('levels');
+      });
+      this.modalBackdrop.querySelector('[data-act="ls-hats"]')!.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        this.hatsReturnToLevels = true;
+        this.openHatsModal(false);
+      });
+      const go = (page: number, dir: 'left' | 'right') => {
+        this.levelsPage = Math.max(0, Math.min(LEVEL_PAGES - 1, page));
+        this.cb.onScrollSound?.(dir);
+        render();
+      };
+      this.modalBackdrop.querySelector('[data-act="ls-prev"]')?.addEventListener('click', () => go(this.levelsPage - 1, 'left'));
+      this.modalBackdrop.querySelector('[data-act="ls-next"]')?.addEventListener('click', () => go(this.levelsPage + 1, 'right'));
+      this.modalBackdrop.querySelectorAll('[data-act="ls-page"]').forEach((el) => {
         el.addEventListener('click', () => {
-          this.showAllLevelsTab = (el as HTMLElement).dataset.tab === 'all';
-          render();
+          const p = Number((el as HTMLElement).dataset.page);
+          if (p !== this.levelsPage) go(p, p < this.levelsPage ? 'left' : 'right');
         });
+      });
+      const grid = this.modalBackdrop.querySelector('.jg-level-grid')!;
+      grid.addEventListener('mouseover', (e) => {
+        const card = (e.target as Element | null)?.closest?.('.jg-lvl-card') as HTMLElement | null;
+        if (card?.dataset.lid) this.drawLevelPreview(card.dataset.lid);
+      });
+      grid.addEventListener('focusin', (e) => {
+        const card = (e.target as Element | null)?.closest?.('.jg-lvl-card') as HTMLElement | null;
+        if (card?.dataset.lid) this.drawLevelPreview(card.dataset.lid);
       });
       this.modalBackdrop.querySelectorAll('.jg-lvl-card').forEach((el) => {
         el.addEventListener('click', () => {
           const lid = (el as HTMLElement).dataset.lid!;
+          if (this.save && !this.save.isUnlocked(lid)) {
+            this.cb.onErrorSound?.();
+            return;
+          }
           this.cb.onButtonSound();
           this.closeModal();
           this.cb.onSelectLevel(lid);
         });
       });
+      this.drawLevelPreview(marker);
     };
 
     render();
@@ -1033,6 +1130,7 @@ export class HudController {
 
   public openHatsModal(returnToVictory: boolean): void {
     this.hatsReturnToVictory = returnToVictory;
+    if (returnToVictory) this.hatsReturnToLevels = false;
     this.modalOpen = 'hats';
     this.modalBackdrop.classList.remove('hidden');
     if (this.save?.state.newHats) this.save.setNewHats(false);

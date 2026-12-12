@@ -1,0 +1,8 @@
+✓ S4-T5 sandbox OFF: l1 beaten -> l2 open, l3 locked + error sound: {
+✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 preview has black boss dot top-right: {
+✓ S4-T5 pagination arrows + hats-from-level-select returns to level select
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+commands:
+- npx tsc --noEmit -> exit 0
+- JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-4 node scripts/verify_browser.mjs -> ALL CHECKS PASSED (retry loop; final run attempt 1)
+- levelselect.png + levelselect-phone.png inspected: dots initially stretched to ellipses by fixed-height canvas; canvas CSS size pinned to internal 320x150 aspect and re-inspected clean
