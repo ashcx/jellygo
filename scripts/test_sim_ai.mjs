@@ -9,6 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DT = 1 / 60;
 const ROUTING_BASELINE_FAILURES = 32;
 const ROUTING_BASELINE_BY_LEVEL = { l14: 1, l19: 3, l22: 10, l30: 2, l47: 1, l51: 3, l54: 10, l61: 2 };
+const BASELINE_SEEDS = { routing: 1001, enemiesKilled: 2001, labFire: 3001, lockout: 4001, tutorialBonus: 5001, score: 6001, l40: 12345, l40Ai: 12346 };
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -83,7 +84,7 @@ function routingProbe(G) {
   for (const level of wallLevels) {
     let levelFailures = 0;
     for (const targetDef of level.buildings) {
-      const { sim } = makeSim(G, level.id);
+      const { sim } = makeSim(G, level.id, BASELINE_SEEDS.routing);
       const src = strongestBlue(sim);
       if (!src) continue;
       const tgt = sim.buildingMap.get(targetDef.id);
@@ -136,7 +137,7 @@ function stepUntilResolved(sim, seconds) {
 function enemiesKilledProbe(G) {
   const sub = [];
   {
-    const { sim } = makeSim(G, 'l38');
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
     const red = sim.buildings.find((b) => b.owner === 'red');
     const green = sim.buildings.find((b) => b.owner === 'green');
     parkOthers(sim, [red.id, green.id]);
@@ -151,7 +152,7 @@ function enemiesKilledProbe(G) {
     sub.push({ name: 'red->green capture synthetic adjacent (blue uninvolved)', enemiesKilled: sim.enemiesKilled, greenOwner: green.owner, greenN: green.n });
   }
   {
-    const { sim } = makeSim(G, 'l38');
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
     const red = sim.buildings.find((b) => b.owner === 'red');
     const neutral = sim.buildings.find((b) => b.owner === 'neutral' && b.type === 'house');
     parkOthers(sim, [red.id, neutral.id]);
@@ -168,7 +169,7 @@ function enemiesKilledProbe(G) {
 }
 
 function labFireProbe(G) {
-  const { sim } = makeSim(G, 'l9');
+  const { sim } = makeSim(G, 'l9', BASELINE_SEEDS.labFire);
   const lab = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'lab');
   const foe = sim.buildings.find((b) => b.owner === 'red');
   lab.n = 60;
@@ -185,7 +186,7 @@ function labFireProbe(G) {
 function lockoutProbe(G) {
   const rows = [];
   for (const levelId of ['l1', 'l2', 'l8']) {
-    const { sim } = makeSim(G, levelId);
+    const { sim } = makeSim(G, levelId, BASELINE_SEEDS.lockout);
     const b = sim.buildings.find((x) => x.owner === 'blue' && sim.upgradeExists(x));
     if (!b) {
       rows.push({ levelId, found: false });
@@ -206,14 +207,14 @@ function lockoutProbe(G) {
 }
 
 function tutorialBonusProbe(G) {
-  const { sim, level } = makeSim(G, 'l2');
+  const { sim, level } = makeSim(G, 'l2', BASELINE_SEEDS.tutorialBonus);
   step(sim, null, 70, true);
   const created = sim.events.filter((e) => e.type === 'bonus_created').length;
   return { levelId: level.id, tutorialCid: level.tutorialCid ?? null, created, bonusState: sim.bonus ? sim.bonus.state : null, bonusStat: sim.bonus ? sim.bonus.stat : null };
 }
 
 function scoreProbe(G) {
-  const { sim } = makeSim(G, 'l1');
+  const { sim } = makeSim(G, 'l1', BASELINE_SEEDS.score);
   const blue = sim.buildings.find((b) => b.owner === 'blue');
   blue.n = 21;
   sim.elapsedTime = 20.9;
@@ -222,9 +223,9 @@ function scoreProbe(G) {
 }
 
 function l40PassiveProbe(G, seed) {
-  const seedArg = seed === undefined ? 12345 : seed;
+  const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
-  const ai = makeAi(G, sim, seedArg + 1);
+  const ai = makeAi(G, sim, seed === undefined ? BASELINE_SEEDS.l40Ai : seedArg + 1);
   step(sim, ai, 60);
   return { enemiesKilled: sim.enemiesKilled, status: sim.status, elapsedTime: Math.round(sim.elapsedTime * 10) / 10 };
 }
@@ -278,6 +279,7 @@ async function main() {
   }
 
   const failures = [];
+  if (modeBaseline) console.log(`baseline seeds (mulberry32) routing=${BASELINE_SEEDS.routing} enemiesKilled=${BASELINE_SEEDS.enemiesKilled} labFire=${BASELINE_SEEDS.labFire} lockout=${BASELINE_SEEDS.lockout} tutorialBonus=${BASELINE_SEEDS.tutorialBonus} score=${BASELINE_SEEDS.score} l40=${BASELINE_SEEDS.l40} l40Ai=${BASELINE_SEEDS.l40Ai}`);
   const routing = routingProbe(G);
   console.log(`routing pairs=${routing.pairs} totalPairs=${routing.totalPairs} wallLevels=${routing.wallLevelCount} failures=${routing.failures}`);
   console.log(`routing byLevel l22=${routing.byLevel.l22} l54=${routing.byLevel.l54}`);
@@ -323,7 +325,7 @@ async function main() {
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
   }
 
-  console.log(`elapsedMs=${Date.now() - started}`);
+  if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);
   if (modeBaseline) {
     console.log('baseline known-defects (expected-fail list for Sprint 1): routing, enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom');
   }
