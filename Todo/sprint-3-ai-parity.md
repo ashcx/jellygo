@@ -1,9 +1,9 @@
 ---
 sprint: 3
 name: ai-parity
-status: not-started
+status: in-progress
 tier: L
-detail: outline
+detail: full
 depends_on: [1]
 pr: ""
 ---
@@ -12,43 +12,73 @@ pr: ""
 
 ## Goal
 
-Every bot personality matches its AS3 class (`package_24/class_173` base + `180/181/182/183/184/185/186`):
-AI labs upgrade and fire the right weapons, houses convert to lab/fort on schedule,
-territory-aware expansion works, and Levels 21–75 play with the original strategies.
-Outline sprint: expanded to full detail at entry using Sprint 1–2 outcomes.
+Every bot personality matches its AS3 class (`package_24/class_173` base + `180/181/182/183/184/185/186`)
+so Levels 21–75 play with the original strategies: AI labs upgrade and fire correctly,
+houses convert to lab/fort on schedule, territory-aware expansion works, and the story/boss
+bots behave as scripted. Player-facing surfaces built in Sprint 2 (sounds, beams) are reused,
+not rebuilt.
 
 ## Entry criteria
 
-- [ ] Sprint 1 verified (busy lock, `canTransformNow`, graph distances live).
-- [ ] Baseline 120s soaks recorded for `l14,l21,l26,l27,l34,l36,l42,l45,l53,l70,l75` showing current gaps (no house→lab, labs stuck L0).
+- [ ] Sprint 1 verified (graph distances, busy lock, `canTransformNow` live); Sprint 2 verified at stack head (base `234d58b`).
+- [ ] Baseline 120s seeded soaks recorded for `l14,l21,l26,l27,l34,l36,l42,l45,l53,l70,l75` in `docs/sprint-evidence/sprint-3/baseline.txt` (lab levels reached, house conversions, status) before any AI change.
+- [ ] AS3 sources confirmed present: `package_24/class_173,180,181,182,183,184,185,186.as`, `class_170.as`, `class_171.as`, `class_178.as`.
 
 ## Depends on
 
-Sprint 1 (sim contracts, `PathFinder` graph, busy gating AI actions must respect).
+Sprint 1 (sim contracts, pathfinding graph, busy gating). Sprint 2 sounds/FX reused for bot-triggered events.
 
 ## Tasks
 
 - [ ] **S3-T1 — Collection helpers, centrality, Voronoi territories** (route: feature)
-  - Freeze helper surface in `pathfinding.ts`/`ai.ts`: `centralitySum` computed pre-Floyd-Warshall over the LOS matrix (100000 for blocked pairs, `class_170.var_204`), `sortByCentrality`, `buildingStrength(b, secs=5)`, shared Voronoi cache (`class_178.getClosestNeutralBuildings`), `predictNetChange` (AS3 `method_133`), `isThreatened`, `largerThan/smallest/largest/method_260` equivalents. Accept sketch: centrality order on `l19` matches AS3-computed order from the same matrix.
+  - Files: `src/game/pathfinding.ts`, `src/game/ai.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: freeze helper surface before consumers: `centralitySum(nodeId)` computed *pre-Floyd-Warshall* over the LOS matrix (100000 for blocked pairs, `class_170.var_204` semantics — note AS3 sums raw LOS distances incl. the 100000 sentinel, on all maps with or without walls), `sortByCentrality(list, descending?)`; building-strength helper `buildingStrength(b, secs=5)` (neutral: raw `n`; else `min(capacity, n + prod*secs) * defense`, infected excluded by callers per AS3); shared Voronoi cache on `AIManager` (`getClosestNeutralBuildings(color)`: each neutral assigned to closest non-neutral faction leader building, AS3 `class_178` — cache keyed by color, computed from current owners at first call per tick-window; document invalidation rule chosen); collection predicates used below: largest/smallest/strongest, `largerThan(k)`, `getFullBuildings(ratio)`, `excludeInfected`, production sum. No bot behavior changes in this task except calling preserved helpers where identical.
+  - Accept: **Given** `l19` (15 walls), **when** centrality is computed, **then** the ascending order equals an independent recomputation from raw LOS matrix in the test (expected values derived in test from level data, not from `PathFinder` internals); **given** `l21`, **when** Voronoi is queried for both smart bots, **then** neutral territories partition neutrals disjointly and match closest-leader assignment recomputed in the test.
+  - Verify: `npm run test:sim` → centrality/Voronoi suite green; baseline soaks recorded separately and unchanged (`test:sim` strict still ok).
+  - Evidence: `docs/sprint-evidence/sprint-3/t1.txt`, `docs/sprint-evidence/sprint-3/baseline.txt`
 - [ ] **S3-T2 — BaseBot core parity** (route: bug-fix, strongest)
-  - Port `class_173` methods faithfully: `pickLabWeapon` gating (`method_97(1)` before downgrade so leading bots upgrade labs instead of firing freeze), `operateLab/method_117`, `pickWeaponTarget/method_176` (freeze picks largest when falling behind else random `method_260`), `reinforceList` in-place source mutation (no double-spend), `coordinateWave/method_139`, `scoreAndPickTarget/method_78` (note AS3 `return _loc4_` decompile artifact — verify against bytecode behavior via soak, record decision), `safeSend` lab-unload rule, `pickTopEnemyColor/method_298`, `expand`, `rage`, state machine with `'attack'`/`'base_expand'` distinct from per-bot `expand()`.
+  - Files: `src/game/ai.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: align `BaseBot` to `class_173` method by method, keeping current TS names: state machine with distinct `'attack'` and base-expand states (AS3 `method_70(fn,dur)` function dispatch — per-bot `expand()` overrides must not shadow base expand; current TS has the shadowing hazard reviewed at planning); `pickLabWeapon` (`method_353`): falling-behind(0.6)→capture, largest≥40→random capture/infect, else random any; **downgrade only when `isFallingBehind(1) && !available`** (capture→infect if available else freeze) so a leading bot upgrades its lab instead of downgrading; `operateLab` (`method_117`): idle→pick weapon+target (target check first), upgrade lab when chosen weapon unavailable, loaded→fire at `pickWeaponTarget` over top-enemy pool, charging→true; `pickWeaponTarget` (`method_176`): freeze→largest if falling-behind(1) else random candidate (value filter `n*def >= cost*0.5`), infect→labs/barracks only, capture/infect→largerThan(cost*0.5) preferring active labs then largest; `reinforceList` (`method_91`) mutates the caller's ephemeral sources array in place (popped sources cannot also attack same tick) and `reinforceSingle` (`method_101`) 0.5/1.0 infected fractions; `coordinateWave` (`method_139`) pair-matching incl. fort exclusion and infected rules; `scoreAndPickTarget` (`method_78`): port the score formula exactly (verify the decompiled `return _loc4_` artifact against bytecode-consistent reading: it returns the scored pick; record the decision in Log with the probe that distinguishes); `predictedNetAfterEta` (`method_133`) incl. production/decay during ETA and attackStart; `safeSend` (`method_81`) lab-unload rule (unload non-capture weapon when weak) and safe-strength comparison `<= n*fraction`; `safeUpgrade` (`method_105`) margin `<3` after cost using predicted strength; `pickTopEnemyColor` (`method_298`) scoring (sum + prod*20, exclude-self variant) incl. no-enemy fallback; `expand`/`rage`/`attack`/`regenerate` base versions per `class_173:127-220`.
+  - Accept: **Given** a LabBot lab at L0 with capture picked while bot leads (`isFallingBehind(1)===false`), **when** `operateLab` runs, **then** the lab upgrades (no freeze started); **given** the same while falling behind, **then** it downgrades capture→infect/freeze per rule; **given** `reinforceList` pops a source to feed a lab, **then** that source sends no attack the same tick; **given** seeded soaks, **then** AI labs reach L2 and fire capture on `l14` within 90s (baseline: stuck L0).
+  - Verify: `npm run test:sim` → base-bot suite green incl. `l14` lab-upgrade soak assertion.
+  - Evidence: `docs/sprint-evidence/sprint-3/t2.txt`
 - [ ] **S3-T3 — LabBot parity (`class_180`)** (route: feature)
-  - Infected-lab counts as has-lab with production−1 adjustment; `largerThan(20)` feeder fallback; multi-lab reinforce vs largest-lab focus; `>= 0.9` attack gate; override `expand()` including house→lab conversion when prod ≥ 3; `needExpandFallback` routes to base expand, never loops. Soak proof on `l27/l34/l42`: house→lab conversion, lab L0→L2, capture fired within 120s.
+  - Files: `src/game/ai.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: `evaluate`: infected-only lab counts as has-lab with production−1 adjustment; `needExpandFallback` routes to **base** expand (5s); else-branch is `attack` (not think); constants `needed = captureCost + labL2UpgradeCost`, prod≥3. `think`: feeders = full(0.6) barracks/forts, fallback `largerThan(20)` when feeders empty and prod<3 and sum≥needed; multi-lab reinforce (exclude infected mix rule) else feed largest lab; `tryUpgradeList(...,0.7)` barracks; attack gate `feeders not empty && full(0.7) exists || needFallback`. Override `expand` (`class_180:125-207`): prod<3 branch (upgrade barracks, convert houses→barracks while <2 barracks and no lab, half-full reinforce, else base expand) and prod≥3 branch (labs exist but all infected → attack houses/labs via coordinateWave(40,100); no lab → best house: convert to lab if affordable else feed it ×1.5).
+  - Accept: **Given** seeded 120s on `l27`, **when** soak ends, **then** red owns a lab converted from a house; **given** `l42` (3 LabBots), **then** at least one AI lab reaches L2 by 120s and no bot is stuck sending zero troops for 30s+ windows (assert via troop-send counter in test).
+  - Verify: `npm run test:sim` → LabBot soak suite green for `l27/l34/l42`.
+  - Evidence: `docs/sprint-evidence/sprint-3/t3.txt`
 - [ ] **S3-T4 — SmartBot parity (`class_183`)** (route: feature)
-  - Voronoi home territory, tech barracks to L1 before first expansion when prod < 0.5, `desiredBuildType` sequence (3 barracks → lab → fort → barracks), threatened-source send fraction 0.4 vs 0.9, territory-claimed exit from expand. Soak proof on `l21/l53`.
+  - Files: `src/game/ai.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: cache Voronoi home territory at construction/first think; `expansionIsPossible` override = unclaimed own-territory neutrals remain; `expand` override: tech Lv0 barracks to L1 (prod 0.4→0.8) before expanding when `prod<0.5` gate applies, `desiredBuildType` sequence 3 barracks → 1 lab → 1 fort → barracks by counting own types, `pickExpandSource` = strongest territory building, send fraction `isThreatened(src) ? 0.4 : 0.9` (`method_154`: enemy within 1.5×radius stronger than half src); `think`: operate labs, upgrade list, reinforce labs 0.9 / forts 0.3, coordinated score-pick attack from full buildings.
+  - Accept: **Given** seeded 120s on `l21`, **when** soak ends, **then** each smart bot owns ≥1 lab and ≥1 fort (converted/built, not starting buildings — assert by type counts vs level defs) and no troop was sent from a barracks while it was still L0 with prod<0.5 before its first upgrade (instrumented counter).
+  - Verify: `npm run test:sim` → SmartBot soak suite green for `l21/l53`.
+  - Evidence: `docs/sprint-evidence/sprint-3/t4.txt`
 - [ ] **S3-T5 — DefenseBot parity (`class_185`)** (route: feature)
-  - Fix `evaluate()` house-outside-territory case (enters `think`, no freeze), peripheral-barracks/central-fort placement (`lastMultiple`), `focusEnemy` revenge via `method_177`, active-lab aggression gated on `getPlayersAlive().length === 2`, tail upgrade pop loop.
+  - Files: `src/game/ai.ts`, `src/game/pathfinding.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: territory-aware `evaluate` (own barracks<3 && prod<3, or own-territory neutral house exists → expand; a house owned by *another* faction outside territory does not block `think`); override `expand`: peripheral houses → barracks, central houses → fort (`lastMultiple`/centrality ordering from T1); `think` per `class_185`: house→fort conversion when affordable, barracks upgrade/attack split, lab attack feeders, fort reinforce below average, revenge/focus-enemy tracking (`method_177`), active-lab targeting gated on exactly 2 players alive, `method_460` territory pressure, tail `safeUpgrade` pop loop.
+  - Accept: **Given** `l26` seeded soak, **when** blue still owns an unconverted house at 60s, **then** the DefenseBot is in think-driven behavior (counter-attack or upgrade events observed) not frozen in expand; **given** `l36` 4-bot FFA 120s, **then** peripheral houses became barracks and central house became fort (by centrality rank from T1).
+  - Verify: `npm run test:sim` → DefenseBot suite green for `l26/l36`.
+  - Evidence: `docs/sprint-evidence/sprint-3/t5.txt`
 - [ ] **S3-T6 — Easy, Expand, Boss, Story parity** (route: feature)
-  - Easy (`class_186`): lab fires at largest neutral ?? smallest enemy after 30s loaded; Expand (`class_182`): regenerate path. Boss (`class_184`): roar (`boss_idle` + idle anim hook) only when boss is sole building, counter >15 think ticks; ours-owner guard kept. Story (`class_181`): 1s tick, 90%→100% waves, closest-fort lab fire; sim-side story weapon charge = 1s (`class_52.method_193` level-aware `getWeaponSpec`) and player dispatch disabled on `story` (input guard in Sprint 5 wiring, sim guard here if cheap).
+  - Files: `src/game/ai.ts`, `src/game/simulation.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: Easy (`class_186`): 80% idle ticks, 1-unit-in-flight gate stays, lab loaded >30s fires at `largest(neutrals) ?? smallest(enemies)` (replace current largest-enemy target), lab feeders full(0.5) barracks ×0.8. Expand (`class_182`): port `regenerate` upgrade/empty-building logic and no-growth fallback exactly. Boss (`class_184`): first think emits idle/roar once; subsequent roars only when boss is the bot's sole building and think-tick counter exceeds 15 (reset on roar); keep TS owner guard (boss captured → rage); feed predicate via predicted net (`method_133`) not raw `n<capacity`. Story (`class_181`): 1s think tick, expand waves at 90% send fraction rising to 100%, lab fires at closest enemy fort; sim-side: `getWeaponSpec` returns charge=1 on level `story` (AS3 `class_52.method_193` override) and player dispatch in `sendTroops` is refused when `level.id==='story'` and source owner is blue *only if* a story flag is set by Sprint 5 — until then sim exposes `storyDemo` boolean default false on GameSimulation for Sprint 5 to set; do not break `?level=story` manual play in this sprint.
+  - Accept: **Given** `l9` seeded soak, **when** red lab loads, **then** its first fire target is the largest neutral (or smallest enemy if none); **given** `l45` soak where boss becomes sole building, **then** `boss_idle` events repeat (≥2 in 60s after sole-building) and stop while other buildings exist; **given** `story` sim run, **then** lab charge completes in ~1s and StoryBot sends ≥1 wave/10s.
+  - Verify: `npm run test:sim` → Easy/Boss/Story suite green; `node scripts/verify_browser.mjs` still exit 0 (boss scenarios on `l45/l75` intact).
+  - Evidence: `docs/sprint-evidence/sprint-3/t6.txt`, `docs/sprint-evidence/sprint-3/boss-l75.png`
 - [ ] **S3-T7 — Soak suite and early-game regression** (route: feature)
-  - Extend `test_sim_ai.mjs` with seeded 120s soaks (zero NaN coords, lab upgrades/conversions asserted, no entity leaks), a seeded 30s run of **all 76 levels** (zero NaN, zero stalled units at cutoff), and an `l1–l20` winnability smoke (scripted passive/smart proxy player) proving no early-game regression.
+  - Files: `scripts/test_sim_ai.mjs`, `scripts/verify_browser.mjs` (may write)
+  - Shape: seeded 120s soaks on `l9,l21,l22,l26,l27,l34,l36,l40,l42,l45,l53,l54,l70,l75` asserting zero NaN coordinates, zero stalled units at cutoff (units present must have age<their deadline), expected lab upgrades/conversions per T3–T6, no entity leaks (units+missiles bounded); seeded 30s run of **all 76 levels** (zero NaN); `l1–l20` winnability smoke with a scripted proxy player (greedy send/upgrade driver in the harness) asserting victory reachable on each of `l1–l20` within level par×3 time.
+  - Accept: **Given** `npm run test:sim`, **when** the soak suite runs, **then** all assertions pass in <60s offline; **given** `node scripts/verify_browser.mjs`, **then** exit 0 with boss/lab scenarios intact.
+  - Verify: `npm run test:sim` → soak suite green; `node scripts/verify_browser.mjs` → exit 0.
+  - Evidence: `docs/sprint-evidence/sprint-3/t7.txt`, `docs/sprint-evidence/sprint-3/soak-summary.txt`
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence once expanded to full detail at entry; Log entries per task.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim` (incl. soaks), `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in evidence.
-- [ ] Real surface driven: captures of AI lab upgrade, house→lab/fort conversion, boss battle at desktop + phone.
-- [ ] Contracts preserved: Sprint 1 sim contracts untouched except story charge override (recorded).
+- [ ] Every task ticked with evidence, and the Log has an entry for each.
+- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim` (incl. soaks), `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-3/checks.txt`.
+- [ ] Real surface driven: captures of AI lab upgrade, house→lab/fort conversion, and boss battle at desktop + phone inspected.
+- [ ] Contracts preserved: Sprint 1 sim contracts untouched except story charge override (recorded); Sprint 2 audio/FX surfaces only consumed.
 - [ ] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed, `docs/sprint-evidence/sprint-3/interrogate.md` saved with a verdict.
 - [ ] Swarm live lanes passed (FFA `l40/l70` soak stability, multi-lab targeting races, bot-vs-bot kill-credit isolation).
@@ -56,14 +86,14 @@ Sprint 1 (sim contracts, `PathFinder` graph, busy gating AI actions must respect
 
 ## Out of scope
 
-Player input/audio presentation (Sprint 2 owns the surfaces bots trigger), save/progression, tutorial scripting that drives bots.
+Player input/audio presentation (Sprint 2 surfaces), save/progression (Sprint 4), tutorial scripting that drives bots (Sprint 5), story *screen* flow (Sprint 5; only bot + charge parity here).
 
 ## References
 
-AS3: `package_24/class_173.as` (633 lines), subclasses `180–186`; `class_170.as` centrality; `class_178.as` Voronoi; `class_171.as` collections; `class_52.as` story charge. Bot type/hat mapping verified via SWF symbol names (798 Easy, 1106 Expand, 1126 Defense, 1134 Lab, 1151 Smart, 1385 Boss, 1390 Story).
+AS3: `package_24/class_173.as` (633 lines), subclasses `180–186`; `class_170.as` centrality (`var_204`); `class_178.as` Voronoi (`getClosestNeutralBuildings`); `class_171.as` collections; `class_52.as` story charge override. Bot type/hat mapping verified via SWF symbol names (798 Easy, 1106 Expand, 1126 Defense, 1134 Lab, 1151 Smart, 1385 Boss, 1390 Story). Baseline soaks: `docs/sprint-evidence/sprint-3/baseline.txt` (recorded in T1).
 
 ## Log
 
-### 2026-12-13 — Planning (outline)
+### 2026-12-13 — Expansion to full detail (coordinator)
 
-Tier L: rewrites the AI decision layer other sprints observe. Expand to `detail: full` at entry; re-estimate after T1 helpers land — original plan's 2SP/story understated this surface.
+Expanded from outline at sprint entry, grounded in current `src/game/ai.ts` (789 lines, BaseBot + 7 subclasses) and AS3 `class_173` method inventory. Tier L: rewrites the AI decision layer other sprints observe.
