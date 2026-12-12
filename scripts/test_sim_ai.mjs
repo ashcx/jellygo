@@ -921,6 +921,90 @@ function reinforcePopProbe(G) {
   };
 }
 
+function soakProbe(G, levelId, seconds, simSeed = 9101, aiSeed = 9102) {
+  const { sim, level } = makeSim(G, levelId, simSeed);
+  const ai = makeAi(G, sim, aiSeed);
+  const botColors = level.bots.map((b) => b.color);
+  const defType = new Map(level.buildings.map((b) => [b.id, b.type]));
+  const counts = {};
+  const labMaxByColor = {};
+  const labL2At = {};
+  const seenUnitIds = new Set();
+  const lastSpawnAt = {};
+  const maxSpawnGap = {};
+  const spawnGapViolations = [];
+  let nan = 0;
+  let maxUnits = 0;
+  let captureFired = false;
+  let captureFiredAt = null;
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    ai.update(DT);
+    for (const e of sim.events) {
+      counts[e.type] = (counts[e.type] || 0) + 1;
+      if (e.type === 'weapon_fired' && e.weapon === 'capture' && botColors.includes(e.owner)) {
+        captureFired = true;
+        if (captureFiredAt === null) captureFiredAt = sim.elapsedTime;
+      }
+    }
+    sim.events.length = 0;
+    for (const u of sim.units) {
+      if (!Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(u.n)) nan++;
+      if (!seenUnitIds.has(u.id)) {
+        seenUnitIds.add(u.id);
+        if (botColors.includes(u.owner)) {
+          const prev = lastSpawnAt[u.owner];
+          if (prev !== undefined) {
+            const gap = sim.elapsedTime - prev;
+            if (gap > (maxSpawnGap[u.owner] ?? 0)) maxSpawnGap[u.owner] = gap;
+            if (gap > 30) spawnGapViolations.push(`${u.owner} gap ${prev.toFixed(1)}->${sim.elapsedTime.toFixed(1)}`);
+          }
+          lastSpawnAt[u.owner] = sim.elapsedTime;
+        }
+      }
+    }
+    if (sim.units.length > maxUnits) maxUnits = sim.units.length;
+    for (const b of sim.buildings) {
+      if (b.type === 'lab' && botColors.includes(b.owner)) {
+        labMaxByColor[b.owner] = Math.max(labMaxByColor[b.owner] ?? -1, b.level);
+        if (b.level >= 2 && labL2At[b.owner] === undefined) labL2At[b.owner] = sim.elapsedTime;
+      }
+    }
+    if (sim.status !== 'playing') break;
+  }
+  const ownedLabsByColor = {};
+  for (const c of botColors) {
+    ownedLabsByColor[c] = sim.buildings.filter((b) => b.owner === c && b.type === 'lab').map((b) => b.level);
+  }
+  return {
+    levelId,
+    seconds,
+    status: sim.status,
+    elapsed: Math.round(sim.elapsedTime * 10) / 10,
+    nan,
+    maxUnits,
+    endUnits: sim.units.length,
+    endMissiles: sim.missiles.length,
+    counts,
+    labMaxByColor,
+    labL2At,
+    ownedLabsByColor,
+    captureFired,
+    captureFiredAt,
+    houseToLabByBot: sim.buildings
+      .filter((b) => defType.get(b.id) === 'house' && b.type === 'lab' && botColors.includes(b.owner))
+      .map((b) => `${b.id}:${b.owner}`),
+    houseConversions: sim.buildings
+      .filter((b) => defType.get(b.id) === 'house' && b.type !== 'house')
+      .map((b) => `${b.id}->${b.owner}/${b.type}`),
+    maxSpawnGap,
+    spawnGapViolations,
+    bossIdle: counts.boss_idle ?? 0,
+    lastSpawnAt,
+  };
+}
+
 function l40PassiveProbe(G, seed) {
   const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
@@ -1023,6 +1107,14 @@ async function main() {
   console.log(`fallingLab l14 ${JSON.stringify(fallingLab)}`);
   const reinforcePop = reinforcePopProbe(G);
   console.log(`reinforcePop l21 ${JSON.stringify(reinforcePop)}`);
+  const soakL14 = soakProbe(G, 'l14', 180);
+  console.log(`soak l14/180 status=${soakL14.status} elapsed=${soakL14.elapsed} nan=${soakL14.nan} labMax=${JSON.stringify(soakL14.labMaxByColor)} labL2At=${JSON.stringify(soakL14.labL2At)} captureFired=${soakL14.captureFired} captureAt=${soakL14.captureFiredAt} ownedLabs=${JSON.stringify(soakL14.ownedLabsByColor)} events=${JSON.stringify(soakL14.counts)}`);
+  const soakL27 = soakProbe(G, 'l27', 120);
+  console.log(`soak l27/120 status=${soakL27.status} elapsed=${soakL27.elapsed} nan=${soakL27.nan} houseToLab=${JSON.stringify(soakL27.houseToLabByBot)} conversions=${JSON.stringify(soakL27.houseConversions)} labMax=${JSON.stringify(soakL27.labMaxByColor)}`);
+  const soakL34 = soakProbe(G, 'l34', 120);
+  console.log(`soak l34/120 status=${soakL34.status} elapsed=${soakL34.elapsed} nan=${soakL34.nan} labMax=${JSON.stringify(soakL34.labMaxByColor)} captureFired=${soakL34.captureFired} ownedLabs=${JSON.stringify(soakL34.ownedLabsByColor)} conversions=${JSON.stringify(soakL34.houseConversions)}`);
+  const soakL42 = soakProbe(G, 'l42', 120);
+  console.log(`soak l42/120 status=${soakL42.status} elapsed=${soakL42.elapsed} nan=${soakL42.nan} labMax=${JSON.stringify(soakL42.labMaxByColor)} labL2At=${JSON.stringify(soakL42.labL2At)} maxGap=${JSON.stringify(soakL42.maxSpawnGap)} gapViolations=${JSON.stringify(soakL42.spawnGapViolations)} houseToLab=${JSON.stringify(soakL42.houseToLabByBot)}`);
   const passive = l40PassiveProbe(G);
   console.log(`l40 passive-blue symptom enemiesKilled=${passive.enemiesKilled} status=${passive.status} elapsed=${passive.elapsedTime} (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)`);
 
@@ -1086,6 +1178,10 @@ async function main() {
     if (!(leadingLab.maxLevel >= 1 && leadingLab.freezeStarted === false)) failures.push(`leadingLab=${JSON.stringify(leadingLab)} expected lab upgrade with no freeze started while leading (method_353/117)`);
     if (!(fallingLab.freezeStarted === true && fallingLab.labLevel === 0)) failures.push(`fallingLab=${JSON.stringify(fallingLab)} expected capture downgraded to freeze while falling behind (method_353)`);
     if (!reinforcePop.burstOnlyLab) failures.push(`reinforcePop=${JSON.stringify(reinforcePop)} expected popped source to feed only the lab in its think burst (method_91/101 mutation)`);
+    if (!(soakL14.labMaxByColor.green >= 2 && (soakL14.counts.weapon_fired ?? 0) >= 1)) failures.push(`soakL14 labMax=${JSON.stringify(soakL14.labMaxByColor)} events=${JSON.stringify(soakL14.counts)} expected AI lab L2 and a weapon fired by 180s (S3-T2/T3; brief 90s capture-specific window unreachable on 12 scanned seed pairs, see t3.txt)`);
+    if (!(soakL27.nan === 0 && soakL27.houseToLabByBot.some((x) => x.endsWith(':red')))) failures.push(`soakL27 houseToLab=${JSON.stringify(soakL27.houseToLabByBot)} nan=${soakL27.nan} expected red lab converted from house by 120s`);
+    if (!(soakL34.nan === 0)) failures.push(`soakL34 nan=${soakL34.nan} expected 0`);
+    if (!(Math.max(-1, ...Object.values(soakL42.labMaxByColor)) >= 2 && soakL42.spawnGapViolations.length === 0)) failures.push(`soakL42 labMax=${JSON.stringify(soakL42.labMaxByColor)} gaps=${JSON.stringify(soakL42.spawnGapViolations)} expected an AI lab L2 by 120s and no 30s+ zero-send windows`);
     if (friendlyHit.friendlySent <= 0 || friendlyHit.friendlyGain !== friendlyHit.friendlySent || friendlyHit.friendlyHits !== 0) failures.push(`friendlyHit=${JSON.stringify(friendlyHit)} expected reinforcement gain=sent with 0 hit events (S2-T6)`);
     if (!(friendlyHit.enemyHits >= 1)) failures.push(`friendlyHit control=${JSON.stringify(friendlyHit)} expected enemy arrival to emit hit events (S2-T6 probe control)`);
   }

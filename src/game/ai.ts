@@ -703,47 +703,119 @@ class LabBot extends BaseBot {
 
   protected override evaluate(): void {
     const own = this.ownBuildings();
-    const prod = this.ownProduction();
+    let prod = this.ownProduction();
     const sum = this.getFactionSums()[this.color];
-    const hasLab = own.some((b) => b.type === 'lab' && !b.infected);
+    const hasAnyLab = own.some((b) => b.type === 'lab');
+    const hasHealthyLab = own.some((b) => b.type === 'lab' && !b.infected);
+    const infectedOnlyLab = hasAnyLab && !hasHealthyLab;
+    let hasLab = hasAnyLab;
+    if (infectedOnlyLab) {
+      prod -= 1;
+      hasLab = true;
+    }
     const needed = this.sim.getWeaponSpec('capture').cost + this.sim.getUpgradeCost('lab', 2);
 
     if (this.needExpandFallback) {
       this.needExpandFallback = false;
-      this.setState('expand', 5);
+      this.setState('baseExpand', 5);
       return;
     }
     if (hasLab && (sum >= needed || prod >= 3)) {
-      this.setState(sum >= needed ? 'think' : 'regenerate', sum >= needed ? 15 : 10);
-    } else if (this.expansionIsPossible() || own.some((b) => b.type === 'house') || own.filter((b) => b.type === 'barracks').length >= 2) {
+      if (sum >= needed) {
+        this.setState('think', 15);
+      } else {
+        this.setState('regenerate', 10);
+      }
+    } else if (this.expansionIsPossible() || own.some((b) => b.type === 'house') || this.byType(own, 'barracks').length >= 2) {
       this.setState('expand', 10);
     } else if (prod >= 3 && sum < 40) {
       this.setState('regenerate', 5);
-    } else if (this.isFallingBehind()) {
+    } else if (infectedOnlyLab || this.isFallingBehind()) {
       this.setState('rage', 10);
     } else {
-      this.setState('think', 10);
+      this.setState('attack', 10);
     }
   }
 
   protected override think(): void {
     const own = this.ownBuildings();
-    const labs = own.filter((b) => b.type === 'lab');
+    const labs = this.byType(own, 'lab');
     if (labs.length === 0) {
       this.setState('evaluate', 1);
       return;
     }
     this.needExpandFallback = false;
-    for (const l of labs) {
-      if (!this.operateLab(l)) this.needExpandFallback = true;
+    let infectedLabs = 0;
+    for (const lab of labs) {
+      this.needExpandFallback = !this.operateLab(lab) || this.needExpandFallback;
+      if (lab.infected) infectedLabs++;
     }
-    const feeders = own.filter((b) => (b.type === 'barracks' || b.type === 'fort') && b.n >= b.capacity * 0.6);
-    if (!this.needExpandFallback && feeders.length > 0) {
-      this.reinforceList(feeders, labs, 1);
+    let feeders = this.fullBuildings(this.byTypes(own, ['barracks', 'fort']), 0.6);
+    const needed = this.sim.getWeaponSpec('capture').cost + this.sim.getUpgradeCost('lab', 2);
+    if (feeders.length === 0 && this.ownProduction() < 3 && this.getFactionSums()[this.color] >= needed) {
+      feeders = this.largerThan(own, 20);
+    }
+    if (!this.needExpandFallback) {
+      if (!this.isFallingBehind(0.9) && labs.length > 1) {
+        const targets = infectedLabs !== 0 && infectedLabs < labs.length ? this.excludeInfected(labs) : labs;
+        this.reinforceList(feeders, targets, 1);
+      } else {
+        const largestLab = this.largest(labs);
+        if (largestLab) this.reinforceSingle(feeders, largestLab, 1);
+      }
     }
     this.tryUpgradeList(own, 'barracks', 0.7);
-    if (feeders.length > 0 || this.needExpandFallback) {
+    if ((feeders.length > 0 && this.fullBuildings(feeders, 0.7).length > 0) || this.needExpandFallback) {
       this.attack();
+    }
+  }
+
+  protected override expand(): void {
+    const own = this.ownBuildings();
+    this.tryUpgradeList(own, 'barracks', 0.8, false);
+    if (this.ownProduction() < 3) {
+      const pool = this.byTypes(own, ['barracks', 'house']);
+      const halfFull: BuildingEntity[] = [];
+      const low: BuildingEntity[] = [];
+      for (const b of pool) {
+        if (this.sim.canTransformNow(b)) {
+          if (b.type === 'barracks') {
+            this.sim.upgradeBuilding(b);
+          } else if (this.byType(own, 'barracks').length < 2 || own.some((x) => x.type === 'lab')) {
+            this.sim.transformBuilding(b, 'barracks');
+          }
+        } else if (b.n >= b.capacity * 0.5) {
+          halfFull.push(b);
+        } else {
+          low.push(b);
+        }
+      }
+      this.reinforceList(halfFull, low, 0.5);
+      if (low.length === 0 || halfFull.length === 0) {
+        this.baseExpand();
+      }
+      return;
+    }
+    const healthyLabs = this.excludeInfected(this.byType(own, 'lab'));
+    if (healthyLabs.length > 0) return;
+    const healthyHouses = this.excludeInfected(this.byType(own, 'house'));
+    if (healthyHouses.length === 0) {
+      const targets = this.byTypes(this.sim.buildings, ['house', 'lab']);
+      if (targets.length > 0) {
+        this.coordinateWave(this.fullBuildings(own, 0.5), targets, 40, 100);
+      } else {
+        this.baseExpand();
+      }
+      return;
+    }
+    const feeder = this.strongest(this.byType(own, 'barracks'));
+    if (!feeder) return;
+    const bestHouse = this.closestTo(healthyHouses, feeder);
+    if (!bestHouse) return;
+    if (this.sim.getUpgradeCost('lab', 0) <= bestHouse.n) {
+      this.sim.transformBuilding(bestHouse, 'lab');
+    } else {
+      this.reinforceSingle(this.fullBuildings(own, 0.5), bestHouse, 1.5);
     }
   }
 }
