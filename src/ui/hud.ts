@@ -1299,6 +1299,7 @@ export class HudController {
     this.modalOpen = 'ending';
     this.modalBackdrop.classList.remove('hidden');
     const lt = this.save?.state.lifetime;
+    const starTotal = Object.values(this.save?.state.bestStars ?? {}).reduce((acc, v) => acc + v, 0);
     const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     const rows: Array<[string, string]> = lt
       ? [
@@ -1323,7 +1324,7 @@ export class HudController {
           ['Jellies survived', String(lt.jellies_survived)],
           ['Time', fmtTime(lt.time)],
           ['Score', String(lt.score)],
-          ['Stars', String(lt.stars)],
+          ['Stars', String(starTotal)],
         ]
       : [];
     this.modalBackdrop.innerHTML = `
