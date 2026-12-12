@@ -1,0 +1,340 @@
+import { build } from 'esbuild';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DT = 1 / 60;
+const ROUTING_BASELINE_FAILURES = 32;
+const ROUTING_BASELINE_BY_LEVEL = { l14: 1, l19: 3, l22: 10, l30: 2, l47: 1, l51: 3, l54: 10, l61: 2 };
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+async function loadGame() {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'jg-sim-'));
+  const entry = path.join(tmp, 'entry.ts');
+  const outfile = path.join(tmp, 'bundle.mjs');
+  await fsp.writeFile(
+    entry,
+    [
+      `export { GameSimulation } from ${JSON.stringify(path.join(ROOT, 'src/game/simulation.ts'))};`,
+      `export { AIManager } from ${JSON.stringify(path.join(ROOT, 'src/game/ai.ts'))};`,
+      '',
+    ].join('\n'),
+  );
+  await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', outfile, logLevel: 'silent' });
+  const mod = await import(pathToFileURL(outfile).href);
+  const levels = JSON.parse(await fsp.readFile(path.join(ROOT, 'src/data/levels.json'), 'utf8'));
+  const buildings = JSON.parse(await fsp.readFile(path.join(ROOT, 'src/data/buildings.json'), 'utf8'));
+  return { ...mod, levels, buildings };
+}
+
+function makeSim(G, levelId, seed) {
+  const level = G.levels.find((l) => l.id === levelId);
+  if (!level) throw new Error(`unknown level ${levelId}`);
+  const rng = seed === undefined ? undefined : mulberry32(seed);
+  const sim = rng
+    ? new G.GameSimulation(level, G.buildings, '', rng)
+    : new G.GameSimulation(level, G.buildings);
+  return { sim, level };
+}
+
+function makeAi(G, sim, seed) {
+  if (seed === undefined) return new G.AIManager(sim);
+  return new G.AIManager(sim, mulberry32(seed));
+}
+
+function step(sim, ai, seconds, keepEvents = false) {
+  const n = Math.round(seconds / DT);
+  for (let i = 0; i < n; i++) {
+    sim.update(DT);
+    if (ai) ai.update(DT);
+    if (!keepEvents && sim.events.length > 0) sim.events.length = 0;
+  }
+}
+
+function strongestBlue(sim) {
+  let best = null;
+  for (const b of sim.buildings) {
+    if (b.owner !== 'blue') continue;
+    if (!best || b.n > best.n) best = b;
+  }
+  return best;
+}
+
+function routingProbe(G) {
+  const wallLevels = G.levels.filter((l) => l.walls && l.walls.length > 0);
+  const totalPairs = wallLevels.reduce((acc, l) => acc + (l.buildings.length - 1), 0);
+  const byLevel = {};
+  let failures = 0;
+  let pairs = 0;
+  const failedPairs = [];
+  for (const level of wallLevels) {
+    let levelFailures = 0;
+    for (const targetDef of level.buildings) {
+      const { sim } = makeSim(G, level.id);
+      const src = strongestBlue(sim);
+      if (!src) continue;
+      const tgt = sim.buildingMap.get(targetDef.id);
+      if (!tgt || src.id === tgt.id) continue;
+      pairs++;
+      src.n = 200;
+      const spent = sim.sendTroops(src, tgt, 1);
+      let arrived = false;
+      if (spent === 200) {
+        const steps = Math.round(25 / DT);
+        for (let i = 0; i < steps; i++) {
+          sim.update(DT);
+          if (sim.events.length > 0) sim.events.length = 0;
+          if (!sim.units.some((u) => u.sourceId === src.id && u.targetId === tgt.id)) {
+            arrived = true;
+            break;
+          }
+        }
+      }
+      if (!arrived) {
+        levelFailures++;
+        failures++;
+        failedPairs.push(`${level.id}:${src.id}->${tgt.id}`);
+      }
+    }
+    byLevel[level.id] = levelFailures;
+  }
+  return { pairs, totalPairs, failures, byLevel, failedPairs, wallLevelCount: wallLevels.length };
+}
+
+function parkOthers(sim, keepIds) {
+  let i = 0;
+  for (const b of sim.buildings) {
+    if (keepIds.includes(b.id)) continue;
+    b.x = -400 - i * 60;
+    b.y = -400;
+    i++;
+  }
+}
+
+function stepUntilResolved(sim, seconds) {
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    if (sim.events.length > 0) sim.events.length = 0;
+    if (sim.units.length === 0) break;
+  }
+}
+
+function enemiesKilledProbe(G) {
+  const sub = [];
+  {
+    const { sim } = makeSim(G, 'l38');
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const green = sim.buildings.find((b) => b.owner === 'green');
+    parkOthers(sim, [red.id, green.id]);
+    green.x = red.x - 140;
+    green.y = red.y;
+    green.n = 3;
+    green.baseProduction = 0;
+    red.n = 50;
+    sim.enemiesKilled = 0;
+    sim.sendTroops(red, green, 1);
+    stepUntilResolved(sim, 15);
+    sub.push({ name: 'red->green capture synthetic adjacent (blue uninvolved)', enemiesKilled: sim.enemiesKilled, greenOwner: green.owner, greenN: green.n });
+  }
+  {
+    const { sim } = makeSim(G, 'l38');
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const neutral = sim.buildings.find((b) => b.owner === 'neutral' && b.type === 'house');
+    parkOthers(sim, [red.id, neutral.id]);
+    neutral.x = red.x - 140;
+    neutral.y = red.y;
+    neutral.n = 100;
+    red.n = 10;
+    sim.enemiesKilled = 0;
+    sim.sendTroops(red, neutral, 1);
+    stepUntilResolved(sim, 15);
+    sub.push({ name: 'red->neutral failed attack synthetic adjacent (blue uninvolved)', enemiesKilled: sim.enemiesKilled, neutralOwner: neutral.owner, neutralN: neutral.n });
+  }
+  return { sub, total: sub.reduce((a, s) => a + s.enemiesKilled, 0) };
+}
+
+function labFireProbe(G) {
+  const { sim } = makeSim(G, 'l9');
+  const lab = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'lab');
+  const foe = sim.buildings.find((b) => b.owner === 'red');
+  lab.n = 60;
+  if (!sim.startLabWeapon(lab, 'freeze')) throw new Error('lab start failed');
+  step(sim, null, 15.2);
+  if (lab.labState !== 'loaded') throw new Error(`lab not loaded: ${lab.labState}`);
+  lab.n = 30;
+  sim.events.length = 0;
+  const spent = sim.sendTroops(lab, foe, 1);
+  const types = sim.events.map((e) => e.type);
+  return { spent, types, foeOwner: foe.owner, foeFrozen: foe.frozen, labState: lab.labState };
+}
+
+function lockoutProbe(G) {
+  const rows = [];
+  for (const levelId of ['l1', 'l2', 'l8']) {
+    const { sim } = makeSim(G, levelId);
+    const b = sim.buildings.find((x) => x.owner === 'blue' && sim.upgradeExists(x));
+    if (!b) {
+      rows.push({ levelId, found: false });
+      continue;
+    }
+    b.n = 50;
+    rows.push({
+      levelId,
+      found: true,
+      buildingId: b.id,
+      type: b.type,
+      level: b.level,
+      upgradeCost: sim.getUpgradeCost(b.type, b.level + 1),
+      canUpgrade: sim.canUpgrade(b),
+    });
+  }
+  return rows;
+}
+
+function tutorialBonusProbe(G) {
+  const { sim, level } = makeSim(G, 'l2');
+  step(sim, null, 70, true);
+  const created = sim.events.filter((e) => e.type === 'bonus_created').length;
+  return { levelId: level.id, tutorialCid: level.tutorialCid ?? null, created, bonusState: sim.bonus ? sim.bonus.state : null, bonusStat: sim.bonus ? sim.bonus.stat : null };
+}
+
+function scoreProbe(G) {
+  const { sim } = makeSim(G, 'l1');
+  const blue = sim.buildings.find((b) => b.owner === 'blue');
+  blue.n = 21;
+  sim.elapsedTime = 20.9;
+  const snap = sim.getSnapshot();
+  return { elapsedTime: 20.9, flooredT: Math.max(1, Math.floor(20.9)), score: snap.score, expectedAs3: 20 };
+}
+
+function l40PassiveProbe(G, seed) {
+  const seedArg = seed === undefined ? 12345 : seed;
+  const { sim } = makeSim(G, 'l40', seedArg);
+  const ai = makeAi(G, sim, seedArg + 1);
+  step(sim, ai, 60);
+  return { enemiesKilled: sim.enemiesKilled, status: sim.status, elapsedTime: Math.round(sim.elapsedTime * 10) / 10 };
+}
+
+function seedCheck(G) {
+  const original = Math.random;
+  const snapshots = [];
+  let threw = null;
+  try {
+    Math.random = () => {
+      throw new Error('Math.random stubbed in seed-check');
+    };
+    for (let run = 0; run < 2; run++) {
+      const { sim } = makeSim(G, 'l40', 4242);
+      const ai = makeAi(G, sim, 777);
+      step(sim, ai, 60);
+      snapshots.push(JSON.stringify(sim.getSnapshot()));
+    }
+  } catch (err) {
+    threw = err;
+  } finally {
+    Math.random = original;
+  }
+  if (threw) return { ok: false, threw: String(threw && threw.message ? threw.message : threw) };
+  const identical = snapshots[0] === snapshots[1];
+  return { ok: identical, identical, snapshot0: snapshots[0], snapshot1: snapshots[1] };
+}
+
+function eq(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const modeBaseline = args.includes('--baseline');
+  const modeSeed = args.includes('--seed-check');
+  const G = await loadGame();
+  const started = Date.now();
+
+  if (modeSeed) {
+    const r = seedCheck(G);
+    if (r.ok) {
+      console.log('seed-check ok');
+      console.log(`seed-check elapsedMs=${Date.now() - started}`);
+      return;
+    }
+    console.log(`seed-check FAILED identical=${r.identical ?? false} threw=${r.threw ?? ''}`);
+    if (r.snapshot0) console.log(`snapshot0=${r.snapshot0}`);
+    if (r.snapshot1) console.log(`snapshot1=${r.snapshot1}`);
+    process.exit(1);
+  }
+
+  const failures = [];
+  const routing = routingProbe(G);
+  console.log(`routing pairs=${routing.pairs} totalPairs=${routing.totalPairs} wallLevels=${routing.wallLevelCount} failures=${routing.failures}`);
+  console.log(`routing byLevel l22=${routing.byLevel.l22} l54=${routing.byLevel.l54}`);
+  console.log(`routing failedPairs=${routing.failedPairs.join(',')}`);
+  const kills = enemiesKilledProbe(G);
+  console.log(`enemiesKilled synthetic total=${kills.total} sub=${JSON.stringify(kills.sub)}`);
+  const lab = labFireProbe(G);
+  console.log(`labFire spent=${lab.spent} events=${JSON.stringify(lab.types)} foeOwner=${lab.foeOwner} foeFrozen=${lab.foeFrozen} labState=${lab.labState}`);
+  const lockout = lockoutProbe(G);
+  console.log(`lockout ${JSON.stringify(lockout)}`);
+  const bonus = tutorialBonusProbe(G);
+  console.log(`tutorialBonus ${JSON.stringify(bonus)}`);
+  const score = scoreProbe(G);
+  console.log(`scoreRounding elapsed=${score.elapsedTime} flooredT=${score.flooredT} score=${score.score} expectedAs3=${score.expectedAs3}`);
+  const passive = l40PassiveProbe(G);
+  console.log(`l40 passive-blue symptom enemiesKilled=${passive.enemiesKilled} status=${passive.status} elapsed=${passive.elapsedTime} (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)`);
+
+  if (modeBaseline) {
+    if (routing.pairs !== 466 || routing.totalPairs !== 466 || routing.wallLevelCount !== 36) failures.push(`routing data invariant pairs=${routing.pairs} total=${routing.totalPairs} wallLevels=${routing.wallLevelCount}`);
+    if (routing.failures !== ROUTING_BASELINE_FAILURES) failures.push(`routing baseline failures=${routing.failures} expected=${ROUTING_BASELINE_FAILURES}`);
+    for (const [levelId, expected] of Object.entries(ROUTING_BASELINE_BY_LEVEL)) {
+      if (routing.byLevel[levelId] !== expected) failures.push(`routing ${levelId} failures=${routing.byLevel[levelId]} expected=${expected}`);
+    }
+    if (!(routing.failures > 0)) failures.push('routing baseline expected failures>0');
+    if (!(kills.total > 0)) failures.push(`enemiesKilled baseline expected >0 got ${kills.total}`);
+    if (!eq(lab.types, ['weapon_unloaded', 'weapon_fired'])) failures.push(`labFire baseline events=${JSON.stringify(lab.types)} expected weapon_unloaded first`);
+    for (const row of lockout) {
+      if (!row.found) failures.push(`lockout ${row.levelId} no blue upgradable building`);
+      else if (row.upgradeCost === 10000 || !row.canUpgrade) failures.push(`lockout ${row.levelId} baseline expected cost!=10000 and canUpgrade true got cost=${row.upgradeCost} canUpgrade=${row.canUpgrade}`);
+    }
+    if (!(bonus.created > 0 && bonus.bonusState)) failures.push(`tutorialBonus baseline expected bonus on l2 got ${JSON.stringify(bonus)}`);
+    if (score.score !== 21) failures.push(`scoreRounding baseline expected 21 got ${score.score}`);
+    if (!(passive.enemiesKilled > 0)) failures.push(`l40 passive baseline expected enemiesKilled>0 got ${passive.enemiesKilled}`);
+  } else {
+    if (routing.failures !== 0) failures.push(`routing failures=${routing.failures} expected 0 (466 pairs)`);
+    if (kills.total !== 0) failures.push(`enemiesKilled synthetic=${kills.total} expected 0`);
+    if (!eq(lab.types, ['weapon_fired'])) failures.push(`labFire events=${JSON.stringify(lab.types)} expected ["weapon_fired"]`);
+    for (const row of lockout) {
+      if (!row.found) failures.push(`lockout ${row.levelId} no blue upgradable building`);
+      else if (row.upgradeCost !== 10000 || row.canUpgrade) failures.push(`lockout ${row.levelId} cost=${row.upgradeCost} canUpgrade=${row.canUpgrade} expected 10000/false`);
+    }
+    if (bonus.created > 0 || bonus.bonusState) failures.push(`tutorialBonus l2 expected none got ${JSON.stringify(bonus)}`);
+    if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
+  }
+
+  console.log(`elapsedMs=${Date.now() - started}`);
+  if (modeBaseline) {
+    console.log('baseline known-defects (expected-fail list for Sprint 1): routing, enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom');
+  }
+  if (failures.length > 0) {
+    for (const f of failures) console.log(`FAIL ${f}`);
+    process.exit(1);
+  }
+  console.log(modeBaseline ? 'baseline ok' : 'test:sim ok');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
