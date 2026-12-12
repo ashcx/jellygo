@@ -1,0 +1,8 @@
+Sprint 4 exit checks (head after S4-T6 + pause-layout fix + deslop comma fix)
+- npx tsc --noEmit -> exit 0
+- npm run build -> exit 0
+- npm run test:sim -> exit 0 (test:sim ok; saveStore, levelStats, achievements 18-predicate, skipStore suites green)
+- JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-4 node scripts/verify_browser.mjs -> exit 0, ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS (retry loop used: attempt 1 hit the known startup CDP detach flake; attempt 2 passed full suite including all S4 scenarios)
+- Captures: all 25 PNGs in docs/sprint-evidence/sprint-4/ inspected (named sprint-4 captures plus regenerated prior-sprint scenarios). Clear mistakes fixed and re-inspected: gallery phone overflow + toast overlap (T3), hats phone row clipping (T4), minimap ellipse stretch (T5), ending grid clipping + toast overlap (T6), pause footer overlapping audio row (exit pass, audio row now border-box at 68%/13% with footer at 83.5%).
+- deslop audit on 8f016ff..HEAD src diff: no added comments, no any casts, no console/TODO; one comma-operator line in drawLevelPreview rewritten with braces. No-comments audit: src diff adds zero comments; script comments are section labels matching existing file style.
+- Contracts: legacy keys migrated never deleted (asserted node + browser); sandboxUnlock pure gate, toggling leaves earned stars/scores/achievements byte-identical (asserted).

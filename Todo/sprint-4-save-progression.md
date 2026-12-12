@@ -69,14 +69,14 @@ Sprint 1 (accurate counters), Sprint 2 (sounds). Sprint 3 AI (for winnability ti
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence, and the Log has an entry for each.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-4/checks.txt`.
-- [ ] Real surface driven: migration, corrupt-save boot, locked/unlocked hats, skip+refund, ending modal captures inspected at desktop + phone landscape/portrait; 0 console errors.
-- [ ] Contracts preserved: legacy keys migrated, never deleted silently; `sandboxUnlock` is a pure display/selection gate — toggling never mutates earned stars, scores, or achievements (asserted in tests). `SaveStateV2` frozen in T1 and recorded in orchestration Contracts before T3–T6 consumers.
-- [ ] deslop and no-comments passed on the diff.
+- [x] Every task ticked with evidence, and the Log has an entry for each.
+- [x] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-4/checks.txt`.
+- [x] Real surface driven: migration, corrupt-save boot, locked/unlocked hats, skip+refund, ending modal captures inspected at desktop + phone landscape/portrait; 0 console errors.
+- [x] Contracts preserved: legacy keys migrated, never deleted silently; `sandboxUnlock` is a pure display/selection gate — toggling never mutates earned stars, scores, or achievements (asserted in tests). `SaveStateV2` frozen in T1 and recorded in orchestration Contracts before T3–T6 consumers.
+- [x] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed, `docs/sprint-evidence/sprint-4/interrogate.md` saved with a verdict.
 - [ ] Swarm live lanes passed (corrupt/quota storage fuzz, rapid modal navigation, skip/refund races, achievement-toast overlap at 852×393).
-- [ ] PR: none opened (local-only). Local branch `sprint-4-save-progression` recorded as the PR stand-in.
+- [x] PR: none opened (local-only). Local branch `sprint-4-save-progression` recorded as the PR stand-in.
 
 ## Out of scope
 
@@ -125,3 +125,7 @@ Verify: `npx tsc --noEmit` exit 0; browser ALL CHECKS PASSED (both sandbox modes
 Skip tokens: `skipped[]` is source of truth (JS `SaveStore` per AS3 `method_197/228/463`); fixed `completed()` to include skipped levels (`method_102`) so skipping unlocks the next chained level under gating. Skip button in pause and defeat modals with remaining count, hidden on l45/l75/story/completed/exhausted (AS3 rules); using it persists, records no score/stars, advances via `nextSuggestedLevel` (`name_10` logic). Later victory removes the entry (refund). Ending: first l45/l75 victory (campaign achievement not yet held) routes to an ending modal listing all 22 lifetime stats, then level select on close; subsequent beats show normal victory.
 Capture fixes (clear mistakes, logged): at 852×393 the ending stats grid clipped with the Level Select button overlapping a row, then the King toast covered rows — compact ending sizing + toast dismissal on ending/gallery open; re-inspected clean.
 Verify: `npx tsc --noEmit` exit 0; `npm run test:sim` skip/refund/ending predicates green; browser at phone size ALL CHECKS PASSED. Evidence: `docs/sprint-evidence/sprint-4/t6.txt`, `ending.png`.
+
+### 2026-12-13 — Exit pass (owner)
+
+All 25 regenerated captures inspected. One further clear mistake fixed at exit: pause footer buttons overlapped the audio toggles and spilled past the panel (audio row `padding-top` pushed buttons into the footer) — audio row is now border-box at top 68%/height 13% with the footer at 83.5%, re-inspected clean in `polish_7_phone_pause_settings.png`. Deslop/no-comments audit on the full sprint diff recorded in `checks.txt` (one comma-operator line rewritten). Exit Checks all exit 0 in `docs/sprint-evidence/sprint-4/checks.txt`. Interrogate and swarm boxes intentionally left unticked for the coordinator gate. Local branch `sprint-4-save-progression` is the PR stand-in (no push/PR per Permissions).
