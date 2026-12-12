@@ -499,7 +499,6 @@ export class GameSimulation {
         if (dx * dx + dy * dy < LAUNCH_RADIUS_SQ) {
           u.n = Math.min(u.n + amount, 999);
           u.radius = 11.5 * Math.min(u.n / 100 + 1, 1.5);
-          if (source.owner === 'blue') this.bump('moves', 1);
           this.setBuildingCount(source, source.n - amount);
           source.jiggleAmp = 0.14;
           this.events.push({ type: 'merge', x: u.x, y: u.y, owner: source.owner });
