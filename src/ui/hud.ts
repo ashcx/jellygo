@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS } from '../game/achievements';
+import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS } from '../game/achievements';
 import type { GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -21,6 +21,8 @@ export interface HudCallbacks {
   onToggleSpeed: () => void;
   onToggleSfx: () => void;
   onToggleMusic: () => void;
+  onToggleSandbox: () => void;
+  onErrorSound?: () => void;
   onSelectAll: () => void;
   onUpgradeBuilding: (b: BuildingEntity) => void;
   onTransformBuilding: (b: BuildingEntity, target: 'barracks' | 'fort' | 'lab') => void;
@@ -1013,10 +1015,27 @@ export class HudController {
     render();
   }
 
+  private hatRequirementText(hatId: string): string {
+    if (!hatId) return 'No hat.';
+    if (STANDARD_HATS.includes(hatId)) return 'Standard hat.';
+    const achievement = HAT_ACHIEVEMENT[hatId];
+    if (!achievement) return 'Standard hat.';
+    return this.save?.hasAchievement(achievement)
+      ? `The achievement '${achievement}' is unlocked.`
+      : `Please, unlock the '${achievement}' achievement.`;
+  }
+
+  private hatLocked(hatId: string): boolean {
+    if (!hatId || STANDARD_HATS.includes(hatId) || !HAT_ACHIEVEMENT[hatId]) return false;
+    if (this.save?.hasAchievement(HAT_ACHIEVEMENT[hatId])) return false;
+    return this.save?.state.sandboxUnlock === false;
+  }
+
   public openHatsModal(returnToVictory: boolean): void {
     this.hatsReturnToVictory = returnToVictory;
     this.modalOpen = 'hats';
     this.modalBackdrop.classList.remove('hidden');
+    if (this.save?.state.newHats) this.save.setNewHats(false);
 
     this.modalBackdrop.innerHTML = `
       <div class="jg-modal jg-modal-wide">
@@ -1027,13 +1046,15 @@ export class HudController {
         <div class="jg-hat-grid">
           ${HAT_LIST.map((h) => {
             const cur = this.currentHat === h.id ? 'current' : '';
+            const locked = this.hatLocked(h.id) ? 'locked' : '';
             const preview = h.id
               ? `<img src="./assets/hats/${h.id}.svg" alt="${h.label}" />`
               : `<span class="no-hat">—</span>`;
             return `
-              <button class="jg-hat-card ${cur}" data-hat="${h.id}">
+              <button class="jg-hat-card ${cur} ${locked}" data-hat="${h.id}" ${locked ? 'aria-disabled="true"' : ''}>
                 ${preview}
                 <span>${h.label}</span>
+                <span class="jg-hat-req">${this.hatRequirementText(h.id)}</span>
               </button>
             `;
           }).join('')}
@@ -1050,6 +1071,10 @@ export class HudController {
     this.modalBackdrop.querySelectorAll('.jg-hat-card').forEach((el) => {
       el.addEventListener('click', () => {
         const hat = (el as HTMLElement).dataset.hat ?? '';
+        if (this.hatLocked(hat)) {
+          this.cb.onErrorSound?.();
+          return;
+        }
         this.currentHat = hat;
         this.cb.onButtonSound();
         this.cb.onSelectHat(hat);
@@ -1087,7 +1112,10 @@ export class HudController {
             <span class="jg-audio-label">MUSIC ON</span>
           </button>
         </div>
-        <button class="jg-pause-foot-btn" data-act="achievements" title="Achievements">Achievements</button>
+        <div class="jg-pause-foot-row">
+          <button class="jg-pause-foot-btn" data-act="achievements" title="Achievements">Achievements</button>
+          <button class="jg-pause-foot-btn" data-act="toggle-sandbox" title="Unlock All (sandbox)"><span class="jg-foot-label">Unlock All ON</span></button>
+        </div>
       </div>
     `;
     this.syncPauseAudioUI();
@@ -1116,6 +1144,23 @@ export class HudController {
       this.cb.onButtonSound();
       this.openAchievementsModal('pause');
     });
+    this.modalBackdrop.querySelector('[data-act="toggle-sandbox"]')!.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.cb.onToggleSandbox();
+    });
+    this.syncPauseSandboxUI();
+  }
+
+  public setSandboxUnlock(on: boolean): void {
+    if (this.modalOpen === 'pause') this.syncPauseSandboxUI(on);
+  }
+
+  private syncPauseSandboxUI(override?: boolean): void {
+    const el = this.modalBackdrop.querySelector('[data-act="toggle-sandbox"]');
+    if (!el) return;
+    const on = override ?? this.save?.state.sandboxUnlock ?? true;
+    el.classList.toggle('active', on);
+    el.querySelector('.jg-foot-label')!.textContent = on ? 'UNLOCK ALL ON' : 'UNLOCK ALL OFF';
   }
 
   private syncPauseAudioUI(): void {
@@ -1161,8 +1206,9 @@ export class HudController {
           <div class="jg-v-score">${snap.score}</div>
           <div class="jg-v-stars">${starEls}</div>
 
-          <button class="jg-swf-btn jg-v-hats" data-act="hats" title="Choose Hat">
+          <button class="jg-swf-btn jg-v-hats ${this.save?.state.newHats ? 'has-badge' : ''}" data-act="hats" title="Choose Hat">
             <img src="./assets/ui/btn_hats.svg" alt="Hats" />
+            ${this.save?.state.newHats ? '<span class="jg-badge-dot"></span>' : ''}
           </button>
           ${
             hasNext
