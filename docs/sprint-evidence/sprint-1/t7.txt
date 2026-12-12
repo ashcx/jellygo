@@ -3,9 +3,9 @@ Base: e4a4e23 (post T6)
 
 Spike freeze (docs/sprint-evidence/sprint-0/spike-busy-widths.md, jelly body width/2 at scale 1):
 house_l0 26.25; barracks 26.25/36.58/38.96/39.91/42.5; fort 25.45/26.25/28.5/31.35/32.35;
-lab 29.11/30.82/31.65; boss_l0 68.92. Scaled by building baseScale.
+lab 29.11/30.82/31.65; boss_l0 68.92. Scaled by building scale (baseScale x overflow, AS3 class_125.method_476).
 
-Fix: getBuildingVisualRadius uses the measured per-type+level table * baseScale, replacing the
+Fix: getBuildingVisualRadius uses the measured per-type+level table * scale, replacing the
 54/28/30 * scale approximation. AS3 method_471 repulsion formula unchanged
 (50 * rUnit * rBldg / dSq plus perpendicular term).
 
