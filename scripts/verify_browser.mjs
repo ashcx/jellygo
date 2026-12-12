@@ -967,6 +967,119 @@ async function main() {
     await restartFlow('phone', false);
 
     await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const fix1 = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const inp = window.__jellygo.getInput();
+      const blue = s.buildings.find(b => b.owner === 'blue' && b.type === 'barracks') || s.buildings.find(b => b.owner === 'blue');
+      const foe = s.buildings.find(b => b.owner !== 'blue' && b.type !== 'boss');
+      blue.n = 100;
+      const c = document.querySelector('#app canvas');
+      const pe = (type, p, id, buttons) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: 'mouse', clientX: p.x, clientY: p.y, button: 0, buttons });
+      const bluePt = r.worldToScreen(blue.x, blue.y);
+      c.dispatchEvent(pe('pointerdown', bluePt, 41, 1));
+      c.dispatchEvent(pe('pointerup', bluePt, 41, 0));
+      const sel = [...inp.selectedIds];
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true }));
+      const pop = document.querySelector('.jg-restart-pop');
+      const popVisibleAtOpen = !pop.classList.contains('hidden');
+      const nBefore = blue.n;
+      const unitsBefore = s.units.length;
+      const foePt = r.worldToScreen(foe.x, foe.y);
+      c.dispatchEvent(pe('pointerdown', foePt, 42, 1));
+      c.dispatchEvent(pe('pointerup', foePt, 42, 0));
+      return {
+        blueId: blue.id, sel, popVisibleAtOpen,
+        popVisibleAfter: !pop.classList.contains('hidden'),
+        nBefore, nAfter: blue.n, unitsBefore, unitsAfter: s.units.length,
+      };
+    })()`);
+    assert(fix1.sel.length === 1 && fix1.sel[0] === fix1.blueId && fix1.popVisibleAtOpen, `FIX1 setup (select + R confirm) failed: ${JSON.stringify(fix1)}`);
+    assert(fix1.popVisibleAfter === false, `FIX1 outside pointerdown did not dismiss confirm: ${JSON.stringify(fix1)}`);
+    assert(fix1.nAfter === fix1.nBefore && fix1.unitsAfter === fix1.unitsBefore, `FIX1 dismiss click dispatched troops behind open confirm: ${JSON.stringify(fix1)}`);
+    console.log('✓ FIX1 restart-confirm dismiss click dispatches no troops:', fix1);
+
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const fix2 = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const inp = window.__jellygo.getInput();
+      const blue = s.buildings.find(b => b.owner === 'blue' && b.type === 'barracks') || s.buildings.find(b => b.owner === 'blue');
+      const foe = s.buildings.find(b => b.owner !== 'blue' && b.type !== 'boss');
+      blue.n = 100;
+      const c = document.querySelector('#app canvas');
+      const bluePt = r.worldToScreen(blue.x, blue.y);
+      const foePt = r.worldToScreen(foe.x, foe.y);
+      c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 43, pointerType: 'mouse', clientX: bluePt.x, clientY: bluePt.y, button: 0, buttons: 1 }));
+      const chainBefore = [...inp.getPreviewState().chainIds];
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 43, pointerType: 'mouse', clientX: foePt.x, clientY: foePt.y }));
+      blue.owner = 'red';
+      inp.pruneStaleSelection([]);
+      const chainAfter = [...inp.getPreviewState().chainIds];
+      const unitsBeforeRelease = s.units.filter(u => u.sourceId === blue.id).length;
+      c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 43, pointerType: 'mouse', clientX: foePt.x, clientY: foePt.y, button: 0, buttons: 0 }));
+      return {
+        blueId: blue.id, chainBefore, chainAfter, unitsBeforeRelease,
+        unitsAfterRelease: s.units.filter(u => u.sourceId === blue.id).length,
+      };
+    })()`);
+    assert(fix2.chainBefore.includes(fix2.blueId), `FIX2 chain drag did not start on blue: ${JSON.stringify(fix2)}`);
+    assert(!fix2.chainAfter.includes(fix2.blueId), `FIX2 captured chain source not pruned from preview chainIds: ${JSON.stringify(fix2)}`);
+    assert(fix2.unitsAfterRelease === fix2.unitsBeforeRelease, `FIX2 release over enemy sent troops from captured chain source: ${JSON.stringify(fix2)}`);
+    console.log('✓ FIX2 chain-drag source pruned on mid-drag capture; release sends nothing from it:', fix2);
+
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const fix3 = await client.eval(`(() => {
+      const kd = (key, code, repeat) => window.dispatchEvent(new KeyboardEvent('keydown', { key, code, repeat, bubbles: true }));
+      const speedBefore = document.querySelector('.jg-speed-btn').textContent.trim();
+      for (let i = 0; i < 5; i++) kd('f', 'KeyF', true);
+      const speedAfterRepeats = document.querySelector('.jg-speed-btn').textContent.trim();
+      const backdrop = document.querySelector('.jg-modal-backdrop');
+      kd('Escape', 'Escape', false);
+      const backdropAfterEscape = !backdrop.classList.contains('hidden');
+      for (let i = 0; i < 3; i++) kd('Escape', 'Escape', true);
+      const backdropAfterRepeats = !backdrop.classList.contains('hidden');
+      kd('Escape', 'Escape', false);
+      return {
+        speedBefore, speedAfterRepeats, backdropAfterEscape, backdropAfterRepeats,
+        backdropAfterFinalEscape: !backdrop.classList.contains('hidden'),
+      };
+    })()`);
+    assert(fix3.speedAfterRepeats === fix3.speedBefore, `FIX3 repeat F changed speed: ${JSON.stringify(fix3)}`);
+    assert(fix3.backdropAfterEscape === true && fix3.backdropAfterRepeats === true, `FIX3 repeat Escape toggled pause more than once: ${JSON.stringify(fix3)}`);
+    assert(fix3.backdropAfterFinalEscape === false, `FIX3 real Escape after repeats did not resume: ${JSON.stringify(fix3)}`);
+    console.log('✓ FIX3 key repeat ignored for F speed and Escape pause:', fix3);
+
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const fix4open = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      document.querySelector('.jg-level-pill').click();
+      return {
+        elapsedAtOpen: s.elapsedTime,
+        backdropHidden: document.querySelector('.jg-modal-backdrop').classList.contains('hidden'),
+      };
+    })()`);
+    assert(fix4open.backdropHidden === false, `FIX4 levels modal did not open: ${JSON.stringify(fix4open)}`);
+    await sleep(600);
+    const elapsedWhileOpen = await client.eval(`window.__jellygo.getSim().elapsedTime`);
+    assert(elapsedWhileOpen === fix4open.elapsedAtOpen, `FIX4 sim advanced behind levels modal: ${fix4open.elapsedAtOpen} -> ${elapsedWhileOpen}`);
+    await client.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
+    let fix4resumed = false;
+    let elapsedAfterClose = elapsedWhileOpen;
+    for (let i = 0; i < 16 && !fix4resumed; i++) {
+      await sleep(200);
+      elapsedAfterClose = await client.eval(`window.__jellygo.getSim().elapsedTime`);
+      fix4resumed = elapsedAfterClose > elapsedWhileOpen;
+    }
+    assert(fix4resumed, `FIX4 sim did not resume after levels modal closed: ${fix4open.elapsedAtOpen} -> ${elapsedAfterClose}`);
+    console.log('✓ FIX4 sim held behind levels modal and resumes on close:', { elapsedAtOpen: fix4open.elapsedAtOpen, elapsedWhileOpen, elapsedAfterClose });
+
+    await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l2")');
     await sleep(300);
     await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 512, y: 384, button: 'left', clickCount: 1 });
