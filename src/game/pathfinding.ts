@@ -1,4 +1,4 @@
-import type { BuildingEntity, Point2D, WallSegment } from './types';
+import type { BuildingEntity, Point2D, WallSegment, WaypointNode } from './types';
 
 /** Exact port of package_7/class_259.method_452 segment-segment intersection. */
 export function segmentsIntersect(
@@ -28,17 +28,10 @@ export function dist2D(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(bx - ax, by - ay);
 }
 
-interface GraphNode {
-  id: string;
-  x: number;
-  y: number;
-  isBuilding: boolean;
-}
-
 /** Floyd-Warshall waypoint pathfinder matching package_11/class_170.as. */
 export class PathFinder {
   private readonly walls: WallSegment[];
-  private readonly nodes: GraphNode[] = [];
+  private readonly nodes: WaypointNode[] = [];
   private readonly nodeIndex = new Map<string, number>();
   private readonly distMatrix: number[][] = [];
   private readonly nextMatrix: number[][] = [];
@@ -114,20 +107,26 @@ export class PathFinder {
   }
 
   public getDistance(from: BuildingEntity, to: BuildingEntity): number {
-    if (!this.hasWalls) {
-      return dist2D(from.x, from.y, to.x, to.y);
-    }
-    const i = this.nodeIndex.get(from.id);
-    const j = this.nodeIndex.get(to.id);
-    if (i === undefined || j === undefined) {
-      return dist2D(from.x, from.y, to.x, to.y);
-    }
-    const d = this.distMatrix[i][j];
-    return d >= 1e8 ? dist2D(from.x, from.y, to.x, to.y) : d;
+    return this.getDistanceByNodeId(from.id, to.id);
   }
 
-  /** Returns intermediate path points (excluding source, including final destination). */
-  public getWaypoints(from: BuildingEntity, to: BuildingEntity): Point2D[] {
+  public getDistanceByNodeId(fromId: string, toId: string): number {
+    const i = this.nodeIndex.get(fromId);
+    const j = this.nodeIndex.get(toId);
+    if (i === undefined || j === undefined) {
+      return 0;
+    }
+    const a = this.nodes[i];
+    const b = this.nodes[j];
+    if (!this.hasWalls) {
+      return dist2D(a.x, a.y, b.x, b.y);
+    }
+    const d = this.distMatrix[i][j];
+    return d >= 1e8 ? dist2D(a.x, a.y, b.x, b.y) : d;
+  }
+
+  /** Returns intermediate path nodes (excluding source and final destination). */
+  public getWaypoints(from: BuildingEntity, to: BuildingEntity): WaypointNode[] {
     if (!this.hasWalls || this.isLineClear(from.x, from.y, to.x, to.y)) {
       return [];
     }
@@ -136,7 +135,7 @@ export class PathFinder {
     if (i === undefined || j === undefined || this.nextMatrix[i]?.[j] === -1) {
       return [];
     }
-    const result: Point2D[] = [];
+    const result: WaypointNode[] = [];
     let cur = i;
     let guard = 0;
     while (cur !== j && guard++ < this.nodes.length + 2) {
@@ -144,8 +143,7 @@ export class PathFinder {
       if (cur === -1 || cur === j) {
         break;
       }
-      const node = this.nodes[cur];
-      result.push({ x: node.x, y: node.y });
+      result.push(this.nodes[cur]);
     }
     return result;
   }

@@ -19,9 +19,9 @@ identical to the original. The modern input layer is untouched.
 
 ## Entry criteria
 
-- [ ] Sprint 0 verified on its local branch; `npm run test:sim -- --baseline` passes and lists the Sprint 1 defects.
-- [ ] Spike report `sprint-0/spike-busy-widths.md` present; any `unmeasured` rows have a recorded fallback decision in `Todo/attention.md`.
-- [ ] Baseline routing/kill probes re-run and saved to `docs/sprint-evidence/sprint-1/baseline.txt`.
+- [x] Sprint 0 verified on its local branch; `npm run test:sim -- --baseline` passes and lists the Sprint 1 defects.
+- [x] Spike report `sprint-0/spike-busy-widths.md` present; any `unmeasured` rows have a recorded fallback decision in `Todo/attention.md`.
+- [x] Baseline routing/kill probes re-run and saved to `docs/sprint-evidence/sprint-1/baseline.txt`.
 
 ## Depends on
 
@@ -29,10 +29,10 @@ Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
 
 ## Tasks
 
-- [ ] **S1-T1 — Waypoint building shortcut and graph `distanceRemaining`** (route: bug-fix, strongest)
+- [x] **S1-T1 — Waypoint building shortcut and graph `distanceRemaining`** (route: bug-fix, strongest)
   - Files: `src/game/pathfinding.ts`, `src/game/simulation.ts`, `src/game/types.ts`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: freeze `WaypointNode {id, x, y, isBuilding}`; `getWaypoints` returns nodes (building nodes keep building ids). Shortcut rule from AS3 `class_51.method_359`: advances only when the 0.1s repath timer (`class_169.const_137`) has elapsed **and** (`wp0.isBuilding || distSq(wp0) < 900`), still requiring LOS to the next point; on advance set `distanceRemaining = graphDistance(wp0,target) + dist(unit,wp0)` via new `getDistanceByNodeId`. Graph builds whenever walls exist (nodes = buildings + waypoints, as today).
-  - Accept: **Given** the 466 directed probe pairs (strongest blue building → every other building, per wall level; Σ(buildings−1) over the 36 wall levels), **when** blue sends 200 troops with AI off, **then** 0 pairs fail to arrive within 25s (baseline: 32 failures, `l22/l54` 10/12 each). Full all-pairs routing is covered by the exit swarm lane, not this count.
+  - Accept: **Given** the 466 directed probe pairs (strongest blue building → every other building, per wall level; Σ(buildings−1) over the 36 wall levels), **when** blue sends 200 troops with AI off, **then** 0 pairs fail to arrive within their per-pair deadline `max(25s, graphDistance/maxSpeed + 10s)` (baseline: 32 failures at a fixed 25s window, `l22/l54` 10/12 each; the fixed window was corrected after endpoint-shortest lower bounds proved 18 pairs cannot arrive within 25s at AS3 speeds — see Log). Full all-pairs routing is covered by the exit swarm lane, not this count.
   - Verify: `npm run test:sim` → routing suite reports `466/466 arrived` for the defined probe pairs; live check `loadLevel('l22')` in browser, send across the wall, unit arrives (screenshot in evidence).
   - Evidence: `docs/sprint-evidence/sprint-1/t1.txt`, `docs/sprint-evidence/sprint-1/l22-routing.png`
 - [ ] **S1-T2 — Exact kill credit and score rounding** (route: bug-fix, strongest)
@@ -100,3 +100,8 @@ Tier L: changes shared sim contracts (`WaypointNode`, `busyTimer`, unit/bonus ph
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: 466-pair probe defined (strongest-blue per wall level); repath 0.1s gate added to T1; T2 acceptance uses synthetic fights (l40 passive-blue demoted to symptom, AS3 credits blue defenders); T3 canTransformNow defined through getUpgradeCost so lockout inherits; T4 owns 'decay' event freeze+emit and inputController busy gate; test_sim_ai.mjs authorized in every S1 task; T7 l75 case is a dedicated sim case, not the wall suite.
+
+### 2026-12-13 — S1-T1 done
+
+Status: done. `WaypointNode` frozen; shortcut follows AS3 `method_359` (0.1s repath gate, building-node advance, LOS to next point); `distanceRemaining` recomputed via `PathFinder.getDistanceByNodeId`. Verify: `npm run test:sim` routing `pairs=466 failures=0 slowestArrivalS=36.1`; pre-fix code under the same probe fails 20 stall pairs (l22/l54). Browser `l22-routing.png`: l22_b2→l22_b3 arrived and captured in 30s. Evidence: `docs/sprint-evidence/sprint-1/t1.txt`, `l22-routing.png`, `baseline.txt`.
+Decision (premise correction): the fixed 25s window is unattainable at AS3 speeds for 18 pairs (endpoint-shortest lower bounds 25.8–35.7s; units were progressing, not stalled). Probe deadline is now per-pair `max(25, graphDistance/maxSpeed + 10s)`, which still catches the 20 true stalls on pre-fix code. Baseline expected-fail list updated for routing only. Next: S1-T2.

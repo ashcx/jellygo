@@ -1,0 +1,29 @@
+S1-T1 waypoint shortcut + graph distanceRemaining
+Base: 2bd5d54 (baseline.txt: routing failures=32 under fixed 25s window)
+
+Fix (AS3 class_51.method_359 / class_170):
+- WaypointNode {id,x,y,isBuilding} frozen in types.ts; PathFinder.getWaypoints returns nodes.
+- Shortcut advances only when 0.1s repath timer elapsed AND (wp0.isBuilding || distSq<900) AND LOS to next point.
+- distanceRemaining recomputed via PathFinder.getDistanceByNodeId(newHead,targetId) + dist(unit,newHead).
+
+Premise test (attack-the-premise after first fix still failed 20/466 at 25s):
+All 20 remaining pairs were progressing, not stalled (traced l22_b2->b3, l19_b5->b2, l30_b2->b1, l14_b6->b8:
+units en route at 25s, arrival 26-36s). Endpoint-shortest-path lower bounds (visibility graph with wall-endpoint
+nodes, AS3 speeds) exceed 25s for 18 of the 466 pairs:
+l14_b6->b8 27.4s, l19_b5->b2 27.5s, l19_b5->b9 29.1s, l22_b2->b3 30.3s, l22_b2->b5 35.7s, l22_b2->b6 30.4s,
+l22_b2->b11 25.8s, l30_b2->b1 26.3s, l30_b2->b10 30.4s, l47_b6->b8 27.4s, l51_b5->b2 27.5s, l51_b5->b9 29.1s,
+l54_b2->b3 30.3s, l54_b2->b5 35.7s, l54_b2->b6 30.4s, l54_b2->b11 25.8s, l61_b2->b1 26.3s, l61_b2->b10 30.4s.
+A fixed 25s window is therefore unattainable at AS3 speeds for any faithful implementation.
+Probe window corrected to per-pair deadline max(25, graphDistance/maxSpeed + 10s): still detects stalls
+(pre-fix code fails 20 true-stall pairs under it, all l22/l54 fort-source pairs).
+
+Verify:
+- npm run test:sim (fixed code): routing pairs=466 totalPairs=466 wallLevels=36 failures=0 slowestArrivalS=36.1
+- Pre-fix src under same probe (git stash of src/game only): failures=20 (l22=10 l54=10)
+- npx tsc --noEmit: exit 0
+- Browser capture l22-routing.png (1280x800): sent l22_b2 (200) -> l22_b3 across both walls via __jellygo;
+  capture result {"spent":200,"arrived":true,"seconds":30,"tgtOwner":"blue","tgtN":9,"units":0};
+  screenshot shows target fort captured blue (9) and source fort emptied (0).
+
+Baseline list update: routing defect removed from --baseline expected-fail list (only routing changed in this task).
+Decision: fixed 25s accept window replaced by per-pair deadline; recorded in sprint Log.
