@@ -484,7 +484,6 @@ export class GameSimulation {
     }
     this.elapsedTime += dt;
 
-    // Bonus spawn: one attempt only, suppressed on tutorial levels
     if (this.elapsedTime >= this.bonusSpawnAt) {
       this.bonusSpawnAt = Infinity;
       if (this.level.tutorialCid == null) {

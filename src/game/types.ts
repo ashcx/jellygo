@@ -149,7 +149,7 @@ export interface UnitEntity {
   phaseTimer: number;
   repathTimer: number;
   age: number;
-  waypoints: WaypointNode[]; // remaining intermediate nodes before final target
+  waypoints: WaypointNode[];
   distanceRemaining: number;
   radius: number;
 }
