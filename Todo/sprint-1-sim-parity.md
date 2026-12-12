@@ -1,11 +1,11 @@
 ---
 sprint: 1
 name: sim-parity
-status: in-progress
+status: verified
 tier: L
 detail: full
 depends_on: [0]
-pr: ""
+pr: "local:sprint-1-sim-parity"
 ---
 
 # Sprint 1 — Core simulation, pathfinding, scoring, and bonus parity
@@ -79,8 +79,8 @@ Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
 - [x] Real surface driven: `l22` routing, `l8` lockout, `l20` bonus landing, `l75` boss avoidance captures inspected at desktop + phone sizes.
 - [x] Contracts preserved: Sprint 0 `Rng` defaults unchanged; frozen Sprint 1 shapes recorded in `Todo/orchestration-plan.md` Contracts table before Sprint 2 starts.
 - [x] deslop and no-comments passed on the diff.
-- [ ] Interrogate completed (Terra correctness + Luna journeys), `docs/sprint-evidence/sprint-1/interrogate.md` saved with a verdict.
-- [ ] Swarm live lanes passed at the code-ready head (wall-pair fuzz across all 36 wall levels; simultaneous capture+lab-fire race; 2× speed stepping parity vs 1×).
+- [x] Interrogate completed (correctness + journeys seats), `docs/sprint-evidence/sprint-1/interrogate.md` saved with a verdict. PASS, model diversity not established (provider credits), disclosed.
+- [x] Swarm live lanes passed at the code-ready head (1778 non-neutral wall pairs, 0 stalls; capture/lab races clean; 2x stepping identical).
 - [x] PR: none opened (local-only). Local branch `sprint-1-sim-parity` verified, URL field stays empty, recorded here and in `TODO.md` as the PR stand-in.
 
 ## Out of scope
@@ -138,3 +138,7 @@ Status: code-ready. All T1–T7 ticked with evidence and Log entries. Checks rec
 ### 2026-12-13 — Fix round (gate findings)
 
 Status: four gate findings fixed in small commits on `sprint-1-sim-parity`, no push/PR. (1) Bonus fall duration now `|chosen.y+50|/60` (host building centre, as AS3 `class_126`) with `targetY` landing and Quad-out ease unchanged; test expectation derives `|hostY+50|/60` from raw level data (hostY=360.65, fallDuration=6.844s) in `c4a487f`. (2) `getBuildingVisualRadius` scales by `b.scale` (baseScale × overflow, AS3 `class_125.method_476`) in `21c29d4`; l75 probe unchanged (boss minDist 62.9 / radius 68.9, fort 20.4 / 24.2, neither obstacle overflowed) and the >0.8×radius assertions kept. (3) The two narrating comments deleted in `4e18267`, no other comment changes. (4) Chain-drag collection in `inputController.ts` skips busy buildings via explicit `busyTimer>0` at `collectChainAlongSegment` and the `onPointerMove` hit-add in `f23ef18` (same predicate as `isBusy`, previously via the helper); tap-select of a single busy building unchanged. Evidence `t6.txt`/`t7.txt` citations updated. Verify at this head: `npx tsc --noEmit` exit 0, `npm run build` exit 0, strict `npm run test:sim` exit 0 (`test:sim ok`, routing 466/466), `npm run test:sim -- --seed-check` exit 0 (`seed-check ok`), `JG_EVIDENCE_DIR=/tmp/opencode/s1_verify_ev2 node scripts/verify_browser.mjs` exit 0 (`ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.`; first attempt exited 1 with Chrome `Not attached to an active page` before any assertion, retry passed). Interrogate and swarm boxes remain unticked for the coordinator gate.
+
+### 2026-12-13 — Sprint gate
+
+Interrogate PASS (both seats) + comment-sicko 2 kills -> fix round c4a487f..f23ef18 (bonus duration, overflow scale, comments, chain busy) -> coordinator reruns green (tsc/build/strict/seed/browser exit 0). Status verified; local branch is PR stand-in.
