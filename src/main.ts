@@ -88,6 +88,8 @@ async function boot(): Promise<void> {
     },
     onUserGesture: () => audio.unlock(),
     onInvalidDispatch: () => audio.play('error', 0.5),
+    isModalOpen: () => hud?.isModalOpen() ?? false,
+    onEscapeModal: () => hud?.closeTopModal() ?? false,
   });
 
   hud = new HudController(mount, levels, renderer, input, {

@@ -19,6 +19,8 @@ export interface InputCallbacks {
   onTapPulse: (x: number, y: number, color: number) => void;
   onUserGesture: () => void;
   onInvalidDispatch: () => void;
+  isModalOpen: () => boolean;
+  onEscapeModal: () => boolean;
 }
 
 export interface SelectionStateSnapshot {
@@ -528,10 +530,21 @@ export class InputController {
     this.callbacks.onUserGesture();
     if (e.key === 'Shift') {
       this.shiftHeld = true;
-    } else if (e.code === 'Space') {
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (this.callbacks.onEscapeModal()) {
+        e.preventDefault();
+      } else if (!this.callbacks.isModalOpen()) {
+        this.callbacks.onTogglePause();
+      }
+      return;
+    }
+    if (this.callbacks.isModalOpen()) return;
+    if (e.code === 'Space') {
       e.preventDefault();
       this.selectAllProducers();
-    } else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+    } else if (e.key === 'p' || e.key === 'P') {
       this.callbacks.onTogglePause();
     } else if (e.key === 'r' || e.key === 'R') {
       this.callbacks.onQuickRestart();

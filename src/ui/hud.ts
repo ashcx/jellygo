@@ -26,6 +26,8 @@ export interface HudCallbacks {
   onButtonSound: () => void;
 }
 
+export type HudModal = 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat';
+
 /**
  * Fixed action-button slots in building-local units, from the SWF panels that the original
  * parents to the building: Upgrade_mc (upgrade_btn 0,-45.4), Transform_mc (fort 0,-44 /
@@ -82,7 +84,8 @@ export class HudController {
   private sfxEnabled = true;
   private musicEnabled = true;
   private currentHat = '';
-  private modalOpen: 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat' = 'none';
+  private modalOpen: HudModal = 'none';
+  private hatsReturnToVictory = false;
   private resultShown = false;
   private showAllLevelsTab = false;
 
@@ -308,6 +311,45 @@ export class HudController {
   public setSpeed(speed: number): void {
     this.speedBtn.textContent = `${speed}×`;
     this.speedBtn.classList.toggle('active', speed > 1);
+  }
+
+  public getModalOpen(): HudModal {
+    return this.modalOpen;
+  }
+
+  public isModalOpen(): boolean {
+    return this.modalOpen !== 'none';
+  }
+
+  public closeTopModal(): boolean {
+    switch (this.modalOpen) {
+      case 'pause':
+        this.cb.onTogglePause();
+        return true;
+      case 'levels':
+        this.closeLevelsBack();
+        return true;
+      case 'hats':
+        this.finishHats();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private closeLevelsBack(): void {
+    this.closeModal();
+    if (this.sim && this.sim.status !== 'playing') {
+      this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
+    }
+  }
+
+  private finishHats(): void {
+    if (this.hatsReturnToVictory && this.sim && this.sim.status !== 'playing') {
+      this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
+    } else {
+      this.closeModal();
+    }
   }
 
   public setPaused(paused: boolean): void {
@@ -764,10 +806,7 @@ export class HudController {
       `;
 
       this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
-        this.closeModal();
-        if (this.sim && this.sim.status !== 'playing') {
-          this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
-        }
+        this.closeLevelsBack();
       });
       this.modalBackdrop.querySelectorAll('.jg-tab').forEach((el) => {
         el.addEventListener('click', () => {
@@ -789,6 +828,7 @@ export class HudController {
   }
 
   public openHatsModal(returnToVictory: boolean): void {
+    this.hatsReturnToVictory = returnToVictory;
     this.modalOpen = 'hats';
     this.modalBackdrop.classList.remove('hidden');
 
@@ -815,13 +855,7 @@ export class HudController {
       </div>
     `;
 
-    const finish = () => {
-      if (returnToVictory && this.sim && this.sim.status !== 'playing') {
-        this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
-      } else {
-        this.closeModal();
-      }
-    };
+    const finish = () => this.finishHats();
 
     this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
       this.cb.onButtonSound();
