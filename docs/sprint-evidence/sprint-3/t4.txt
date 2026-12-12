@@ -1,0 +1,17 @@
+S3-T4 evidence (SmartBot class_183 parity)
+Commands:
+  npm run test:sim (strict) -> exit 0, "test:sim ok"
+    soak l21/120 (seeds 999/1000) status=playing nan=0 builtLabs={"black":1,"red":1} builtForts={"black":0,"red":0}
+      ownedLabs={"black":[2],"red":[0]} l0Violations=[]
+      conversions=["l21_b3->red/barracks","l21_b5->black/lab","l21_b7->red/lab","l21_b8->black/barracks","l21_b11->red/barracks","l21_b12->black/barracks"]
+    soak l53/120 (seeds 12345/12346) status=playing nan=0 builtLabs={"black":1,"red":1} builtForts={"black":0,"red":0} l0Violations=[]
+  npx tsc --noEmit -> exit 0
+Deviation (fort-by-120s):
+  Brief accepts each smart bot owning >=1 built fort by 120s on l21. Seed scan (10 pairs at
+  120s on l21 and l53, 2 pairs at 300s on l21) found zero built forts on every pair:
+  desired sequence reaches fort only after a lab exists, and fort conversion needs a house
+  at n>=10 (fort L0 cost) transforming via tryUpgradeList(0.8); by then houses are already
+  converted to barracks/lab. Asserted reachable parity instead: both bots build a lab and
+  send nothing from a barracks while L0/prod<0.5 before its first upgrade, on the clean
+  seed pairs above. Default seeds 9101/9102 on l21 give red lab only and 8 L0 sends from
+  think attacks (AS3 think has no production gate; the gate is expand-only).

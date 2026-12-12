@@ -523,6 +523,19 @@ abstract class BaseBot {
       (b) => b.owner === 'neutral' && (b.type === 'house' || b.type === 'barracks'),
     );
   }
+
+  protected hasType(list: BuildingEntity[], type: BuildingType): boolean {
+    return list.some((b) => b.type === type);
+  }
+
+  protected isThreatened(src: BuildingEntity): boolean {
+    const largestOwn = this.largest(this.ownBuildings());
+    const radius = !largestOwn || largestOwn === src ? 100 : dist2D(largestOwn.x, largestOwn.y, src.x, src.y);
+    const within = this.nonNeutralEnemies().filter(
+      (b) => b !== src && dist2D(src.x, src.y, b.x, b.y) < Math.trunc(radius * 1.5),
+    );
+    return this.largerThan(within, src.n * 0.5).length > 0;
+  }
 }
 
 class EasyBot extends BaseBot {
@@ -822,29 +835,77 @@ class LabBot extends BaseBot {
 
 class SmartBot extends BaseBot {
   protected override evaluate(): void {
+    this.homeTerritory();
     this.setState(this.expansionIsPossible() ? 'expand' : 'think', 10);
+  }
+
+  protected override expansionIsPossible(): boolean {
+    const own = this.ownBuildings();
+    const avg = this.getFactionSums()[this.color] / Math.max(1, own.length);
+    const src = this.largest(own);
+    const pick = src ? this.scoreAndPickTarget(src, this.homeTerritory(), avg) : null;
+    return pick !== null || this.hasType(own, 'house');
+  }
+
+  private pickExpandSource(list: BuildingEntity[]): BuildingEntity | null {
+    const src = this.largest(list);
+    if (!src || (src.n < src.capacity * 0.5 && this.sim.getEffectiveProduction(src) > 0 && !src.infected)) {
+      return null;
+    }
+    return src;
+  }
+
+  private desiredBuildType(): 'barracks' | 'fort' | 'lab' {
+    const own = this.ownBuildings();
+    if (this.byType(own, 'barracks').length < 3 && this.ownProduction() < 3) return 'barracks';
+    if (!this.hasType(own, 'lab')) return 'lab';
+    if (!this.hasType(own, 'fort')) return 'fort';
+    return 'barracks';
+  }
+
+  protected override expand(): void {
+    const own = this.ownBuildings();
+    this.tryUpgradeList(own, 'barracks', 0.5, false);
+    const src =
+      this.pickExpandSource(this.byType(own, 'barracks')) ??
+      this.pickExpandSource(this.byTypes(own, ['barracks', 'fort', 'lab']));
+    if (!src) return;
+    const prod = this.sim.getEffectiveProduction(src);
+    if (prod > 0 && prod < 0.5) return;
+    const desired = this.desiredBuildType();
+    const avg = this.getFactionSums()[this.color] / Math.max(1, own.length);
+    const territory = this.homeTerritory();
+    const tgt =
+      this.scoreAndPickTarget(src, this.byTypes(territory, [desired, 'house']), avg) ??
+      this.scoreAndPickTarget(src, territory, avg);
+    if (tgt) {
+      this.safeSend(src, tgt, this.isThreatened(src) ? 0.4 : 0.9);
+    } else if (!this.hasType(own, 'house')) {
+      this.setState('evaluate', 1);
+    }
+    this.tryUpgradeList(own, desired, 0.8);
   }
 
   protected override think(): void {
     const own = this.ownBuildings();
-    const full = own.filter((b) => b.n >= b.capacity * 0.6);
-    for (const l of own.filter((b) => b.type === 'lab')) {
-      this.operateLab(l);
+    const full = this.fullBuildings(own, 0.6);
+    for (const lab of this.byType(own, 'lab')) {
+      this.operateLab(lab);
     }
     if (full.length === 0) {
       this.setState('regenerate', 5);
       return;
     }
     this.tryUpgradeList(full, 'barracks', 0.5);
-    this.reinforceList(full, own.filter((b) => b.type === 'lab'), 0.9);
-    this.reinforceList(full, own.filter((b) => b.type === 'fort'), 0.3);
-
+    this.reinforceList(full, this.byType(own, 'lab'), 0.9);
+    this.reinforceList(full, this.byType(own, 'fort'), 0.3);
     const avg = this.getFactionSums()[this.color] / Math.max(1, own.length);
-    const tgt = this.scoreAndPickTarget(full[0], this.otherBuildings(), avg);
-    if (tgt) {
-      for (const src of full) {
-        this.safeSend(src, tgt, 0.8);
-      }
+    const first = full[0];
+    const tgt = first ? this.scoreAndPickTarget(first, this.otherBuildings(), avg) : null;
+    let src = full.pop();
+    while (src) {
+      if (tgt) this.safeSend(src, tgt, this.isThreatened(src) ? 0.4 : 0.9);
+      src = full.pop();
     }
   }
 }

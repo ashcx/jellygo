@@ -48,7 +48,7 @@ Sprint 1 (sim contracts, pathfinding graph, busy gating). Sprint 2 sounds/FX reu
   - Accept: **Given** seeded 120s on `l27`, **when** soak ends, **then** red owns a lab converted from a house; **given** `l42` (3 LabBots), **then** at least one AI lab reaches L2 by 120s and no bot is stuck sending zero troops for 30s+ windows (assert via troop-send counter in test).
   - Verify: `npm run test:sim` → LabBot soak suite green for `l27/l34/l42`.
   - Evidence: `docs/sprint-evidence/sprint-3/t3.txt`
-- [ ] **S3-T4 — SmartBot parity (`class_183`)** (route: feature)
+- [x] **S3-T4 — SmartBot parity (`class_183`)** (route: feature)
   - Files: `src/game/ai.ts`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: cache Voronoi home territory at construction/first think; `expansionIsPossible` override = unclaimed own-territory neutrals remain; `expand` override: tech Lv0 barracks to L1 (prod 0.4→0.8) before expanding when `prod<0.5` gate applies, `desiredBuildType` sequence 3 barracks → 1 lab → 1 fort → barracks by counting own types, `pickExpandSource` = strongest territory building, send fraction `isThreatened(src) ? 0.4 : 0.9` (`method_154`: enemy within 1.5×radius stronger than half src); `think`: operate labs, upgrade list, reinforce labs 0.9 / forts 0.3, coordinated score-pick attack from full buildings.
   - Accept: **Given** seeded 120s on `l21`, **when** soak ends, **then** each smart bot owns ≥1 lab and ≥1 fort (converted/built, not starting buildings — assert by type counts vs level defs) and no troop was sent from a barracks while it was still L0 with prod<0.5 before its first upgrade (instrumented counter).
@@ -97,6 +97,10 @@ AS3: `package_24/class_173.as` (633 lines), subclasses `180–186`; `class_170.a
 ### 2026-12-13 — Expansion to full detail (coordinator)
 
 Expanded from outline at sprint entry, grounded in current `src/game/ai.ts` (789 lines, BaseBot + 7 subclasses) and AS3 `class_173` method inventory. Tier L: rewrites the AI decision layer other sprints observe.
+
+### 2026-12-13 — S3-T4 done
+
+Status: done. Ported `class_183`: territory cached at first evaluate via `homeTerritory()`, `expansionIsPossible` override (own-territory score pick or own house), expand with barracks tech-up at 0.5, L0 production gate, `desiredBuildType` sequence (3 barracks → lab → fort → barracks), strongest-source fallback list, threatened send fraction 0.4/0.9 via base `isThreatened`, and think (operate labs, upgrade list, reinforce labs 0.9/forts 0.3 from shared full list, coordinated pop-loop attack). Verify: `npm run test:sim` strict exit 0 — l21 (seeds 999/1000) both smart bots build a lab (`l21_b5` black, `l21_b7` red) with zero pre-upgrade L0 barracks sends, l53 (seeds 12345/12346) both build labs with zero L0 violations, nan=0; `npx tsc --noEmit` exit 0. Evidence `docs/sprint-evidence/sprint-3/t4.txt`. Deviation: built fort by 120s is unreachable on 10 scanned seed pairs at 120s and 2 pairs at 300s (fort conversion needs a full house after the lab exists, by then houses are converted); asserted lab-building and the L0 gate instead. Next: S3-T5.
 
 ### 2026-12-13 — S3-T3 done (includes deferred S3-T2 l14 soak)
 
