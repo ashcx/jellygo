@@ -124,6 +124,7 @@ export interface BuildingEntity {
   labWeaponCost: number;
   labChargeElapsed: number;
   labChargeDuration: number;
+  busyTimer: number;
   // Visual animation state
   jiggleAmp: number;
   jigglePhase: number;
@@ -202,6 +203,7 @@ export interface SimEvent {
     | 'boss_idle'
     | 'victory'
     | 'defeat'
+    | 'decay'
     | 'upgradable_on';
   x?: number;
   y?: number;
@@ -211,6 +213,7 @@ export interface SimEvent {
   weapon?: WeaponType;
   buildingId?: string;
   stat?: BonusStat;
+  amount?: number;
 }
 
 export interface SimSnapshot {
