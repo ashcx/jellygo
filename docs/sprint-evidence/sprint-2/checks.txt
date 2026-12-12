@@ -20,3 +20,26 @@ Note: the CDP attach step intermittently fails with "Not attached to an active p
 Added-line grep for comments/suppressions in src+scripts found seven narrating `// S2-Tx` section comments added to verify_browser.mjs; deleted. One pre-existing textures.ts comment was word-modified (Fort missile body) and retained. No ts-ignore/eslint suppressions added. Final browser run above was executed after the comment deletion.
 
 Screenshots were written to this evidence directory by the driver (JG_EVIDENCE_DIR); named evidence PNGs are committed, regenerated polish_*/verify_* byproducts were removed after inspection.
+
+== fix round (gate findings 1-4; base 8a8fcfb) ==
+
+Commits: d432e82 fix(input) modal pointer gate + bubble-phase restart dismiss; b34edf6 fix(input) prune chain-drag sources; 1dae201 fix(input) ignore key repeat; e39f8a2 fix(main) hold sim behind levels modal; 0a262f6 test(browser) FIX1-FIX4 regressions; docs commit on top.
+
+== npx tsc --noEmit ==
+tsc exit: 0 (run after each fix commit)
+
+== npm run build ==
+build exit: 0 (vite built dist; chunk-size advisory only)
+
+== npm run test:sim ==
+routing pairs=466 totalPairs=466 wallLevels=36 failures=0
+staleSelection {"freshKept":true,"capturedPruned":true,"busyPruned":true,"peekCapturedPruned":true} (probe now also asserts chain kept fresh and pruned on capture/busy)
+test:sim ok, exit 0
+
+== JG_EVIDENCE_DIR=/tmp/opencode/s2_verify_fix node scripts/verify_browser.mjs ==
+First attempt failed before any scenario code with the known CDP attach flake ("Not attached to an active page", recorded above); the single allowed retry passed the full suite: ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS. exit 0.
+✓ FIX1 restart-confirm dismiss click dispatches no troops (popover closed, blue.n 100->100, units 0->0)
+✓ FIX2 chain-drag source pruned on mid-drag capture; release sends nothing from it (chainIds ['l9_b2'] -> [], units 0)
+✓ FIX3 key repeat ignored for F speed and Escape pause (speed 1×->1× over 5 repeats; pause backdrop still open after 3 repeat Escapes)
+✓ FIX4 sim held behind levels modal and resumes on close (elapsed 0 -> 0 over 600ms open, 0.05 after close)
+All pre-existing S2-T1..T7 assertion lines still pass in the same run. Evidence screenshots for this run are under /tmp/opencode/s2_verify_fix (outside the repo; existing named PNGs in this directory unchanged).

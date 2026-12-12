@@ -7,3 +7,9 @@ New assertions:
 ✓ S2-T3 R/Space/U/F ignored behind levels modal (same sim object, selection unchanged, no upgrade-handler error play, speed stays 1x); after Escape, U reaches the handler (error +1 on the max-level l9 barracks) and F toggles 2x.
 ✓ S2-T3 pause modal guards hotkeys; Escape resumes.
 ✓ S2-T3 victory modal guards hotkeys; Escape is a no-op there.
+
+Fix round (gate finding 3): InputController.onKeyDown ignores e.repeat right after the user-gesture unlock, so held F/Escape cannot flip-flop speed/pause. Regression: 5 repeat F keydowns leave speed at 1×; 3 repeat Escape keydowns after one real Escape leave the pause modal open (single toggle), and a final real Escape resumes.
+✓ FIX3 key repeat ignored for F speed and Escape pause: { speedBefore: '1×', speedAfterRepeats: '1×', backdropAfterEscape: true, backdropAfterRepeats: true, backdropAfterFinalEscape: false }
+
+Fix round (gate finding 4): gameplay no longer runs behind the level-select modal. The main ticker now holds sim stepping while hud.getModalOpen() === 'levels' (pause modal already pauses via the paused flag; hats is post-game only) and resumes exactly as before on close. Regression: open levels, 600ms real time, elapsed unchanged; close, elapsed advances.
+✓ FIX4 sim held behind levels modal and resumes on close: { elapsedAtOpen: 0, elapsedWhileOpen: 0, elapsedAfterClose: 0.05 }

@@ -7,3 +7,6 @@ Deliberate test change (user decision 2): no restart scenario existed in the dri
 ✓ S2-T4 restart confirm flow (desktop, entered via R): Escape/No cancel with sim paused, Yes reloads fresh
 ✓ S2-T4 restart confirm flow (phone, entered via button): Escape/No cancel with sim paused, Yes reloads fresh
 Paused proof: sim.elapsedTime identical across 350ms while open; No leaves elapsed and sim identity unchanged; Yes yields a new sim object with elapsed < 2. restart-confirm.png inspected: popover clear of the bottom power bar, text unclipped.
+
+Fix round (gate finding 1): outside-dismiss click no longer dispatches. InputController gates pointerdown (after gesture unlock + mode detect) and pointerup (cancel-reset, no dispatch) on hud.isModalOpen(); the popover outside-dismiss listener moved from capture to bubble phase so the canvas handler runs while the modal is still open and gated, then the same click dismisses. Regression: select blue barracks on l9, open confirm via R, synthetic pointerdown+up on enemy -> popover closed, blue.n 100 unchanged, units 0.
+✓ FIX1 restart-confirm dismiss click dispatches no troops: { blueId: 'l9_b2', sel: [ 'l9_b2' ], popVisibleAtOpen: true, popVisibleAfter: false, nBefore: 100, nAfter: 100, unitsBefore: 0, unitsAfter: 0 }
