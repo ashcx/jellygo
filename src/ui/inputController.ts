@@ -175,7 +175,7 @@ export class InputController {
     const hits: Array<{ id: string; t: number }> = [];
 
     for (const b of this.sim.buildings) {
-      if (b.owner !== 'blue' || this.sim.isBusy(b) || this.chainIds.includes(b.id)) continue;
+      if (b.owner !== 'blue' || b.busyTimer > 0 || this.chainIds.includes(b.id)) continue;
       const isProducer = b.type === 'house' || b.type === 'barracks' || b.type === 'boss';
       if (!isProducer) continue;
 
@@ -294,7 +294,7 @@ export class InputController {
       if (!this.chainStartedOnNonProducer) {
         this.collectChainAlongSegment(this.prevPointerWorld ?? pt, pt);
       }
-      if (hit && hit.owner === 'blue' && !this.sim.isBusy(hit) && !this.chainIds.includes(hit.id)) {
+      if (hit && hit.owner === 'blue' && !(hit.busyTimer > 0) && !this.chainIds.includes(hit.id)) {
         const isProducer = hit.type === 'house' || hit.type === 'barracks' || hit.type === 'boss';
         if (isProducer && !this.chainStartedOnNonProducer) {
           this.chainIds.push(hit.id);
