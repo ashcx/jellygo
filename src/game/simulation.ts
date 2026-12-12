@@ -203,7 +203,7 @@ export class GameSimulation {
   public getBuildingVisualRadius(b: BuildingEntity): number {
     const table = BUILDING_HALF_WIDTHS[b.type];
     const half = table[Math.min(b.level, table.length - 1)];
-    return half * b.baseScale;
+    return half * b.scale;
   }
 
   public getUpgradeCost(type: BuildingType, targetLevel: number): number {
