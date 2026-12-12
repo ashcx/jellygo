@@ -87,7 +87,7 @@ async function boot(): Promise<void> {
   }
 
   function processAchievements(): void {
-    if (!sim) return;
+    if (!sim || sim.level.id === 'story') return;
     if (prevLevelStats) {
       const delta: Partial<LevelStats> = {};
       let any = false;
@@ -105,7 +105,7 @@ async function boot(): Promise<void> {
   }
 
   function processLevelEnd(): void {
-    if (!sim || sim.status === 'playing' || recordedSim === sim) return;
+    if (!sim || sim.level.id === 'story' || sim.status === 'playing' || recordedSim === sim) return;
     recordedSim = sim;
     const snap = sim.getSnapshot();
     if (sim.status === 'victory') {
