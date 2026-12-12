@@ -36,7 +36,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
   - Accept: **Given** a mouse click-select on `l9` (no drag), **when** the pointer moves across the map, **then** a line from the building follows the cursor and snaps rim-to-rim + halo over a hovered enemy; **given** touch tap-select, **then** no line renders.
   - Verify: `node scripts/verify_browser.mjs` → new aim-line assertions pass (desktop mouse line present, touch line absent); screenshots inspected.
   - Evidence: `docs/sprint-evidence/sprint-2/t1.txt`, `docs/sprint-evidence/sprint-2/aim-lines-desktop.png`
-- [ ] **S2-T2 — Stale-selection prune and invalid-send error feedback** (route: bug-fix)
+- [x] **S2-T2 — Stale-selection prune and invalid-send error feedback** (route: bug-fix)
   - Files: `src/ui/inputController.ts`, `src/main.ts`, `src/game/simulation.ts` (may write)
   - Shape: when a `captured` event changes a selected/radial/peek building away from blue (or it becomes busy), prune it from `selectedIds`/`radialTargetId`/`peekTargetId` the same frame; a dispatch that sends 0 troops from a non-empty selection plays `error` (AS3 `method_309` else-branch) instead of failing silently.
   - Accept: **Given** a selected blue barracks captured by red, **when** the next frame renders, **then** `selectedIds` is empty, no selection ring shows on the red building, and tapping a target sends nothing; **given** an invalid dispatch, **then** one `error` sound fires.
@@ -101,6 +101,9 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — S2-T2 stale prune and error feedback
+Status: done. Pure `pruneSelectionState` (selected/radial pruned on non-blue, busy, or captured; peek pruned on captured) applied every ticker frame and in `stepSim` via `InputController.pruneStaleSelection(sim.events)`; `dispatchFromIds` with non-empty non-self sources sending 0 troops fires `onInvalidDispatch` → `error` sound (`SoundManager.playCounts` counts plays for the driver). Verify: `npm run test:sim` strict probe green (fresh kept, captured/busy/peek-captured pruned); browser exit 0 with capture-prune + ring-hidden + send-nothing + error-count +1 assertions. Driver hardening recorded in `t2.txt` (CDP target poll, aimDebug poll). Evidence: `docs/sprint-evidence/sprint-2/t2.txt`. Next: S2-T3.
 
 ### 2026-12-13 — S2-T1 mouse aim lines
 Status: done. `AimPreviewState.inputMode` from InputController; `drawTacticalOverlay` draws rim-to-rim dotted arrows from every mouse-mode `selectedIds` building to cursor/hovered building reusing `drawDottedArrow` (trimmed at both rims), halo stroke alpha 0.6 on hovered non-selected building; touch mode unchanged (no line after tap, chain-drag arrows only). `renderer.aimDebug {lines, halo}` is the driver-observable state. Baseline at ce2c852: `npx tsc --noEmit` 0, `npm run test:sim` ok. Verify: `JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs` exit 0 (one flaky Chrome attach failure before green rerun, unrelated infra). Evidence: `docs/sprint-evidence/sprint-2/t1.txt`, `aim-lines-desktop.png` inspected, no text placement defects. Next: S2-T2.

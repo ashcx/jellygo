@@ -76,8 +76,12 @@ export class SoundManager {
     );
   }
 
+  public playCounts = new Map<string, number>();
+
   public play(name: SfxName, volume = 0.65): void {
-    if (!this.sfxEnabled || !this.ctx) return;
+    if (!this.sfxEnabled) return;
+    this.playCounts.set(name, (this.playCounts.get(name) ?? 0) + 1);
+    if (!this.ctx) return;
     const buf = this.buffers.get(name);
     if (!buf) return;
     try {

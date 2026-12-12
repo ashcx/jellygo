@@ -87,6 +87,7 @@ async function boot(): Promise<void> {
       renderer.spawnTouchPulse(x, y, color);
     },
     onUserGesture: () => audio.unlock(),
+    onInvalidDispatch: () => audio.play('error', 0.5),
   });
 
   hud = new HudController(mount, levels, renderer, input, {
@@ -251,6 +252,7 @@ async function boot(): Promise<void> {
         sim.update(rawDt);
         ai.update(rawDt);
       }
+      input.pruneStaleSelection(sim.events);
       if (sim.events.length > 0) {
         for (const ev of sim.events) {
           audio.handleSimEvent(ev);
@@ -285,6 +287,7 @@ async function boot(): Promise<void> {
     loadLevel,
     setPlayerHat,
     getSim: () => sim,
+    getAudio: () => audio,
     getInput: () => input,
     getRenderer: () => renderer,
     getPerfStats,
@@ -296,18 +299,18 @@ async function boot(): Promise<void> {
     stepSim: (seconds: number) => {
       const dt = 1 / 60;
       const n = Math.round(seconds / dt);
-      const preview = input.getPreviewState();
       let renderAccum = 0;
       for (let i = 0; i < n; i++) {
         sim.update(dt);
         ai.update(dt);
+        input.pruneStaleSelection(sim.events);
         if (sim.events.length > 0) {
           renderer.processEvents(sim.events);
           sim.events.length = 0;
         }
         renderAccum += dt;
         if (renderAccum >= dt * 4 || i === n - 1) {
-          renderer.update(renderAccum, preview);
+          renderer.update(renderAccum, input.getPreviewState());
           renderAccum = 0;
         }
       }

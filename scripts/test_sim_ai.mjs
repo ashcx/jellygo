@@ -29,6 +29,7 @@ async function loadGame() {
     [
       `export { GameSimulation } from ${JSON.stringify(path.join(ROOT, 'src/game/simulation.ts'))};`,
       `export { AIManager } from ${JSON.stringify(path.join(ROOT, 'src/game/ai.ts'))};`,
+      `export { pruneSelectionState } from ${JSON.stringify(path.join(ROOT, 'src/ui/inputController.ts'))};`,
       '',
     ].join('\n'),
   );
@@ -620,6 +621,32 @@ function scoreProbe(G) {
   return { elapsedTime: 20.9, flooredT: Math.max(1, Math.floor(20.9)), score: snap.score, expectedAs3: 19 };
 }
 
+function staleSelectionProbe(G) {
+  const { sim } = makeSim(G, 'l1', 7001);
+  const blue = sim.buildings.find((b) => b.owner === 'blue');
+  const foe = sim.buildings.find((b) => b.owner !== 'blue');
+  const isBusy = (b) => sim.isBusy(b);
+  const state = () => ({ selectedIds: [blue.id], radialTargetId: blue.id, peekTargetId: foe.id });
+  const fresh = G.pruneSelectionState(state(), sim.buildingMap, isBusy, new Set());
+  const prevOwner = blue.owner;
+  blue.owner = 'red';
+  const captured = G.pruneSelectionState(state(), sim.buildingMap, isBusy, new Set([blue.id]));
+  blue.owner = prevOwner;
+  blue.busyTimer = 1;
+  const busy = G.pruneSelectionState(state(), sim.buildingMap, isBusy, new Set());
+  blue.busyTimer = 0;
+  const foePrev = foe.owner;
+  foe.owner = 'blue';
+  const peekCaptured = G.pruneSelectionState(state(), sim.buildingMap, isBusy, new Set([foe.id]));
+  foe.owner = foePrev;
+  return {
+    freshKept: fresh.selectedIds.length === 1 && fresh.radialTargetId === blue.id && fresh.peekTargetId === foe.id,
+    capturedPruned: captured.selectedIds.length === 0 && captured.radialTargetId === null && captured.peekTargetId === foe.id,
+    busyPruned: busy.selectedIds.length === 0 && busy.radialTargetId === null,
+    peekCapturedPruned: peekCaptured.peekTargetId === null && peekCaptured.selectedIds.length === 1,
+  };
+}
+
 function l40PassiveProbe(G, seed) {
   const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
@@ -704,6 +731,8 @@ async function main() {
   console.log(`avoidance ${JSON.stringify(avoidance)}`);
   const score = scoreProbe(G);
   console.log(`scoreRounding elapsed=${score.elapsedTime} flooredT=${score.flooredT} score=${score.score} expectedAs3=${score.expectedAs3}`);
+  const staleSelection = staleSelectionProbe(G);
+  console.log(`staleSelection ${JSON.stringify(staleSelection)}`);
   const passive = l40PassiveProbe(G);
   console.log(`l40 passive-blue symptom enemiesKilled=${passive.enemiesKilled} status=${passive.status} elapsed=${passive.elapsedTime} (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)`);
 
@@ -759,6 +788,7 @@ async function main() {
     if (avoidance.fort.sent <= 0 || !avoidance.fort.arrived) failures.push(`avoidance fort=${JSON.stringify(avoidance.fort)} expected arrival within 30s`);
     if (!(avoidance.fort.minDist > avoidance.fort.obstacleRadius * 0.8)) failures.push(`avoidance fort minDist=${avoidance.fort.minDist} expected > ${avoidance.fort.obstacleRadius * 0.8} (no sprite overlap)`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
+    if (!staleSelection.freshKept || !staleSelection.capturedPruned || !staleSelection.busyPruned || !staleSelection.peekCapturedPruned) failures.push(`staleSelection=${JSON.stringify(staleSelection)} expected fresh kept, captured/busy pruned, peek-on-captured pruned (S2-T2)`);
   }
 
   if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);

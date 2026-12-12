@@ -151,9 +151,13 @@ async function main() {
       const s = String(d).trim();
       if (s && !s.includes('DevTools listening')) console.error('[chrome]', s);
     });
-    const targetsRes = await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json/list`);
-    const targets = await targetsRes.json();
-    const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
+    let pageTarget = null;
+    for (let i = 0; i < 60 && !pageTarget; i++) {
+      const targetsRes = await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json/list`);
+      const targets = await targetsRes.json();
+      pageTarget = targets.find((t) => t.type === 'page' && t.url.includes(`:${PREVIEW_PORT}`)) || null;
+      if (!pageTarget) await sleep(250);
+    }
     if (!pageTarget) throw new Error('No Chrome page target found');
 
     client = new CDPClient(pageTarget.webSocketDebuggerUrl);
@@ -724,17 +728,25 @@ async function main() {
     const mouseSel = await client.eval('window.__jellygo.getInput().selectedIds');
     assert(mouseSel.length === 1 && mouseSel[0] === aimPts.blueId, `S2-T1 mouse click-select failed: ${JSON.stringify(mouseSel)}`);
     await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'mouse', clientX: ${aimPts.foePt.x}, clientY: ${aimPts.foePt.y} }))`);
-    await sleep(250);
-    const aimHover = await client.eval(`(() => {
-      const r = window.__jellygo.getRenderer();
-      return { lines: r.aimDebug.lines, halo: r.aimDebug.halo, hovered: window.__jellygo.getInput().getPreviewState().hoveredTarget?.id ?? null };
-    })()`);
+    let aimHover = { lines: 0, halo: false, hovered: null };
+    for (let i = 0; i < 16; i++) {
+      await sleep(150);
+      aimHover = await client.eval(`(() => {
+        const r = window.__jellygo.getRenderer();
+        return { lines: r.aimDebug.lines, halo: r.aimDebug.halo, hovered: window.__jellygo.getInput().getPreviewState().hoveredTarget?.id ?? null };
+      })()`);
+      if (aimHover.lines >= 1 && aimHover.halo === true) break;
+    }
     assert(aimHover.lines >= 1 && aimHover.halo === true, `S2-T1 mouse aim line + halo over hovered enemy missing: ${JSON.stringify(aimHover)}`);
     console.log('✓ S2-T1 mouse aim line + halo over hovered enemy:', aimHover);
     await client.screenshot(path.join(SHOT_DIR, 'aim-lines-desktop.png'));
     await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'mouse', clientX: ${aimPts.emptyPt.x}, clientY: ${aimPts.emptyPt.y} }))`);
-    await sleep(250);
-    const aimEmpty = await client.eval('window.__jellygo.getRenderer().aimDebug');
+    let aimEmpty = { lines: 0, halo: true };
+    for (let i = 0; i < 16; i++) {
+      await sleep(150);
+      aimEmpty = await client.eval('window.__jellygo.getRenderer().aimDebug');
+      if (aimEmpty.lines >= 1 && aimEmpty.halo === false) break;
+    }
     assert(aimEmpty.lines >= 1 && aimEmpty.halo === false, `S2-T1 mouse aim line over empty space missing: ${JSON.stringify(aimEmpty)}`);
     console.log('✓ S2-T1 mouse aim line follows cursor over empty space:', aimEmpty);
     await client.eval('window.__jellygo.getInput().clearSelection()');
@@ -755,6 +767,45 @@ async function main() {
     const aimTouch = await client.eval('window.__jellygo.getRenderer().aimDebug');
     assert(aimTouch.lines === 0, `S2-T1 touch tap-select must render no persistent aim line: ${JSON.stringify(aimTouch)}`);
     console.log('✓ S2-T1 touch tap-select renders no aim line:', aimTouch);
+
+    // S2-T2: captured selected building pruned same frame; invalid dispatch plays error once
+    await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const t2 = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const inp = window.__jellygo.getInput();
+      const blue = s.buildings.find(b => b.owner === 'blue' && b.type === 'barracks') || s.buildings.find(b => b.owner === 'blue');
+      const foe = s.buildings.find(b => b.owner !== 'blue' && b.type !== 'boss');
+      const c = document.querySelector('#app canvas');
+      const tap = (p, pointerType, id) => {
+        c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: id, pointerType, clientX: p.x, clientY: p.y, button: 0, buttons: 1 }));
+        c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: id, pointerType, clientX: p.x, clientY: p.y, button: 0, buttons: 0 }));
+      };
+      tap(r.worldToScreen(blue.x, blue.y), 'mouse', 31);
+      const selectedBefore = [...inp.selectedIds];
+      blue.owner = 'red';
+      window.__jellygo.stepSim(1 / 60);
+      const afterPrune = { selectedIds: [...inp.selectedIds], radialTargetId: inp.radialTargetId };
+      const ringVisible = r.buildingViews.get(blue.id).selectRingSprite.visible;
+      const unitsBeforeTap = s.units.filter(u => u.sourceId === blue.id).length;
+      tap(r.worldToScreen(foe.x, foe.y), 'mouse', 32);
+      const unitsAfterTap = s.units.filter(u => u.sourceId === blue.id).length;
+      blue.owner = 'blue';
+      blue.n = 0;
+      tap(r.worldToScreen(blue.x, blue.y), 'mouse', 33);
+      const errBefore = window.__jellygo.getAudio().playCounts.get('error') ?? 0;
+      tap(r.worldToScreen(foe.x, foe.y), 'mouse', 34);
+      const errAfter = window.__jellygo.getAudio().playCounts.get('error') ?? 0;
+      return { blueId: blue.id, selectedBefore, afterPrune, ringVisible, unitsBeforeTap, unitsAfterTap, errBefore, errAfter };
+    })()`);
+    assert(t2.selectedBefore.length === 1 && t2.selectedBefore[0] === t2.blueId, `S2-T2 setup select failed: ${JSON.stringify(t2)}`);
+    assert(t2.afterPrune.selectedIds.length === 0 && t2.afterPrune.radialTargetId === null, `S2-T2 captured selection not pruned: ${JSON.stringify(t2.afterPrune)}`);
+    assert(t2.ringVisible === false, `S2-T2 selection ring still visible on captured building`);
+    assert(t2.unitsAfterTap === t2.unitsBeforeTap, `S2-T2 tap after prune sent troops: ${JSON.stringify(t2)}`);
+    assert(t2.errAfter === t2.errBefore + 1, `S2-T2 invalid dispatch error plays=${t2.errBefore}->${t2.errAfter} expected +1`);
+    console.log('✓ S2-T2 stale selection pruned on capture; invalid dispatch plays one error:', t2);
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
