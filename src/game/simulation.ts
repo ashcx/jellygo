@@ -83,6 +83,7 @@ export class GameSimulation {
   public events: SimEvent[] = [];
 
   public status: 'playing' | 'victory' | 'defeat' = 'playing';
+  public storyDemo = false;
   public elapsedTime = 0;
   public upgrades = 0;
   public upgradesCost = 0;
@@ -249,10 +250,10 @@ export class GameSimulation {
   public getWeaponSpec(weapon: WeaponType) {
     for (const lvl of this.buildingsConfig.lab) {
       if (lvl.weapon?.name === weapon) {
-        return lvl.weapon;
+        return this.level.id === 'story' && lvl.weapon ? { ...lvl.weapon, charge: 1 } : lvl.weapon;
       }
     }
-    return { name: weapon, cost: 25, charge: 15 };
+    return { name: weapon, cost: 25, charge: this.level.id === 'story' ? 1 : 15 };
   }
 
   public isWeaponAvailable(b: BuildingEntity, weapon: WeaponType): boolean {

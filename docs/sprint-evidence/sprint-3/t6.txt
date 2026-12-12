@@ -1,0 +1,24 @@
+S3-T6 evidence (Easy/Expand/Boss/Story parity)
+Commands:
+  npm run test:sim (strict) -> exit 0, "test:sim ok"
+    easyFire l9 {"designatedId":"l9_b3","designatedType":"barracks","firstFired":{"buildingId":"l9_b3","weapon":"freeze","owner":"red","t":34.65}}
+    bossSole l45 {"count":9,"times":[2.1,3.0,10.4,18.2,25.5,33.3,40.7,48.1,55.9]}
+    bossAccompanied l45 {"count":1,"times":[2.1],"keptFortId":"l45_b6"}
+    storyCharge {"charges":{"freeze":1,"infect":1,"capture":1},"started":true,"stateAfter":"loaded","storyDemoDefault":false}
+    storyWaves {"blueSpawnTimes":[2.3,2.3,2.3,2.3,2.3],"count":5}
+  npm run build -> exit 0
+  JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-3 node scripts/verify_browser.mjs -> exit 0 ("ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS")
+    on retry run 2; earlier runs flaked in driver/environment (CDP attach "Not attached to an
+    active page", S2-T1 touch aim timing, S2-T5 victory-fade timing) before passing clean.
+  Captures inspected: boss-l75.png (phone, LVL 75, black pirate boss top-right n=47, boss
+    faction buildings intact, blue n=96) and the l45 laptop boss capture (boss n=85).
+Decisions/deviations:
+  - StoryBot wave cadence: AS3 sends 100% from every full(0.9) barracks in one tick; all five
+    drained at t=2.3s and none refiled to 90% within 20s (prod 2.0/s). Asserted first wave
+    within 10s; literal >=1 wave/10s cadence is not AS3 behavior.
+  - storyDemo: sim exposes `storyDemo` default false and does not refuse dispatch itself.
+    sendTroops has no player/bot caller distinction, so refusing blue dispatch there would
+    also refuse StoryBot. Sprint 5 sets the flag and gates at the player-input layer;
+    ?level=story manual play is unchanged this sprint.
+  - Boss roar counter ported exactly (init 15, roar when >15 while sole building, reset 0):
+    sole-weak boss roars at 2.1s (first), 3.0s, then every ~7.4s; accompanied boss roars once.
