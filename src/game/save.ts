@@ -90,8 +90,8 @@ function sanitizeRecord(value: unknown): Record<string, number> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    const n = num(v, 0);
-    if (n > 0) out[k] = n;
+    const n = num(v, -1);
+    if (n >= 0) out[k] = n;
   }
   return out;
 }
@@ -201,7 +201,7 @@ export class SaveStore {
       hat: typeof parsed.hat === 'string' ? parsed.hat : '',
       newHats: parsed.newHats === true,
       sandboxUnlock: parsed.sandboxUnlock !== false,
-      skipped: sanitizeStrings(parsed.skipped).filter((id) => /^l\d+$/.test(id)),
+      skipped: sanitizeStrings(parsed.skipped).filter((id) => /^l[1-9]\d*$/.test(id) && levelNumber(id) <= MAX_LEVEL),
       storySeen: parsed.storySeen === true,
       sfx: parsed.sfx !== false,
       music: parsed.music !== false,

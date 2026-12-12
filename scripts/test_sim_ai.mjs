@@ -1740,6 +1740,24 @@ function saveProbe(G) {
   const earnedOn = JSON.stringify([toggleStore.state.topScores, toggleStore.state.bestStars, toggleStore.state.achievements]);
   const toggleRes = { off: toggleStore.state.sandboxUnlock, earnedUnchanged: earnedOff === earnedOn, total: toggleStore.totalScore() };
 
+  const sanitizeStore = new G.SaveStore({
+    storage: fakeStorage({
+      jellygo_save_v2: JSON.stringify({
+        version: 2,
+        topScores: { l1: 0, l2: 56, l3: -5, l4: 'bad' },
+        bestStars: { l1: 0, l2: 2 },
+        skipped: ['l1', 'l0', 'l76', 'l75', 'l01', 'story', 'b1'],
+      }),
+    }),
+  });
+  const sanitizeRes = {
+    topScores: { ...sanitizeStore.state.topScores },
+    bestStars: { ...sanitizeStore.state.bestStars },
+    skipped: [...sanitizeStore.state.skipped],
+    completedZeroScore: sanitizeStore.completed('l1'),
+    completedBadScore: sanitizeStore.completed('l4'),
+  };
+
   const futureBlob = JSON.stringify({ version: 3, hat: 'king', sandboxUnlock: false, bestStars: { l1: 3 }, topScores: { l1: 999 } });
   const futureStorage = fakeStorage({ jellygo_save_v2: futureBlob, jellygo_stars_v1: JSON.stringify({ l9: 1 }) });
   const futureStore = new G.SaveStore({ storage: futureStorage });
@@ -1789,6 +1807,7 @@ function saveProbe(G) {
     toggleRes,
     starRes,
     futureRes,
+    sanitizeRes,
   };
 }
 
@@ -2116,10 +2135,20 @@ async function main() {
         saveStore.futureRes.inMemoryHat === 'horns' &&
         saveStore.futureRes.afterReset.version === 2 &&
         saveStore.futureRes.afterReset.hat === '' &&
-        Object.keys(saveStore.futureRes.afterReset.bestStars).length === 0
+        Object.keys(saveStore.futureRes.afterReset.bestStars).length === 0 &&
+        'l1' in saveStore.sanitizeRes.topScores &&
+        saveStore.sanitizeRes.topScores.l1 === 0 &&
+        saveStore.sanitizeRes.topScores.l2 === 56 &&
+        !('l3' in saveStore.sanitizeRes.topScores) &&
+        !('l4' in saveStore.sanitizeRes.topScores) &&
+        saveStore.sanitizeRes.bestStars.l1 === 0 &&
+        saveStore.sanitizeRes.bestStars.l2 === 2 &&
+        saveStore.sanitizeRes.skipped.join(',') === 'l1,l75' &&
+        saveStore.sanitizeRes.completedZeroScore === true &&
+        saveStore.sanitizeRes.completedBadScore === false
       )
     ) {
-      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandbox on, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2`);
+      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandbox on, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only`);
     }
     if (!(leadingLab.maxLevel >= 1 && leadingLab.freezeStarted === false)) failures.push(`leadingLab=${JSON.stringify(leadingLab)} expected lab upgrade with no freeze started while leading (method_353/117)`);
     if (!(fallingLab.freezeStarted === true && fallingLab.labLevel === 0)) failures.push(`fallingLab=${JSON.stringify(fallingLab)} expected capture downgraded to freeze while falling behind (method_353)`);
