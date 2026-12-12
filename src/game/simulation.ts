@@ -907,7 +907,7 @@ export class GameSimulation {
       targetY,
       state: 'falling',
       fallElapsed: 0,
-      fallDuration: Math.abs(targetY + 50) / BONUS_FALL_SPEED,
+      fallDuration: Math.abs(chosen.y + 50) / BONUS_FALL_SPEED,
       landingElapsed: 0,
       activeOwner: null,
       remainingTime: spec.duration,
