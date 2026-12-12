@@ -1640,6 +1640,17 @@ async function main() {
     console.log('✓ S4-T4 New-Hats badge on victory hats button, cleared+persisted after opening hats:', s4badgeCleared);
     await client.setViewport(852, 393, true);
     await sleep(150);
+    const s4hatsDensity = await client.eval(`(() => {
+      const img = document.querySelector('.jg-hat-card img');
+      const req = document.querySelector('.jg-hat-card .jg-hat-req');
+      return {
+        iconWidth: img ? getComputedStyle(img).width : '',
+        reqFontSize: req ? Number.parseFloat(getComputedStyle(req).fontSize) : 0,
+      };
+    })()`);
+    assert(s4hatsDensity.iconWidth === '34px' && s4hatsDensity.reqFontSize >= 9,
+      `S4-fix compact hats density wrong: ${JSON.stringify(s4hatsDensity)}`);
+    console.log('✓ S4-fix compact hats at 852x393: icon 34px, requirement text >=9px:', s4hatsDensity);
     await client.screenshot(path.join(SHOT_DIR, 'hats-locked-unlocked-phone.png'));
     await client.eval(`document.querySelector('.jg-modal-head .jg-close-btn').click()`);
     await sleep(120);
@@ -1798,13 +1809,19 @@ async function main() {
     await sleep(200);
     const s4ending = await client.eval(`(() => {
       const modal = document.querySelector('.jg-ending-modal');
+      const rows = [...(modal?.querySelectorAll('.jg-ending-row') ?? [])];
+      const starsRow = rows.find((r) => r.querySelector('span')?.textContent === 'Stars');
+      const save = window.__jellygo.getSave();
       return {
         present: Boolean(modal),
         text: modal?.textContent ?? '',
-        king: window.__jellygo.getSave().state.achievements.includes('King'),
+        king: save.state.achievements.includes('King'),
+        starsRow: starsRow?.querySelector('strong')?.textContent ?? '',
+        sumBestStars: Object.values(save.state.bestStars).reduce((a, v) => a + v, 0),
+        lifetimeStars: save.state.lifetime.stars,
       };
     })()`);
-    assert(s4ending.present && s4ending.king && s4ending.text.includes('Jellies produced') && s4ending.text.includes('Score') && s4ending.text.includes('Time'),
+    assert(s4ending.present && s4ending.king && s4ending.text.includes('Jellies produced') && s4ending.text.includes('Score') && s4ending.text.includes('Time') && s4ending.starsRow === String(s4ending.sumBestStars),
       `S4-T6 first l45 victory ending wrong: ${JSON.stringify(s4ending).slice(0, 300)}`);
     console.log('✓ S4-T6 first l45 victory routes to ending modal with lifetime stats (King unlocked)');
     await client.screenshot(path.join(SHOT_DIR, 'ending.png'));
@@ -1827,6 +1844,104 @@ async function main() {
     }))()`);
     assert(s4secondBeat.victory && !s4secondBeat.ending, `S4-T6 subsequent l45 beat must show normal victory: ${JSON.stringify(s4secondBeat)}`);
     console.log('✓ S4-T6 subsequent l45 beat shows normal victory only:', s4secondBeat);
+
+    // S4 fix-round regressions: story pollution, boot deep-link gating, skip/load race
+    async function navigateAndWait(url) {
+      await client.send('Page.navigate', { url });
+      await sleep(300);
+      for (let i = 0; i < 40; i++) {
+        try {
+          if (await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())')) break;
+        } catch {}
+        await sleep(250);
+      }
+      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())'), `S4-fix navigate ${url} did not boot`);
+    }
+
+    await client.eval(`localStorage.clear()`);
+    await reloadAndWait();
+    await client.eval(`window.__jellygo.loadLevel('story')`);
+    await sleep(200);
+    const storyLifetimeBefore = await client.eval(`JSON.stringify(window.__jellygo.getSave().state.lifetime)`);
+    await client.eval(`window.__jellygo.stepSim(60)`);
+    const storyAfter = await client.eval(`(() => {
+      const s = window.__jellygo.getSave().state;
+      return {
+        lifetime: JSON.stringify(s.lifetime),
+        storyTop: 'story' in s.topScores,
+        storyBest: 'story' in s.bestStars,
+        achievements: s.achievements.length,
+        level: window.__jellygo.getSim().level.id,
+      };
+    })()`);
+    assert(storyAfter.level === 'story' && storyAfter.lifetime === storyLifetimeBefore && !storyAfter.storyTop && !storyAfter.storyBest,
+      `S4-fix story demo polluted save: ${JSON.stringify(storyAfter)} before=${storyLifetimeBefore}`);
+    console.log('✓ S4-fix story demo 60s leaves lifetime unchanged, no story victory recorded:', storyAfter);
+
+    await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      save.state.topScores = { l1: 125 };
+      save.state.bestStars = { l1: 3 };
+      save.state.skipped = [];
+      save.setSandboxUnlock(false);
+    })()`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=l75`);
+    const bootGatedLevel = await client.eval(`window.__jellygo.getSim().level.id`);
+    assert(bootGatedLevel === 'l2', `S4-fix sandbox-off ?level=l75 must land on first uncompleted l2, got ${bootGatedLevel}`);
+    await client.eval(`window.__jellygo.getSave().setSandboxUnlock(true)`);
+    await reloadAndWait();
+    const bootOpenLevel = await client.eval(`window.__jellygo.getSim().level.id`);
+    assert(bootOpenLevel === 'l75', `S4-fix sandbox-on ?level=l75 must load l75, got ${bootOpenLevel}`);
+    console.log('✓ S4-fix boot deep link: sandbox off ?level=l75 -> l2, sandbox on -> l75:', { bootGatedLevel, bootOpenLevel });
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+
+    await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      save.state.topScores = {};
+      save.state.bestStars = {};
+      save.state.skipped = [];
+      save.save();
+      window.__jellygo.loadLevel('l1');
+    })()`);
+    await sleep(250);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(150);
+    await client.eval(`(() => {
+      const btn = document.querySelector('[data-act="skip-level"]');
+      btn.click();
+      btn.click();
+      btn.click();
+    })()`);
+    await sleep(600);
+    const raceSkip = await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      return { level: window.__jellygo.getSim().level.id, skipped: [...save.state.skipped] };
+    })()`);
+    assert(raceSkip.level === 'l2' && raceSkip.skipped.join(',') === 'l1',
+      `S4-fix pipelined triple skip must burn exactly 1 token and advance one level: ${JSON.stringify(raceSkip)}`);
+    console.log('✓ S4-fix pipelined triple skip: exactly 1 token burned, one level advanced:', raceSkip);
+
+    const pauseDuringLoad = await client.eval(`(() => {
+      void window.__jellygo.loadLevel('l4');
+      document.querySelector('.jg-pause-btn').click();
+      return Boolean(document.querySelector('.jg-pause-card'));
+    })()`);
+    await sleep(600);
+    const pauseAfterLoad = await client.eval(`(() => ({
+      level: window.__jellygo.getSim().level.id,
+      pauseOpen: Boolean(document.querySelector('.jg-pause-card')),
+    }))()`);
+    assert(pauseDuringLoad === false && pauseAfterLoad.level === 'l4' && pauseAfterLoad.pauseOpen === false,
+      `S4-fix pause click during load must be ignored: during=${pauseDuringLoad} after=${JSON.stringify(pauseAfterLoad)}`);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(200);
+    const genuinePauseOpen = await client.eval(`Boolean(document.querySelector('.jg-pause-card'))`);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(200);
+    const genuinePauseClosed = await client.eval(`Boolean(document.querySelector('.jg-pause-card'))`);
+    assert(genuinePauseOpen === true && genuinePauseClosed === false,
+      `S4-fix genuine pause toggles inverted after during-load click: open=${genuinePauseOpen} closed=${genuinePauseClosed}`);
+    console.log('✓ S4-fix pause click during load ignored, next genuine toggles open then close:', { pauseDuringLoad, pauseAfterLoad, genuinePauseOpen, genuinePauseClosed });
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
