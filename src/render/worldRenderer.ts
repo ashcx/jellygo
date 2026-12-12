@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import buildingVisualsRaw from '../data/building_visuals.json';
-import { FORT_RANGE, GameSimulation } from '../game/simulation';
+import { BURST_DURATION, FORT_RANGE, GameSimulation } from '../game/simulation';
 import {
   FACTION_HEX,
   type BonusStat,
@@ -846,7 +846,9 @@ export class WorldRenderer {
       } else if (u.phase === 'arriving') {
         launchFade = Math.max(0.2, 1 - u.phaseTimer / 0.34);
       }
-      uv.root.scale.set(scaleFactor * (0.85 + 0.15 * launchFade));
+      const burstScale =
+        u.phase === 'bursting' ? Math.max(0.2, 1 - 0.8 * Math.min(1, u.phaseTimer / BURST_DURATION)) : 1;
+      uv.root.scale.set(scaleFactor * (0.85 + 0.15 * launchFade) * burstScale);
       uv.root.alpha = launchFade;
       uv.fillSprite.tint = FACTION_HEX[u.owner];
       if (uv.countText.text !== String(u.n)) {

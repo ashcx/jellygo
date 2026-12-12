@@ -1,0 +1,26 @@
+S1-T5 bursting units and fort targeting
+Base: f61f2c1 (post T4)
+
+AS3: class_169.burst() (5 frames at 35fps -> 0.2 scale, then dead; var_176 const_45 arriving/burst state),
+class_51.method_468 + class_166.method_408/method_444/method_327/findClosestTo.
+Literal-AS3 divergence recorded: method_327 computes the minimum-distanceRemaining unit into _loc2_
+but returns _loc3_ (last element iterated) — a decompiler-visible bug. Sprint freezes intended behavior
+(minimum distanceRemaining), which this task implements.
+
+Fix:
+- UnitEntity.phase gains 'bursting'; missile kills (n reaches 0) enter bursting for BURST_DURATION=5/35s,
+  shrinking to 0.2x in the renderer, then removed with no arrival resolution (0 damage).
+- Forts/missiles never target bursting (or arriving/dead) units.
+- Fort targeting: in-range strict distSq < 159^2; heading-to-fort units first by minimum
+  distanceRemaining; otherwise closest by distSq (findClosestTo).
+
+Verify (npm run test:sim, fortBurst probe):
+- headingMinDistanceRemaining picked=green (id2, distanceRemaining 40) over closer red (id1, 120)
+- nonHeadingClosest picked=red (id1) by distSq despite green distanceRemaining=1
+- burst: burstingSeen=true, jelly_burst event=true, unitGone=true, fortN stays 50
+- Browser fort-burst.png (l15, 1280x800): staged black 2-troop unit missile-killed by blue fort;
+  eval {"spent":2,"bursting":true,"unitN":0,"fortN":50}; screenshot shows shrunk bursting unit left
+  of the undamaged blue fort (timer pinned for capture).
+- npx tsc --noEmit exit 0. Remaining strict failure: tutorialBonus (S1-T6).
+
+Baseline list: unchanged by this task (no baseline defect for T5 in the Sprint 0 harness).

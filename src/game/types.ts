@@ -145,7 +145,7 @@ export interface UnitEntity {
   vy: number;
   ax: number;
   ay: number;
-  phase: 'launching' | 'moving' | 'arriving' | 'dead';
+  phase: 'launching' | 'moving' | 'arriving' | 'bursting' | 'dead';
   phaseTimer: number;
   repathTimer: number;
   age: number;

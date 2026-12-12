@@ -53,7 +53,7 @@ Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
   - Accept: **Given** a building upgraded at t=0, **when** send/upgrade/transform/lab-start are attempted at t=duration−ε, **then** all return 0/false; at t=duration they succeed; an enemy unit arriving during the lock still captures normally.
   - Verify: `npm run test:sim` → busy suite green at exact boundary ticks for all three trigger kinds.
   - Evidence: `docs/sprint-evidence/sprint-1/t4.txt`
-- [ ] **S1-T5 — Bursting units and fort targeting** (route: bug-fix)
+- [x] **S1-T5 — Bursting units and fort targeting** (route: bug-fix)
   - Files: `src/game/types.ts`, `src/game/simulation.ts`, `src/render/worldRenderer.ts`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: add `'bursting'` to `UnitEntity.phase`: missile-killed units enter it for `5/35`s shrinking to 0.2×, untargetable by forts/missiles, never resolving arrival. Fort targeting per intended AS3 `class_166.method_327`: among in-range (`< FORT_RANGE`, strict) non-arriving enemies, heading-to-fort units first picked by minimum `distanceRemaining`, else closest by `distSq` (`findClosestTo`). Record the literal-AS3 divergence (returns last element) in the sprint Log.
   - Accept: **Given** a fort with two heading units at different `distanceRemaining`, **when** it fires, **then** the missile targets the minimum-`distanceRemaining` unit; **given** a missile kill, **then** the unit bursts, shrinks, and deals 0 damage on arrival.
@@ -118,3 +118,7 @@ Status: done. Lab unload silent before cost deduction (events exactly `[weapon_f
 ### 2026-12-13 — S1-T4 done
 
 Status: done. `busyTimer` frozen (upgrade/transform 20/35s, capture 18/35s, boss 25/35s, non-neutral only) and gates exactly the AS3 outgoing paths plus HUD radial and inputController sender-selection adds; `'decay'` event frozen and emitted by `updateDecay`. Verify: busy probe green at exact boundary ticks for all three trigger kinds, in-flight enemy capture during lock succeeds (busyBefore=0.114s), decay event amount=1. Evidence: `docs/sprint-evidence/sprint-1/t4.txt`. Baseline list unchanged (no baseline defect in this task). Next: S1-T5.
+
+### 2026-12-13 — S1-T5 done
+
+Status: done. Missile-killed units enter `'bursting'` for 5/35s shrinking to 0.2×, untargetable, never resolving arrival; fort targeting picks heading units by minimum `distanceRemaining`, else closest by `distSq`, strict `<159` range. Literal-AS3 `method_327` returns the last iterated unit despite computing the minimum — intended behavior implemented and recorded in t5.txt. Verify: fort probe picks min-distanceRemaining heading unit and closest non-heading unit; burst deals 0 damage. Browser `fort-burst.png` (l15). Evidence: `docs/sprint-evidence/sprint-1/t5.txt`. Baseline list unchanged. Next: S1-T6.
