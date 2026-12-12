@@ -1,0 +1,27 @@
+S1-T3 lab unload order, l1/l2/l8 lockout, canTransformNow
+Base: b8f6a93 (post T2)
+
+AS3: class_52.getUpgradeCost (10000 on l1/l2/l8), class_52.canBeUpgradedNow (transform targets via
+getUpgradeCost(t,0), else next-level cost), class_51.method_368 (transform gated by getUpgradeCost),
+class_108.method_301 (blue && !busy && canBeUpgradedNow drives arrow; refreshed on capture),
+class_51.method_482 (lab unload is silent before deducting weapon cost).
+
+Fix:
+- sendTroops lab branch: unloadLabWeapon(source,false) before setBuildingCount(cost deduction).
+- getUpgradeCost returns 10000 on l1/l2/l8 for every type/level.
+- canTransformNow(b) through getUpgradeCost exactly as canBeUpgradedNow.
+- transformBuilding gated/deducted via getUpgradeCost(target,0) (lockout inherits).
+- refreshUpgradable() via canTransformNow used by setBuildingCount (upgradable_on) and captureBuilding.
+- Renderer upgrade arrow and HUD radial upgrade enablement use canTransformNow.
+
+Verify (npm run test:sim):
+- labFire events=["weapon_fired"] (l9 lab n=30 freeze cost 25; was [weapon_unloaded,weapon_fired])
+- lockout l1/l2/l8 upgradeCost=10000 canUpgrade=false (incl. l8 blue lab n=50)
+- lockoutExtra: l8 synthetic house n=10 canTransformNow=false transform=false (type stays house);
+  l10 blue house n=2 canTransformNow=false wasUpgradable=false upgradableOnAfterForce=0;
+  captureRefresh foeOwner=blue wasUpgradable=true upgradableOnSeen=true (blue captures l10 fort, 89 survivors)
+- Browser l8-lockout.png (1280x800): blue lab n=50 selected, radial upgrade greyed with 10000 badge,
+  right-thumb button shows 10000 disabled; capture eval cost=10000 canUpgrade=false.
+- npx tsc --noEmit exit 0. Remaining strict failure: tutorialBonus (S1-T6).
+
+Baseline list update: weapon_unloaded order and l1/l2/l8 lockout defects removed (only those changed here).

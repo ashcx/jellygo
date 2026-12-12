@@ -260,6 +260,52 @@ function lockoutProbe(G) {
   return rows;
 }
 
+function lockoutExtraProbe(G) {
+  const out = {};
+  {
+    const { sim } = makeSim(G, 'l8', BASELINE_SEEDS.lockout);
+    const house = sim.buildings.find((b) => b.type === 'fort');
+    house.type = 'house';
+    house.owner = 'blue';
+    house.n = 10;
+    out.l8House = { canTransformNow: sim.canTransformNow(house), transform: sim.transformBuilding(house, 'barracks'), typeAfter: house.type };
+  }
+  {
+    const { sim } = makeSim(G, 'l10', BASELINE_SEEDS.lockout);
+    const house = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'house') ?? sim.buildings.find((b) => b.type === 'house');
+    house.owner = 'blue';
+    house.n = 2;
+    sim.events.length = 0;
+    let forced = null;
+    if (typeof sim.setBuildingCount === 'function') {
+      sim.setBuildingCount(house, 2);
+      forced = sim.events.filter((e) => e.type === 'upgradable_on' && e.buildingId === house.id).length;
+    }
+    out.l10House = { canTransformNow: sim.canTransformNow(house), wasUpgradable: house.wasUpgradable, upgradableOnAfterForce: forced };
+  }
+  {
+    const { sim } = makeSim(G, 'l10', BASELINE_SEEDS.lockout);
+    const blue = sim.buildings.find((b) => b.owner === 'blue');
+    const foeHouse = sim.buildings.find((b) => b.owner === 'red');
+    parkOthers(sim, [blue.id, foeHouse.id]);
+    foeHouse.x = blue.x - 140;
+    foeHouse.y = blue.y;
+    foeHouse.n = 3;
+    foeHouse.baseProduction = 0;
+    blue.n = 100;
+    blue.baseProduction = 0;
+    sim.sendTroops(blue, foeHouse, 1);
+    const steps = Math.round(15 / DT);
+    for (let i = 0; i < steps; i++) {
+      sim.update(DT);
+      if (sim.units.length === 0) break;
+    }
+    const refreshed = sim.events.some((e) => e.type === 'upgradable_on' && e.buildingId === foeHouse.id);
+    out.captureRefresh = { foeOwner: foeHouse.owner, wasUpgradable: foeHouse.wasUpgradable, upgradableOnSeen: refreshed };
+  }
+  return out;
+}
+
 function tutorialBonusProbe(G) {
   const { sim, level } = makeSim(G, 'l2', BASELINE_SEEDS.tutorialBonus);
   step(sim, null, 70, true);
@@ -346,6 +392,8 @@ async function main() {
   console.log(`labFire spent=${lab.spent} events=${JSON.stringify(lab.types)} foeOwner=${lab.foeOwner} foeFrozen=${lab.foeFrozen} labState=${lab.labState}`);
   const lockout = lockoutProbe(G);
   console.log(`lockout ${JSON.stringify(lockout)}`);
+  const lockoutExtra = lockoutExtraProbe(G);
+  console.log(`lockoutExtra ${JSON.stringify(lockoutExtra)}`);
   const bonus = tutorialBonusProbe(G);
   console.log(`tutorialBonus ${JSON.stringify(bonus)}`);
   const score = scoreProbe(G);
@@ -357,10 +405,10 @@ async function main() {
     if (routing.pairs !== 466 || routing.totalPairs !== 466 || routing.wallLevelCount !== 36) failures.push(`routing data invariant pairs=${routing.pairs} total=${routing.totalPairs} wallLevels=${routing.wallLevelCount}`);
     if (routing.failures !== 0) failures.push(`routing failures=${routing.failures} expected 0 (S1-T1 fixed; original 25s window replaced by per-pair graph-travel+10s deadline, see sprint Log)`);
     if (kills.total !== 0) failures.push(`enemiesKilled failures=${kills.total} expected 0 (S1-T2 fixed)`);
-    if (!eq(lab.types, ['weapon_unloaded', 'weapon_fired'])) failures.push(`labFire baseline events=${JSON.stringify(lab.types)} expected weapon_unloaded first`);
+    if (!eq(lab.types, ['weapon_fired'])) failures.push(`labFire events=${JSON.stringify(lab.types)} expected ["weapon_fired"] (S1-T3 fixed)`);
     for (const row of lockout) {
       if (!row.found) failures.push(`lockout ${row.levelId} no blue upgradable building`);
-      else if (row.upgradeCost === 10000 || !row.canUpgrade) failures.push(`lockout ${row.levelId} baseline expected cost!=10000 and canUpgrade true got cost=${row.upgradeCost} canUpgrade=${row.canUpgrade}`);
+      else if (row.upgradeCost !== 10000 || row.canUpgrade) failures.push(`lockout ${row.levelId} cost=${row.upgradeCost} canUpgrade=${row.canUpgrade} expected 10000/false (S1-T3 fixed)`);
     }
     if (!(bonus.created > 0 && bonus.bonusState)) failures.push(`tutorialBonus baseline expected bonus on l2 got ${JSON.stringify(bonus)}`);
     if (score.score !== 19) failures.push(`scoreRounding score=${score.score} expected 19 AS3 (S1-T2 fixed)`);
@@ -376,13 +424,17 @@ async function main() {
       if (!row.found) failures.push(`lockout ${row.levelId} no blue upgradable building`);
       else if (row.upgradeCost !== 10000 || row.canUpgrade) failures.push(`lockout ${row.levelId} cost=${row.upgradeCost} canUpgrade=${row.canUpgrade} expected 10000/false`);
     }
+    if (lockoutExtra.l8House.canTransformNow !== false || lockoutExtra.l8House.transform !== false) failures.push(`lockoutExtra l8House=${JSON.stringify(lockoutExtra.l8House)} expected canTransformNow/transform false`);
+    if (lockoutExtra.l10House.canTransformNow !== false || lockoutExtra.l10House.wasUpgradable !== false) failures.push(`lockoutExtra l10House=${JSON.stringify(lockoutExtra.l10House)} expected canTransformNow/wasUpgradable false`);
+    if (lockoutExtra.l10House.upgradableOnAfterForce !== null && lockoutExtra.l10House.upgradableOnAfterForce !== 0) failures.push(`lockoutExtra l10House upgradable_on after force=${lockoutExtra.l10House.upgradableOnAfterForce} expected 0`);
+    if (lockoutExtra.captureRefresh.wasUpgradable !== true || lockoutExtra.captureRefresh.upgradableOnSeen !== true) failures.push(`lockoutExtra captureRefresh=${JSON.stringify(lockoutExtra.captureRefresh)} expected wasUpgradable/upgradable_on true`);
     if (bonus.created > 0 || bonus.bonusState) failures.push(`tutorialBonus l2 expected none got ${JSON.stringify(bonus)}`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
   }
 
   if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);
   if (modeBaseline) {
-    console.log('baseline known-defects (expected-fail list for Sprint 1): weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus');
+    console.log('baseline known-defects (expected-fail list for Sprint 1): tutorial bonus');
   }
   if (failures.length > 0) {
     for (const f of failures) console.log(`FAIL ${f}`);

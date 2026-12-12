@@ -685,7 +685,7 @@ export class HudController {
         slot: 'top',
         badgePos: 'tl',
         costText: String(cost),
-        enabled: b.n >= cost,
+        enabled: this.sim.canTransformNow(b),
         active: false,
         previewTarget: { type: b.type, level: b.level + 1 },
         onClick: () => this.cb.onUpgradeBuilding(b),
