@@ -172,6 +172,56 @@ function enemiesKilledProbe(G) {
   return { sub, total: sub.reduce((a, s) => a + s.enemiesKilled, 0) };
 }
 
+function killCreditProbe(G) {
+  const sub = {};
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const blue = sim.buildings.find((b) => b.owner === 'blue');
+    parkOthers(sim, [red.id, blue.id]);
+    blue.x = red.x - 140;
+    blue.y = red.y;
+    blue.n = 5;
+    blue.baseProduction = 0;
+    red.n = 10;
+    sim.enemiesKilled = 0;
+    sim.sendTroops(red, blue, 1);
+    stepUntilResolved(sim, 15);
+    sub.redIntoBlueCapture = { enemiesKilled: sim.enemiesKilled, blueOwner: blue.owner, expected: 5 };
+  }
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const blue = sim.buildings.find((b) => b.owner === 'blue');
+    parkOthers(sim, [red.id, blue.id]);
+    red.x = blue.x - 140;
+    red.y = blue.y;
+    red.n = 100;
+    red.baseProduction = 0;
+    blue.n = 10;
+    sim.enemiesKilled = 0;
+    sim.sendTroops(blue, red, 1);
+    stepUntilResolved(sim, 15);
+    sub.blueIntoRedFailed = { enemiesKilled: sim.enemiesKilled, redN: red.n, expected: 10 };
+  }
+  {
+    const { sim } = makeSim(G, 'l9', BASELINE_SEEDS.labFire);
+    const lab = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'lab');
+    const foe = sim.buildings.find((b) => b.owner === 'red');
+    lab.n = 60;
+    if (!sim.startLabWeapon(lab, 'freeze')) throw new Error('lab start failed');
+    step(sim, null, 15.2);
+    foe.baseProduction = 0;
+    foe.n = 37;
+    foe.frozen = false;
+    lab.n = 30;
+    sim.enemiesKilled = 0;
+    sim.sendTroops(lab, foe, 1);
+    sub.labFreeze = { enemiesKilled: sim.enemiesKilled, expected: 37 };
+  }
+  return sub;
+}
+
 function labFireProbe(G) {
   const { sim } = makeSim(G, 'l9', BASELINE_SEEDS.labFire);
   const lab = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'lab');
@@ -223,7 +273,7 @@ function scoreProbe(G) {
   blue.n = 21;
   sim.elapsedTime = 20.9;
   const snap = sim.getSnapshot();
-  return { elapsedTime: 20.9, flooredT: Math.max(1, Math.floor(20.9)), score: snap.score, expectedAs3: 20 };
+  return { elapsedTime: 20.9, flooredT: Math.max(1, Math.floor(20.9)), score: snap.score, expectedAs3: 19 };
 }
 
 function l40PassiveProbe(G, seed) {
@@ -290,6 +340,8 @@ async function main() {
   console.log(`routing failedPairs=${routing.failedPairs.join(',')}`);
   const kills = enemiesKilledProbe(G);
   console.log(`enemiesKilled synthetic total=${kills.total} sub=${JSON.stringify(kills.sub)}`);
+  const killCredit = killCreditProbe(G);
+  console.log(`killCredit ${JSON.stringify(killCredit)}`);
   const lab = labFireProbe(G);
   console.log(`labFire spent=${lab.spent} events=${JSON.stringify(lab.types)} foeOwner=${lab.foeOwner} foeFrozen=${lab.foeFrozen} labState=${lab.labState}`);
   const lockout = lockoutProbe(G);
@@ -304,18 +356,21 @@ async function main() {
   if (modeBaseline) {
     if (routing.pairs !== 466 || routing.totalPairs !== 466 || routing.wallLevelCount !== 36) failures.push(`routing data invariant pairs=${routing.pairs} total=${routing.totalPairs} wallLevels=${routing.wallLevelCount}`);
     if (routing.failures !== 0) failures.push(`routing failures=${routing.failures} expected 0 (S1-T1 fixed; original 25s window replaced by per-pair graph-travel+10s deadline, see sprint Log)`);
-    if (!(kills.total > 0)) failures.push(`enemiesKilled baseline expected >0 got ${kills.total}`);
+    if (kills.total !== 0) failures.push(`enemiesKilled failures=${kills.total} expected 0 (S1-T2 fixed)`);
     if (!eq(lab.types, ['weapon_unloaded', 'weapon_fired'])) failures.push(`labFire baseline events=${JSON.stringify(lab.types)} expected weapon_unloaded first`);
     for (const row of lockout) {
       if (!row.found) failures.push(`lockout ${row.levelId} no blue upgradable building`);
       else if (row.upgradeCost === 10000 || !row.canUpgrade) failures.push(`lockout ${row.levelId} baseline expected cost!=10000 and canUpgrade true got cost=${row.upgradeCost} canUpgrade=${row.canUpgrade}`);
     }
     if (!(bonus.created > 0 && bonus.bonusState)) failures.push(`tutorialBonus baseline expected bonus on l2 got ${JSON.stringify(bonus)}`);
-    if (score.score !== 21) failures.push(`scoreRounding baseline expected 21 got ${score.score}`);
-    if (!(passive.enemiesKilled > 0)) failures.push(`l40 passive baseline expected enemiesKilled>0 got ${passive.enemiesKilled}`);
+    if (score.score !== 19) failures.push(`scoreRounding score=${score.score} expected 19 AS3 (S1-T2 fixed)`);
+    // l40 passive-blue is a symptom probe only (see S1-T2): no baseline assertion; synthetic probes above are authoritative.
   } else {
     if (routing.failures !== 0) failures.push(`routing failures=${routing.failures} expected 0 (466 pairs)`);
     if (kills.total !== 0) failures.push(`enemiesKilled synthetic=${kills.total} expected 0`);
+    if (killCredit.redIntoBlueCapture.enemiesKilled !== killCredit.redIntoBlueCapture.expected) failures.push(`killCredit redIntoBlue=${JSON.stringify(killCredit.redIntoBlueCapture)} expected enemiesKilled 5`);
+    if (killCredit.blueIntoRedFailed.enemiesKilled !== killCredit.blueIntoRedFailed.expected) failures.push(`killCredit blueIntoRed=${JSON.stringify(killCredit.blueIntoRedFailed)} expected enemiesKilled 10`);
+    if (killCredit.labFreeze.enemiesKilled !== killCredit.labFreeze.expected) failures.push(`killCredit labFreeze=${JSON.stringify(killCredit.labFreeze)} expected enemiesKilled 37`);
     if (!eq(lab.types, ['weapon_fired'])) failures.push(`labFire events=${JSON.stringify(lab.types)} expected ["weapon_fired"]`);
     for (const row of lockout) {
       if (!row.found) failures.push(`lockout ${row.levelId} no blue upgradable building`);
@@ -327,7 +382,7 @@ async function main() {
 
   if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);
   if (modeBaseline) {
-    console.log('baseline known-defects (expected-fail list for Sprint 1): enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom');
+    console.log('baseline known-defects (expected-fail list for Sprint 1): weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus');
   }
   if (failures.length > 0) {
     for (const f of failures) console.log(`FAIL ${f}`);
