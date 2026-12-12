@@ -1,57 +1,108 @@
-Sprint 0 final local checks (regenerated after T7 driver reload fix)
+Sprint 0 fix-round final local checks (regenerated after boot-failure overlay and seeded-baseline fixes)
 == npx tsc --noEmit ==
+(no output)
 tsc_exit=0
 == npm run build ==
+
+> jellygo-modern@0.1.0 build
+> tsc && vite build
+
+vite v6.4.6 building for production...
+transforming...
+
+./assets/fonts/KomikaDisplay.ttf referenced in ./assets/fonts/KomikaDisplay.ttf didn't resolve at build time, it will remain unchanged to be resolved at runtime
+
+./assets/fonts/JellyCalibriBold.ttf referenced in ./assets/fonts/JellyCalibriBold.ttf didn't resolve at build time, it will remain unchanged to be resolved at runtime
+
+./assets/fonts/JellyCalibriReg.ttf referenced in ./assets/fonts/JellyCalibriReg.ttf didn't resolve at build time, it will remain unchanged to be resolved at runtime
+✓ 771 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                               3.09 kB │ gzip:   1.03 kB
+dist/assets/index-BT6t-jjd.css               14.08 kB │ gzip:   3.43 kB
+dist/assets/Filter-DCiu3rD5.js                0.90 kB │ gzip:   0.48 kB
+dist/assets/getTexelRangeRects-CwpK0_Pm.js   11.51 kB │ gzip:   3.03 kB
+dist/assets/webworkerAll-CaV66WMe.js         15.74 kB │ gzip:   4.89 kB
+dist/assets/CanvasRenderer-D9U2u-Pn.js       18.48 kB │ gzip:   6.19 kB
+dist/assets/browserAll-DFUVxFpS.js           44.23 kB │ gzip:  11.51 kB
+dist/assets/RenderTargetSystem-DnQIBCf-.js   54.95 kB │ gzip:  15.19 kB
+dist/assets/WebGPURenderer-0lqOE3hK.js       62.02 kB │ gzip:  17.77 kB
+dist/assets/WebGLRenderer-BzKjEagv.js        77.08 kB │ gzip:  21.14 kB
+dist/assets/index-Blg038YM.js               544.66 kB │ gzip: 145.36 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
-✓ built in 13.05s
+✓ built in 2.22s
 build_exit=0
 == npm run test:sim -- --baseline ==
 
 > jellygo-modern@0.1.0 test:sim
 > node scripts/test_sim_ai.mjs --baseline
 
+baseline seeds (mulberry32) routing=1001 enemiesKilled=2001 labFire=3001 lockout=4001 tutorialBonus=5001 score=6001 l40=12345 l40Ai=12346
 routing pairs=466 totalPairs=466 wallLevels=36 failures=32
 routing byLevel l22=10 l54=10
 routing failedPairs=l14:l14_b6->l14_b8,l19:l19_b5->l19_b2,l19:l19_b5->l19_b8,l19:l19_b5->l19_b9,l22:l22_b2->l22_b1,l22:l22_b2->l22_b3,l22:l22_b2->l22_b5,l22:l22_b2->l22_b6,l22:l22_b2->l22_b7,l22:l22_b2->l22_b8,l22:l22_b2->l22_b9,l22:l22_b2->l22_b10,l22:l22_b2->l22_b11,l22:l22_b2->l22_b12,l30:l30_b2->l30_b1,l30:l30_b2->l30_b10,l47:l47_b6->l47_b8,l51:l51_b5->l51_b2,l51:l51_b5->l51_b8,l51:l51_b5->l51_b9,l54:l54_b2->l54_b1,l54:l54_b2->l54_b3,l54:l54_b2->l54_b5,l54:l54_b2->l54_b6,l54:l54_b2->l54_b7,l54:l54_b2->l54_b8,l54:l54_b2->l54_b9,l54:l54_b2->l54_b10,l54:l54_b2->l54_b11,l54:l54_b2->l54_b12,l61:l61_b2->l61_b1,l61:l61_b2->l61_b10
 enemiesKilled synthetic total=13 sub=[{"name":"red->green capture synthetic adjacent (blue uninvolved)","enemiesKilled":3,"greenOwner":"red","greenN":47},{"name":"red->neutral failed attack synthetic adjacent (blue uninvolved)","enemiesKilled":10,"neutralOwner":"neutral","neutralN":90}]
 labFire spent=25 events=["weapon_unloaded","weapon_fired"] foeOwner=neutral foeFrozen=true labState=idle
 lockout [{"levelId":"l1","found":true,"buildingId":"l1_b2","type":"barracks","level":2,"upgradeCost":20,"canUpgrade":true},{"levelId":"l2","found":true,"buildingId":"l2_b3","type":"barracks","level":0,"upgradeCost":5,"canUpgrade":true},{"levelId":"l8","found":true,"buildingId":"l8_b2","type":"lab","level":0,"upgradeCost":15,"canUpgrade":true}]
-tutorialBonus {"levelId":"l2","tutorialCid":683,"created":1,"bonusState":"waiting_capture","bonusStat":"defense"}
+tutorialBonus {"levelId":"l2","tutorialCid":683,"created":1,"bonusState":"waiting_capture","bonusStat":"production"}
 scoreRounding elapsed=20.9 flooredT=20 score=21 expectedAs3=20
 l40 passive-blue symptom enemiesKilled=33 status=playing elapsed=60 (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)
-elapsedMs=1033
 baseline known-defects (expected-fail list for Sprint 1): routing, enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom
 baseline ok
 baseline_exit=0
+== baseline byte-stability (two consecutive node scripts/test_sim_ai.mjs --baseline runs) ==
+run1_exit=0
+run2_exit=0
+diff_exit=0 diff_bytes=0
+sha256_run1=462e89c31e75be40627b25507b3b89938eb5e983213ae58a3a292e24781e394b
+sha256_run2=462e89c31e75be40627b25507b3b89938eb5e983213ae58a3a292e24781e394b
+diff_output_begin
+(empty)
+diff_output_end
+Note: baseline mode no longer prints the variable elapsedMs line (strict and seed-check modes still do); that removes the only nondeterministic output field.
 == npm run test:sim -- --seed-check ==
 
 > jellygo-modern@0.1.0 test:sim
 > node scripts/test_sim_ai.mjs --seed-check
 
 seed-check ok
-seed-check elapsedMs=103
+seed-check elapsedMs=44
 seed_exit=0
-== node scripts/verify_browser.mjs (run 1 after reload fix, exit 0) ==
-[chrome] [573509:573531:1213/031428.932627:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573531:1213/031428.933448:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573531:1213/031428.937844:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573531:1213/031428.958815:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573509:1213/031429.020308:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[573509:573509:1213/031429.020347:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [573509:573509:1213/031429.020502:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [573509:573509:1213/031429.021047:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [573509:573531:1213/031429.021568:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[573509:573531:1213/031429.021585:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573509:1213/031429.070060:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [573509:573509:1213/031429.070243:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [573509:573531:1213/031429.070649:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573509:1213/031429.082054:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
-[chrome] [573509:573509:1213/031429.084111:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[573509:573531:1213/031429.084280:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573509:1213/031429.096317:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[573509:573531:1213/031429.097063:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [573509:573509:1213/031429.114080:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [573509:573533:1213/031432.197282:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+== boot failure probe (missing built sprite injection, dist only, sprite restored) ==
+method: moved dist/assets/sprites/building_shadow.svg aside, served dist on 127.0.0.1:4199, headless Chrome --dump-dom --virtual-time-budget=10000, then restored the sprite and rebuilt in the sequence above
+chrome_exit=0
+title_text=Failed to load Jelly Go!
+pct_text=Load failed — please reload
+result: overlay title and pct both show the failure state and progress updates stopped (bar frozen at catch-time width)
+== node scripts/verify_browser.mjs (attempt 1, exit 1 before any check) ==
+Error: Not attached to an active page (known CDP detach flake previously recorded in this file; no checkmark lines emitted, no leftover processes)
+verify_attempt1_exit=1
+== node scripts/verify_browser.mjs (attempt 2, exit 0) ==
+[chrome] [582792:582813:1213/032837.182521:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582813:1213/032837.183234:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582813:1213/032837.188957:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582813:1213/032837.205476:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582792:1213/032837.264191:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [582792:582792:1213/032837.264244:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[582792:582813:1213/032837.264386:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[582792:582813:1213/032837.264400:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582792:1213/032837.264967:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [582792:582792:1213/032837.265358:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [582792:582792:1213/032837.302465:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [582792:582792:1213/032837.302620:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[582792:582813:1213/032837.303255:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582792:1213/032837.316813:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [582792:582792:1213/032837.316867:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[582792:582813:1213/032837.316881:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582792:1213/032837.330203:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [582792:582813:1213/032837.330380:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [582792:582792:1213/032837.336262:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [582792:582816:1213/032843.399774:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: PHONE_REGISTRATION_ERROR
+[chrome] [582792:582816:1213/032843.403331:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: PHONE_REGISTRATION_ERROR
 ✓ L1 drag 50% + follow-up 100% dump verified: { units: 1, unitN: 10, bN: 10 } -> { units: 1, unitN: 20, bN: 0 }
 [chrome] ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
 ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
@@ -61,7 +112,7 @@ ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
 ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
 ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
 ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
-[573736:573736:1213/031437.882529:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: default,No such file or directory
+[583022:583022:1213/032845.774896:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: default,No such file or directory
 ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
 ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
 ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
@@ -70,7 +121,7 @@ ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
 ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
 ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
 ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
-[573736:573736:1213/031437.882572:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: plug:default,No such file or directory
+[583022:583022:1213/032845.774940:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: plug:default,No such file or directory
 ✓ L9 Space Select All verified (only barracks/house): [ 'barracks' ]
 ✓ A -> B -> C -> B reinforce verified (A & C sent to B, B untouched): {
   uTargets: [
@@ -102,157 +153,8 @@ L9 radial diag: {
 }
 ✓ Lab Freeze fired & froze enemy: { spent: 25, foeOwner: 'neutral', foeFrozen: true, labState: 'idle' }
 ✓ L10 House transform verified: { ok: true, newType: 'barracks', newN: 5 }
-[chrome] Created TensorFlow Lite XNNPACK delegate for CPU.
 ✓ L45 Boss Laptop (1440x810) active units after 6.5s: 1
-✓ L75 Boss Phone Landscape (852x393) active units after 6.5s: 1
-✓ Lab SVG colors & PWA assets verified: {
-  infectHasGreen: true,
-  infectHasRed: false,
-  captureHasRed: true,
-  captureHasGreen: false,
-  manifestOk: true,
-  iconOk: true,
-  swOk: true
-}
-✓ Clean HUD & consistent button geometry verified: {
-  hasRemoved: false,
-  topCircles: [
-    { w: 42, h: 42, top: 14, rightDist: 120 },
-    { w: 42, h: 42, top: 14, rightDist: 68 },
-    { w: 42, h: 42, top: 14, rightDist: 16 }
-  ],
-  lvlLeft: 16,
-  lvlTop: 14
-}
-✓ Phone L9 Lab radial spacing verified: {
-  count: 3,
-  minSize: 58,
-  minGap: 17.2,
-  titles: [
-    'Freeze Lab Weapon (25)',
-    'Infect Lab Weapon (30)',
-    'Capture Lab Weapon (50)'
-  ]
-}
-✓ iPad L9 Lab radial spacing verified: { count: 3, minSize: 58, minGap: 17.2 }
-✓ Lab glossy charging bar & loaded glow verified: {
-  ok1: true,
-  ok2: true,
-  topState: 'loaded',
-  barState: 'charging',
-  barFrac: 0.43,
-  topGlowVis: true,
-  barVis: true
-}
-✓ Neutral (Grey) Fort shooting & shock absorption verified: {
-  sawNeutralMissile: true,
-  missilesAtShot: [ 'neutral' ],
-  nfOwner: 'neutral',
-  startN: 15,
-  def: 4,
-  endN: 13
-}
-[chrome] [573509:573533:1213/031500.122831:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
-✓ Scaled building troop numbers verified (L19 scale=0.85): { baseScale: 0.85, bScale: 0.85, textScale: 0.85 }
-✓ Power-up floats cleanly above building: {
-  stat: 'production',
-  state: 'waiting_capture',
-  y: 427.95,
-  targetY: 427.95,
-  hostY: 476.55,
-  clearance: 49
-}
-✓ Circular countdown draining ring + per-building badges verified: {
-  bonusState: 'active',
-  activeOwner: 'blue',
-  cdVisible: true,
-  offset0: 1.3,
-  offset1: 30.2,
-  allBadged: true
-}
-✓ Pause/Settings SFX & Music toggles verified: {
-  before: { sfx: 'SFX ON', music: 'MUSIC ON' },
-  midSfx: 'SFX OFF',
-  afterSfx: 'SFX ON'
-}
-✓ Phone Portrait Orientation Guard verified
-ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
-verify1_exit=0
-== node scripts/verify_browser.mjs (run 2 stability, exit 0) ==
-[chrome] [574993:575025:1213/031542.077564:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[574993:575025:1213/031542.077956:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [574993:575025:1213/031542.159399:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [574993:575025:1213/031542.225638:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [574993:574993:1213/031542.534463:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[574993:574993:1213/031542.534536:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[574993:575025:1213/031542.534535:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[574993:575025:1213/031542.534568:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[574993:574993:1213/031542.539075:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[574993:574993:1213/031542.539791:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [574993:574993:1213/031542.661776:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[574993:574993:1213/031542.661984:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[574993:575025:1213/031542.664571:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [574993:574993:1213/031542.703382:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[574993:574993:1213/031542.703433:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
-[574993:575025:1213/031542.707671:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [574993:574993:1213/031542.740395:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[574993:575025:1213/031542.740657:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[chrome] [574993:574993:1213/031542.765789:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
-[chrome] [574993:575026:1213/031549.508926:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
 [chrome] Created TensorFlow Lite XNNPACK delegate for CPU.
-✓ L1 drag 50% + follow-up 100% dump verified: { units: 1, unitN: 10, bN: 10 } -> { units: 1, unitN: 20, bN: 0 }
-[chrome] ALSA lib confmisc.c:855:(parse_card)
-[chrome] cannot find card '0'
-ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
-ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
-ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
-ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
-ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
-ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
-ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
-[575592:575592:1213/031605.149032:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: default,No such file or directory
-ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
-ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
-ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
-ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
-ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
-ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
-ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
-ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
-[575592:575592:1213/031605.149190:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: plug:default,No such file or directory
-✓ L9 Space Select All verified (only barracks/house): [ 'barracks' ]
-✓ A -> B -> C -> B reinforce verified (A & C sent to B, B untouched): {
-  uTargets: [
-    { src: 'l9_b1', tgt: 'l9_b2', n: 10 },
-    { src: 'l9_b3', tgt: 'l9_b2', n: 10 }
-  ],
-  nA: 10,
-  nB: 20,
-  nC: 10
-}
-✓ Empty-space release keeps {A, B} selected: [ 'l9_b1', 'l9_b2' ]
-L9 radial diag: {
-  status: 'playing',
-  labOwner: 'blue',
-  labN: 50,
-  labState: 'loaded',
-  selectedIds: [ 'l9_b8' ],
-  radialTargetId: 'l9_b8',
-  radialCount: 2
-}
-✓ L9 Lab loaded & Radial Menu open verified: {
-  status: 'playing',
-  labOwner: 'blue',
-  labN: 50,
-  labState: 'loaded',
-  selectedIds: [ 'l9_b8' ],
-  radialTargetId: 'l9_b8',
-  radialCount: 2
-}
-✓ Lab Freeze fired & froze enemy: { spent: 25, foeOwner: 'neutral', foeFrozen: true, labState: 'idle' }
-✓ L10 House transform verified: { ok: true, newType: 'barracks', newN: 5 }
-[chrome] [574993:575026:1213/031622.468184:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
-✓ L45 Boss Laptop (1440x810) active units after 6.5s: 1
 ✓ L75 Boss Phone Landscape (852x393) active units after 6.5s: 1
 ✓ Lab SVG colors & PWA assets verified: {
   infectHasGreen: true,
@@ -303,20 +205,20 @@ L9 radial diag: {
 }
 ✓ Scaled building troop numbers verified (L19 scale=0.85): { baseScale: 0.85, bScale: 0.85, textScale: 0.85 }
 ✓ Power-up floats cleanly above building: {
-  stat: 'production',
+  stat: 'defense',
   state: 'waiting_capture',
   y: 93.95000000000002,
   targetY: 93.95000000000002,
   hostY: 142.55,
   clearance: 49
 }
-[chrome] [574993:575026:1213/031706.746176:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+[chrome] [582792:582816:1213/032910.012212:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
 ✓ Circular countdown draining ring + per-building badges verified: {
   bonusState: 'active',
   activeOwner: 'blue',
   cdVisible: true,
-  offset0: 0.8,
-  offset1: 29.7,
+  offset0: 0.5,
+  offset1: 18.6,
   allBadged: true
 }
 ✓ Pause/Settings SFX & Music toggles verified: {
@@ -326,13 +228,12 @@ L9 radial diag: {
 }
 ✓ Phone Portrait Orientation Guard verified
 ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
-verify2_exit=0
-Note: an earlier final-checks attempt failed with CDP 'Not attached to an active page' on the T7 Page.navigate capture; the driver now uses Page.reload(ignoreCache) for the ~200ms boot screenshot, after which the suite passed twice consecutively.
+verify_exit=0
 == leftover processes ==
-none
+none (pgrep -fa vite preview / jg_chrome_ after attempt 2 returned no matches)
 == deslop/no-comments ==
-Self-audit of git diff main..HEAD code files: no new comments added, no any/ts-suppressions, no defensive dead paths introduced; deslop made no edits. Independent pstack:comment-sicko reviewer could not be spawned from this nested session (subagent depth limit 1) - reduced coverage disclosed for the coordinator gate; the exit box for deslop/no-comments is left unticked.
+Fix-round self-audit of git diff 23551f0..295d8b4 (src/main.ts, scripts/test_sim_ai.mjs): grep of added lines for comment markers, ts-ignore/ts-expect-error, eslint-disable, and any returned no matches; no new comments or suppressions were added, so no deslop edits were needed. No independent comment-sicko reviewer was spawned in this nested fix session.
 == contracts ==
-Rng defaults to Math.random (only constructor defaults remain in src/game). Modern input gestures untouched: drag/tap-tap/A-B-C-B/empty-release/ALL assertions pass above. Strict test:sim still exits 1 on Sprint 1 defects by design.
+Rng defaults to Math.random (only constructor defaults remain in src/game/simulation.ts and src/game/ai.ts; src/game/audio.ts Math.random use is out of T3 scope and excluded). Baseline scenarios are seeded with mulberry32 fixed seeds documented in the baseline output line above. Modern input gestures untouched: drag/tap-tap/A-B-C-B/empty-release/ALL assertions pass above. Strict test:sim still exits 1 on Sprint 1 defects by design (verified in fix round: routing/enemiesKilled/labFire/lockout/tutorialBonus/scoreRounding FAIL lines, exit 1).
 == real surface ==
-Suite passed iPad/laptop/phone sections at this head; PNG captures in this directory were read/inspected during T4/T5/T7 (radial-phone.png, boot-loading.png, verify_ipad_l1.png, verify_phone_l75_boss.png).
+Suite passed iPad/laptop/phone sections at this head on attempt 2; PNG captures in this directory were regenerated by that run (polish_1..9 and verify_*.png listed in git status for the evidence commit).

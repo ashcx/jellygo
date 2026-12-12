@@ -1,5 +1,5 @@
 S0-T3 evidence
-== grep Math.random in sim/ai (only constructor defaults remain) ==
+== grep Math.random in sim/ai (only constructor defaults remain in src/game/simulation.ts and src/game/ai.ts; src/game/audio.ts excluded by T3 scope) ==
 src/game/simulation.ts:86:  constructor(level: LevelData, buildingsConfig: BuildingsConfigMap, playerHat = '', rng: Rng = Math.random) {
 src/game/ai.ts:19:  constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random) {
 src/game/ai.ts:750:  constructor(sim: GameSimulation, rng: Rng = Math.random) {
@@ -38,4 +38,4 @@ elapsedMs=188
 baseline known-defects (expected-fail list for Sprint 1): routing, enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom
 baseline ok
 baseline_exit=0
-Notes: Rng exported from types.ts; GameSimulation(level,config,playerHat='',rng=Math.random); AIManager(sim,rng=Math.random) passes rng to every bot; all sim/ai Math.random() call sites route through this.rng(). Renderer Math.random untouched per shape. Default behavior unchanged for main.ts callers passing no rng.
+Notes: Rng exported from types.ts; GameSimulation(level,config,playerHat='',rng=Math.random); AIManager(sim,rng=Math.random) passes rng to every bot; all sim/ai Math.random() call sites route through this.rng(). Renderer Math.random untouched per shape. src/game/audio.ts Math.random sites remain and are excluded by T3 scope (sim/AI paths only). Default behavior unchanged for main.ts callers passing no rng.
