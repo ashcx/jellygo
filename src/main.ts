@@ -65,6 +65,7 @@ async function boot(): Promise<void> {
   let sim!: GameSimulation;
   let ai!: AIManager;
   let paused = false;
+  let loading = false;
   let restartConfirmOpen = false;
   let speed = 1;
   let playerHat = save.state.hat;
@@ -211,7 +212,7 @@ async function boot(): Promise<void> {
   }
 
   function togglePause(): void {
-    if (restartConfirmOpen) return;
+    if (loading || restartConfirmOpen) return;
     paused = !paused;
     hud.setPaused(paused);
   }
@@ -222,6 +223,7 @@ async function boot(): Promise<void> {
   }
 
   function handleSkipLevel(): void {
+    if (loading) return;
     const levelId = sim.level.id;
     processAchievements();
     if (!save.skipLevel(levelId)) {
@@ -260,20 +262,25 @@ async function boot(): Promise<void> {
   }
 
   async function loadLevel(levelId: string): Promise<void> {
-    const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
-    paused = false;
-    restartConfirmOpen = false;
-    audio.resetLevelAudio();
-    sim = new GameSimulation(lvl, buildingsConfig, playerHat);
-    prevLevelStats = { ...sim.levelStats };
-    ai = new AIManager(sim);
-    await renderer.attachSimulation(sim);
-    renderer.resize(window.innerWidth, window.innerHeight);
-    input.setSimulation(sim);
-    hud.attachSimulation(sim);
-    hud.setPaused(false);
-    hud.setSpeed(speed);
-    audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
+    loading = true;
+    try {
+      const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
+      paused = false;
+      restartConfirmOpen = false;
+      audio.resetLevelAudio();
+      sim = new GameSimulation(lvl, buildingsConfig, playerHat);
+      prevLevelStats = { ...sim.levelStats };
+      ai = new AIManager(sim);
+      await renderer.attachSimulation(sim);
+      renderer.resize(window.innerWidth, window.innerHeight);
+      input.setSimulation(sim);
+      hud.attachSimulation(sim);
+      hud.setPaused(false);
+      hud.setSpeed(speed);
+      audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
+    } finally {
+      loading = false;
+    }
   }
 
   const onResize = () => {
