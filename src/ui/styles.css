@@ -16,6 +16,7 @@
 .jg-top-circle,
 .jg-thumb-circle,
 .jg-audio-toggle,
+.jg-restart-pop,
 .jg-modal {
   pointer-events: auto;
   background: linear-gradient(180deg, rgba(96, 61, 168, 0.94) 0%, rgba(58, 32, 118, 0.96) 55%, rgba(43, 21, 94, 0.98) 100%);
@@ -106,6 +107,50 @@
 .jg-top-circle.active {
   background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
   border-color: #ffffff;
+}
+
+.jg-restart-pop {
+  position: fixed;
+  top: calc(max(16px, env(safe-area-inset-top)) + 56px);
+  right: calc(max(18px, env(safe-area-inset-right)) + 54px);
+  width: 196px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  z-index: 30;
+  text-align: center;
+}
+
+.jg-restart-pop p {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.jg-restart-pop-btns {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.jg-rp-yes,
+.jg-rp-no {
+  min-width: 72px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.jg-rp-yes {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+}
+
+.jg-rp-no {
+  background: linear-gradient(180deg, rgba(96, 61, 168, 0.94) 0%, rgba(43, 21, 94, 0.98) 100%);
 }
 
 /* Original-style Circular Power-Up Countdown Dial (top-right below HUD buttons) */

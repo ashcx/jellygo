@@ -898,6 +898,74 @@ async function main() {
     await client.eval('window.__jellygo.loadLevel("l9")');
     await sleep(250);
 
+    // S2-T4: restart Yes/No confirm via R key and quick-restart button; sim paused while open
+    const restartFlow = async (label, openViaKey) => {
+      await client.eval('window.__simBefore = window.__jellygo.getSim()');
+      const openConfirm = async () => {
+        if (openViaKey) {
+          await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'r', code: 'KeyR', windowsVirtualKeyCode: 82 });
+        } else {
+          await client.eval(`document.querySelector('.jg-restart-btn').click()`);
+        }
+        await sleep(200);
+      };
+      const popState = () => client.eval(`(() => {
+        const s = window.__jellygo.getSim();
+        const pop = document.querySelector('.jg-restart-pop');
+        const popRect = pop.getBoundingClientRect();
+        const powerRect = document.querySelector('.jg-bottom-bar').getBoundingClientRect();
+        return {
+          visible: !pop.classList.contains('hidden'),
+          elapsed: s.elapsedTime,
+          sameSim: window.__simBefore === s,
+          popBottom: Math.round(popRect.bottom),
+          powerTop: Math.round(powerRect.top),
+        };
+      })()`);
+      await openConfirm();
+      let ps = await popState();
+      assert(ps.visible && ps.sameSim, `S2-T4 ${label}: confirm did not open via ${openViaKey ? 'R key' : 'button'}: ${JSON.stringify(ps)}`);
+      const elapsedAtOpen = ps.elapsed;
+      await sleep(350);
+      ps = await popState();
+      assert(ps.visible && Math.abs(ps.elapsed - elapsedAtOpen) < 0.001, `S2-T4 ${label}: sim not paused while confirm open: ${JSON.stringify(ps)} elapsedAtOpen=${elapsedAtOpen}`);
+      await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await sleep(200);
+      ps = await popState();
+      assert(!ps.visible, `S2-T4 ${label}: Escape did not dismiss confirm: ${JSON.stringify(ps)}`);
+      const elapsedAfterEscape = ps.elapsed;
+      await sleep(350);
+      ps = await popState();
+      assert(ps.elapsed > elapsedAfterEscape, `S2-T4 ${label}: sim did not resume after Escape: ${JSON.stringify(ps)}`);
+      await openConfirm();
+      ps = await popState();
+      assert(ps.visible, `S2-T4 ${label}: confirm did not reopen: ${JSON.stringify(ps)}`);
+      const elapsedAtNo = ps.elapsed;
+      await client.eval(`document.querySelector('.jg-rp-no').click()`);
+      ps = await popState();
+      assert(!ps.visible && ps.sameSim && Math.abs(ps.elapsed - elapsedAtNo) < 0.001, `S2-T4 ${label}: No must dismiss without restarting or advancing time: ${JSON.stringify(ps)} elapsedAtNo=${elapsedAtNo}`);
+      await openConfirm();
+      ps = await popState();
+      assert(ps.visible, `S2-T4 ${label}: confirm did not open for Yes: ${JSON.stringify(ps)}`);
+      if (label === 'desktop') {
+        assert(ps.popBottom < ps.powerTop, `S2-T4 ${label}: popover overlaps power bar: ${JSON.stringify(ps)}`);
+        await client.screenshot(path.join(SHOT_DIR, 'restart-confirm.png'));
+      }
+      await client.eval(`document.querySelector('.jg-rp-yes').click()`);
+      await sleep(400);
+      ps = await popState();
+      assert(!ps.visible && ps.sameSim === false && ps.elapsed < 2, `S2-T4 ${label}: Yes must reload the level fresh: ${JSON.stringify(ps)}`);
+      console.log(`✓ S2-T4 restart confirm flow (${label}, entered via ${openViaKey ? 'R' : 'button'}): Escape/No cancel with sim paused, Yes reloads fresh`);
+    };
+    await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l16")');
+    await sleep(300);
+    await restartFlow('desktop', true);
+    await client.setViewport(852, 393, true);
+    await client.eval('window.__jellygo.loadLevel("l16")');
+    await sleep(300);
+    await restartFlow('phone', false);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');
