@@ -219,6 +219,46 @@ export interface SimEvent {
   amount?: number;
 }
 
+export interface LifetimeStats {
+  created_barracks: number;
+  created_forts: number;
+  created_labs: number;
+  upgrades: number;
+  upgrades_cost: number;
+  jellies_survived: number;
+  jellies_produced: number;
+  jellies_killed: number;
+  jellies_killed_fort: number;
+  lab_captures: number;
+  lab_freezes: number;
+  lab_infects: number;
+  bonuses: number;
+  captured_neutral: number;
+  captured_total: number;
+  maxed_barracks: number;
+  maxed_forts: number;
+  maxed_labs: number;
+  moves: number;
+  time: number;
+  score: number;
+  stars: number;
+}
+
+export interface SaveStateV2 {
+  version: 2;
+  topScores: Record<string, number>;
+  bestStars: Record<string, number>;
+  lifetime: LifetimeStats;
+  achievements: string[];
+  hat: string;
+  newHats: boolean;
+  sandboxUnlock: boolean;
+  skipped: string[];
+  storySeen: boolean;
+  sfx: boolean;
+  music: boolean;
+}
+
 export interface SimSnapshot {
   status: 'playing' | 'victory' | 'defeat';
   elapsedTime: number;

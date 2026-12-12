@@ -3,6 +3,7 @@ import buildingsRaw from './data/buildings.json';
 import levelsRaw from './data/levels.json';
 import { AIManager } from './game/ai';
 import { SoundManager } from './game/audio';
+import { SaveStore } from './game/save';
 import { GameSimulation } from './game/simulation';
 import type { BuildingEntity, BuildingsConfigMap, LevelData, WeaponType } from './game/types';
 import { AssetRegistry } from './render/textures';
@@ -52,14 +53,32 @@ async function boot(): Promise<void> {
   const renderer = new WorldRenderer(assets);
   app.stage.addChild(renderer.stageRoot);
 
-  const audio = new SoundManager();
+  const save = new SaveStore();
+  const audio = new SoundManager({
+    sfxEnabled: save.state.sfx,
+    musicEnabled: save.state.music,
+    onSfxChange: (on) => save.setAudioPrefs({ sfx: on }),
+    onMusicChange: (on) => save.setAudioPrefs({ music: on }),
+  });
 
   let sim!: GameSimulation;
   let ai!: AIManager;
   let paused = false;
   let restartConfirmOpen = false;
   let speed = 1;
-  let playerHat = '';
+  let playerHat = save.state.hat;
+  let recordedSim: GameSimulation | null = null;
+
+  function processLevelEnd(): void {
+    if (!sim || sim.status === 'playing' || recordedSim === sim) return;
+    recordedSim = sim;
+    const snap = sim.getSnapshot();
+    if (sim.status === 'victory') {
+      save.recordVictory(sim.level.id, snap.score, snap.stars, snap.elapsedTime, snap.factionTotals.blue);
+    } else {
+      save.recordDefeat(snap.elapsedTime, snap.factionTotals.blue);
+    }
+  }
 
   let hud!: HudController;
   const input = new InputController(app.canvas, renderer, {
@@ -133,11 +152,13 @@ async function boot(): Promise<void> {
     onButtonHoverSound: () => audio.play('btn_over', 0.35),
   });
 
+  hud.attachSave(save);
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
   hud.setCurrentHat(playerHat);
 
   function setPlayerHat(hat: string): void {
     playerHat = hat;
+    save.setHat(hat);
     hud.setCurrentHat(hat);
     if (sim) {
       sim.setPlayerHat(hat);
@@ -278,6 +299,7 @@ async function boot(): Promise<void> {
         ai.update(rawDt);
       }
       input.pruneStaleSelection(sim.events);
+      processLevelEnd();
       if (sim.events.length > 0) {
         for (const ev of sim.events) {
           audio.handleSimEvent(ev);
@@ -313,6 +335,7 @@ async function boot(): Promise<void> {
   (window as unknown as Record<string, unknown>).__jellygo = {
     loadLevel,
     setPlayerHat,
+    getSave: () => save,
     getSim: () => sim,
     getAudio: () => audio.getDebugState(),
     getInput: () => input,
@@ -331,6 +354,7 @@ async function boot(): Promise<void> {
         sim.update(dt);
         ai.update(dt);
         input.pruneStaleSelection(sim.events);
+        processLevelEnd();
         if (sim.events.length > 0) {
           renderer.processEvents(sim.events);
           sim.events.length = 0;

@@ -31,6 +31,7 @@ async function loadGame() {
       `export { AIManager } from ${JSON.stringify(path.join(ROOT, 'src/game/ai.ts'))};`,
       `export { PathFinder, buildingStrength } from ${JSON.stringify(path.join(ROOT, 'src/game/pathfinding.ts'))};`,
       `export { pruneSelectionState } from ${JSON.stringify(path.join(ROOT, 'src/ui/inputController.ts'))};`,
+      `export { SaveStore } from ${JSON.stringify(path.join(ROOT, 'src/game/save.ts'))};`,
       '',
     ].join('\n'),
   );
@@ -1447,6 +1448,106 @@ function seedCheck(G) {
   return { ok: identical, identical, snapshot0: snapshots[0], snapshot1: snapshots[1] };
 }
 
+function fakeStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, v),
+  };
+}
+
+function saveProbe(G) {
+  const legacy = fakeStorage({
+    jellygo_stars_v1: JSON.stringify({ l1: 3, l9: 2 }),
+    jg_sfx: '0',
+  });
+  let legacyErrors = 0;
+  const migrated = new G.SaveStore({ storage: legacy, onError: () => legacyErrors++ });
+  const afterMig = {
+    bestStars: { ...migrated.state.bestStars },
+    topScores: { ...migrated.state.topScores },
+    sfx: migrated.state.sfx,
+    music: migrated.state.music,
+    sandboxUnlock: migrated.state.sandboxUnlock,
+  };
+  migrated.setHat('king');
+  const written = JSON.parse(legacy.map.get('jellygo_save_v2'));
+  const legacyIntact = legacy.map.get('jellygo_stars_v1') === JSON.stringify({ l1: 3, l9: 2 }) && legacy.map.get('jg_sfx') === '0';
+  const reloaded = new G.SaveStore({ storage: legacy });
+  const hatAfterReload = reloaded.state.hat;
+
+  const corruptStorage = fakeStorage({ jellygo_save_v2: '{broken', jellygo_stars_v1: JSON.stringify({ l2: 1 }) });
+  let corruptErrors = 0;
+  const corrupt = new G.SaveStore({ storage: corruptStorage, onError: () => corruptErrors++ });
+  const corruptRes = {
+    bestStars: { ...corrupt.state.bestStars },
+    sandboxUnlock: corrupt.state.sandboxUnlock,
+    hat: corrupt.state.hat,
+    errors: corruptErrors,
+  };
+
+  const throwingGet = {
+    getItem: () => {
+      throw new Error('quota-denied-get');
+    },
+    setItem: () => {},
+  };
+  let getErrors = 0;
+  const throwGetStore = new G.SaveStore({ storage: throwingGet, onError: () => getErrors++ });
+  const throwingSet = fakeStorage();
+  throwingSet.setItem = () => {
+    throw new Error('quota-denied-set');
+  };
+  let setErrors = 0;
+  const throwSetStore = new G.SaveStore({ storage: throwingSet, onError: () => setErrors++ });
+  const setResult = throwSetStore.save();
+
+  const resetStore = new G.SaveStore({ storage: fakeStorage() });
+  resetStore.state.sfx = false;
+  resetStore.state.music = false;
+  resetStore.state.topScores = { l1: 125 };
+  resetStore.state.bestStars = { l1: 3 };
+  resetStore.state.achievements = ['Builder'];
+  resetStore.state.skipped = ['l3'];
+  resetStore.state.hat = 'king';
+  resetStore.resetProgress();
+  const afterReset = {
+    topScores: { ...resetStore.state.topScores },
+    achievements: [...resetStore.state.achievements],
+    skipped: [...resetStore.state.skipped],
+    hat: resetStore.state.hat,
+    sfx: resetStore.state.sfx,
+    music: resetStore.state.music,
+    sandboxUnlock: resetStore.state.sandboxUnlock,
+  };
+
+  const toggleStore = new G.SaveStore({ storage: fakeStorage() });
+  toggleStore.state.topScores = { l1: 125, l2: 56 };
+  toggleStore.state.bestStars = { l1: 3, l2: 1 };
+  toggleStore.state.achievements = ['Student'];
+  toggleStore.setSandboxUnlock(false);
+  const earnedOff = JSON.stringify([toggleStore.state.topScores, toggleStore.state.bestStars, toggleStore.state.achievements]);
+  toggleStore.setSandboxUnlock(true);
+  const earnedOn = JSON.stringify([toggleStore.state.topScores, toggleStore.state.bestStars, toggleStore.state.achievements]);
+  const toggleRes = { off: toggleStore.state.sandboxUnlock, earnedUnchanged: earnedOff === earnedOn, total: toggleStore.totalScore() };
+
+  return {
+    afterMig,
+    writtenVersion: written.version,
+    writtenBestStars: written.bestStars,
+    writtenSandbox: written.sandboxUnlock,
+    legacyIntact,
+    legacyErrors,
+    hatAfterReload,
+    corruptRes,
+    throwGet: { sandboxUnlock: throwGetStore.state.sandboxUnlock, errors: getErrors },
+    throwSet: { result: setResult, errors: setErrors },
+    afterReset,
+    toggleRes,
+  };
+}
+
 function eq(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -1511,6 +1612,8 @@ async function main() {
   console.log(`voronoi l21 redMatches=${voronoi.redMatches} blackMatches=${voronoi.blackMatches} blueMatches=${voronoi.blueMatches} disjoint=${voronoi.disjoint} partition=${voronoi.partitionTotal}/${voronoi.neutralTotal} frozenAfterRecolor=${voronoi.frozenAfterRecolor} matchesLevelStartAfterRecolor=${voronoi.matchesLevelStartAfterRecolor} recolorWouldChange=${voronoi.recolorWouldChange} actual=${JSON.stringify(voronoi.actual)} expected=${JSON.stringify(voronoi.expected)}`);
   const strength = buildingStrengthProbe(G);
   console.log(`buildingStrength ${JSON.stringify(strength)}`);
+  const saveStore = saveProbe(G);
+  console.log(`saveStore ${JSON.stringify(saveStore)}`);
   const leadingLab = leadingLabUpgradeProbe(G);
   console.log(`leadingLab l14 ${JSON.stringify(leadingLab)}`);
   const fallingLab = fallingLabFreezeProbe(G);
@@ -1632,6 +1735,40 @@ async function main() {
     if (!voronoi.redMatches || !voronoi.blackMatches || !voronoi.blueMatches || !voronoi.disjoint || voronoi.partitionTotal !== voronoi.neutralTotal) failures.push(`voronoi l21=${JSON.stringify(voronoi)} expected disjoint closest-leader partition of all neutrals`);
     if (!voronoi.frozenAfterRecolor || !voronoi.matchesLevelStartAfterRecolor || !voronoi.recolorWouldChange) failures.push(`voronoi freeze=${JSON.stringify(voronoi)} expected partition frozen at first computation (AS3 class_178 cache) despite leader recoloring and elapsed time, still matching level-start owners, where recomputation from current owners would differ`);
     if (!strength.allMatch) failures.push(`buildingStrength=${JSON.stringify(strength)} expected AS3 formula from buildings.json (neutral n*def, else min(cap,n+prod*5)*def)`);
+    if (
+      !(
+        saveStore.afterMig.bestStars.l1 === 3 &&
+        saveStore.afterMig.bestStars.l9 === 2 &&
+        Object.keys(saveStore.afterMig.topScores).length === 0 &&
+        saveStore.afterMig.sfx === false &&
+        saveStore.afterMig.music === true &&
+        saveStore.afterMig.sandboxUnlock === true &&
+        saveStore.writtenVersion === 2 &&
+        saveStore.writtenBestStars.l1 === 3 &&
+        saveStore.writtenBestStars.l9 === 2 &&
+        saveStore.writtenSandbox === true &&
+        saveStore.legacyIntact &&
+        saveStore.hatAfterReload === 'king' &&
+        saveStore.corruptRes.bestStars.l2 === 1 &&
+        saveStore.corruptRes.sandboxUnlock === true &&
+        saveStore.corruptRes.errors >= 1 &&
+        saveStore.throwGet.sandboxUnlock === true &&
+        saveStore.throwGet.errors >= 1 &&
+        saveStore.throwSet.result === false &&
+        saveStore.throwSet.errors >= 1 &&
+        Object.keys(saveStore.afterReset.topScores).length === 0 &&
+        saveStore.afterReset.achievements.length === 0 &&
+        saveStore.afterReset.skipped.length === 0 &&
+        saveStore.afterReset.hat === '' &&
+        saveStore.afterReset.sfx === false &&
+        saveStore.afterReset.music === false &&
+        saveStore.afterReset.sandboxUnlock === true &&
+        saveStore.toggleRes.earnedUnchanged &&
+        saveStore.toggleRes.total === 181
+      )
+    ) {
+      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandbox on, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181`);
+    }
     if (!(leadingLab.maxLevel >= 1 && leadingLab.freezeStarted === false)) failures.push(`leadingLab=${JSON.stringify(leadingLab)} expected lab upgrade with no freeze started while leading (method_353/117)`);
     if (!(fallingLab.freezeStarted === true && fallingLab.labLevel === 0)) failures.push(`fallingLab=${JSON.stringify(fallingLab)} expected capture downgraded to freeze while falling behind (method_353)`);
     if (!reinforcePop.burstOnlyLab) failures.push(`reinforcePop=${JSON.stringify(reinforcePop)} expected popped source to feed only the lab in its think burst (method_91/101 mutation)`);
