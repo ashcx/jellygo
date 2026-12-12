@@ -283,7 +283,13 @@ async function boot(): Promise<void> {
 
   const urlParams = new URLSearchParams(window.location.search);
   const initialParam = urlParams.get('level');
-  await loadLevel(initialParam && levels.some((l) => l.id === initialParam) ? initialParam : 'l1');
+  const bootLevel =
+    initialParam && levels.some((l) => l.id === initialParam)
+      ? save.state.sandboxUnlock || save.isUnlocked(initialParam)
+        ? initialParam
+        : save.firstUncompleted()
+      : 'l1';
+  await loadLevel(bootLevel);
 
   // Optional live FPS / JS frame-time telemetry (?fps=1 or window.__jellygo.getPerfStats())
   const PERF_WINDOW = 120;
