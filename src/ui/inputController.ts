@@ -543,6 +543,7 @@ export class InputController {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     this.callbacks.onUserGesture();
+    if (e.repeat) return;
     if (e.key === 'Shift') {
       this.shiftHeld = true;
       return;
