@@ -282,7 +282,7 @@ export class SaveStore {
   }
 
   public completed(levelId: string): boolean {
-    return levelId in this.state.topScores || (this.state.bestStars[levelId] ?? 0) > 0;
+    return this.isSkipped(levelId) || levelId in this.state.topScores || (this.state.bestStars[levelId] ?? 0) > 0;
   }
 
   public isSkipped(levelId: string): boolean {

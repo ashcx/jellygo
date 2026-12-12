@@ -1,0 +1,11 @@
+skipStore {"can":{"l11":true,"l45":false,"l75":false,"story":false,"tokensFresh":5},"skipped":true,"afterSkip":{"tokens":4,"skippedList":["l11"],"sandboxOffL12Unlocked":true,"sandboxOffL13Unlocked":false,"topScores":{},"reskip":false},"afterRefund":{"tokens":5,"skippedList":[],"topScore":100,"stars":2,"completedSkip":false},"exhausted":{"tokens":0,"canL25":false,"valid":false}}
+✓ S4-T6 skip l11 from pause: tokens 5->4, advances to l12, no score recorded: { level: 'l12', skipped: [ 'l11' ], topScores: {} }
+✓ S4-T6 l11 beaten later: token refunds to 5, stars+score recorded: { skipped: [], stars: 3, hasTop: true }
+✓ S4-T6 first l45 victory routes to ending modal with lifetime stats (King unlocked)
+✓ S4-T6 subsequent l45 beat shows normal victory only: { victory: true, ending: false }
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+commands:
+- npx tsc --noEmit -> exit 0
+- npm run test:sim -> skipStore suite green, test:sim ok
+- JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-4 node scripts/verify_browser.mjs -> ALL CHECKS PASSED (retry loop; final passing run recorded)
+- ending.png inspected at 852x393: stats grid initially clipped + Level Select overlapped a row, then King toast covered rows; compact ending sizing + toast dismissal on ending open; re-inspected clean (all 22 rows)

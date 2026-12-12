@@ -647,6 +647,93 @@
   top: 58%;
 }
 
+.jg-p-skip-btn {
+  position: absolute;
+  left: 14%;
+  width: 72%;
+  top: 61.5%;
+  height: 6%;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, rgba(84, 52, 152, 0.92), rgba(45, 22, 98, 0.96));
+  color: #ffd200;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 3.8cqw;
+  cursor: pointer;
+}
+
+.jg-d-skip-btn {
+  position: absolute;
+  left: 16%;
+  width: 68%;
+  top: 50%;
+  height: 7%;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, rgba(84, 52, 152, 0.92), rgba(45, 22, 98, 0.96));
+  color: #ffd200;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 4.6cqw;
+  cursor: pointer;
+}
+
+.jg-ending-sub {
+  margin: 0 0 10px;
+  color: rgba(255, 255, 255, 0.85);
+  font-family: 'JellyCalibriReg', system-ui, sans-serif;
+  font-size: 13px;
+}
+
+.jg-ending-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.jg-ending-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(34, 15, 76, 0.55);
+  color: #ffffff;
+  font-family: 'JellyCalibriBold', system-ui, sans-serif;
+  font-size: 12px;
+}
+
+.jg-ending-row strong {
+  color: #ffd200;
+}
+
+.jg-ending-btn {
+  margin-top: 12px;
+}
+
+@media (max-height: 500px) {
+  .jg-modal.jg-ending-modal {
+    max-height: 97vh;
+    padding: 10px 14px;
+  }
+
+  .jg-ending-grid {
+    max-height: none;
+    overflow: visible;
+    gap: 3px 10px;
+  }
+
+  .jg-ending-row {
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+
+  .jg-ending-btn {
+    margin-top: 8px;
+  }
+}
+
 /* PauseMenu_mc (198.7 x 239.25 exact aspect) with integrated SFX & Music Settings */
 .jg-pause-card {
   aspect-ratio: 198.7 / 239.25;

@@ -22,6 +22,7 @@ export interface HudCallbacks {
   onToggleSfx: () => void;
   onToggleMusic: () => void;
   onToggleSandbox: () => void;
+  onSkipLevel: () => void;
   onErrorSound?: () => void;
   onSelectAll: () => void;
   onUpgradeBuilding: (b: BuildingEntity) => void;
@@ -121,6 +122,7 @@ export class HudController {
   private achToastVisible = '';
   private achPage = 0;
   private achievementsReturn: 'pause' | 'levels' | 'none' = 'pause';
+  private endingOnNextVictory = false;
 
   private lastRadialKey = '';
   private lastPowerKey = '';
@@ -410,6 +412,9 @@ export class HudController {
         return true;
       case 'achievements':
         this.closeAchievements();
+        return true;
+      case 'ending':
+        this.openLevelsModal();
         return true;
       case 'restart':
         this.closeRestartConfirm(false);
@@ -1196,6 +1201,7 @@ export class HudController {
         <button class="jg-swf-btn jg-p-levels" data-act="levels" title="Level Select">
           <img src="./assets/ui/btn_quit.svg" alt="Levels" />
         </button>
+        ${this.save?.canSkip(this.sim.level.id) ? `<button class="jg-p-skip-btn" data-act="skip-level" title="Skip this level">Skip Level (${this.save.skipTokens()} left)</button>` : ''}
         <div class="jg-p-audio-row">
           <button class="jg-audio-toggle" data-act="toggle-sfx" title="Toggle Sound Effects">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1242,6 +1248,10 @@ export class HudController {
       this.cb.onButtonSound();
       this.openAchievementsModal('pause');
     });
+    this.modalBackdrop.querySelector('[data-act="skip-level"]')?.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.cb.onSkipLevel();
+    });
     this.modalBackdrop.querySelector('[data-act="toggle-sandbox"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
       this.cb.onToggleSandbox();
@@ -1276,7 +1286,70 @@ export class HudController {
     }
   }
 
+  public setEndingOnNextVictory(on: boolean): void {
+    this.endingOnNextVictory = on;
+  }
+
+  private openEndingModal(): void {
+    this.achToastQueue.length = 0;
+    this.hideToast();
+    this.modalOpen = 'ending';
+    this.modalBackdrop.classList.remove('hidden');
+    const lt = this.save?.state.lifetime;
+    const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    const rows: Array<[string, string]> = lt
+      ? [
+          ['Barracks created', String(lt.created_barracks)],
+          ['Forts created', String(lt.created_forts)],
+          ['Labs created', String(lt.created_labs)],
+          ['Upgrades', String(lt.upgrades)],
+          ['Upgrades cost', String(lt.upgrades_cost)],
+          ['Jellies produced', String(lt.jellies_produced)],
+          ['Jellies killed', String(lt.jellies_killed)],
+          ['Killed by forts', String(lt.jellies_killed_fort)],
+          ['Lab freezes', String(lt.lab_freezes)],
+          ['Lab captures', String(lt.lab_captures)],
+          ['Lab infects', String(lt.lab_infects)],
+          ['Bonuses', String(lt.bonuses)],
+          ['Neutrals captured', String(lt.captured_neutral)],
+          ['Buildings captured', String(lt.captured_total)],
+          ['Maxed barracks', String(lt.maxed_barracks)],
+          ['Maxed forts', String(lt.maxed_forts)],
+          ['Maxed labs', String(lt.maxed_labs)],
+          ['Moves', String(lt.moves)],
+          ['Jellies survived', String(lt.jellies_survived)],
+          ['Time', fmtTime(lt.time)],
+          ['Score', String(lt.score)],
+          ['Stars', String(lt.stars)],
+        ]
+      : [];
+    this.modalBackdrop.innerHTML = `
+      <div class="jg-modal jg-modal-wide jg-ending-modal">
+        <div class="jg-modal-head">
+          <h2>The End!</h2>
+          <button class="jg-close-btn" data-act="ending-close">✕</button>
+        </div>
+        <p class="jg-ending-sub">Lifetime statistics after beating ${this.sim.level.id.toUpperCase()}</p>
+        <div class="jg-ending-grid">
+          ${rows.map(([label, value]) => `<div class="jg-ending-row"><span>${label}</span><strong>${value}</strong></div>`).join('')}
+        </div>
+        <button class="jg-tab jg-ending-btn" data-act="ending-close">Level Select</button>
+      </div>
+    `;
+    this.modalBackdrop.querySelectorAll('[data-act="ending-close"]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        this.openLevelsModal();
+      });
+    });
+  }
+
   private openResultModal(victory: boolean, snap: SimSnapshot): void {
+    if (victory && this.endingOnNextVictory) {
+      this.endingOnNextVictory = false;
+      this.openEndingModal();
+      return;
+    }
     this.modalOpen = victory ? 'victory' : 'defeat';
     this.modalBackdrop.classList.remove('hidden');
 
@@ -1358,11 +1431,16 @@ export class HudController {
         <button class="jg-swf-btn jg-d-restart" data-act="replay" title="Restart">
           <img src="./assets/ui/btn_restart.svg" alt="Restart" />
         </button>
+        ${this.save?.canSkip(this.sim.level.id) ? `<button class="jg-d-skip-btn" data-act="skip-level" title="Skip this level">Skip Level (${this.save.skipTokens()} left)</button>` : ''}
         <button class="jg-swf-btn jg-d-levels" data-act="levels" title="Level Select">
           <img src="./assets/ui/btn_quit.svg" alt="Levels" />
         </button>
       </div>
     `;
+    this.modalBackdrop.querySelector('[data-act="skip-level"]')?.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.cb.onSkipLevel();
+    });
 
     this.modalBackdrop.querySelector('[data-act="replay"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
