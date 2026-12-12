@@ -82,7 +82,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
 - [x] deslop and no-comments passed on the diff.
 - [x] Interrogate completed, `docs/sprint-evidence/sprint-2/interrogate.md` saved with a verdict. PASS, diversity not established (provider credits), disclosed.
 - [x] Swarm live lanes passed at the code-ready head (hotkey spam, confirm abuse, charging fuzz, resize storm all PASS; lane's levels-modal observation became FIX4).
-- [ ] PR: none opened (local-only). Local branch `sprint-2-input-audio-fx` verified and recorded here and in `TODO.md` as the PR stand-in.
+- [x] PR: none opened (local-only). Local branch `sprint-2-input-audio-fx` verified and recorded here and in `TODO.md` as the PR stand-in.
 
 ## Out of scope
 
