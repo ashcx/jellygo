@@ -1154,6 +1154,20 @@ async function main() {
   console.log(`soak l21/120 status=${soakL21.status} elapsed=${soakL21.elapsed} nan=${soakL21.nan} builtLabs=${JSON.stringify(soakL21.builtLabsByColor)} builtForts=${JSON.stringify(soakL21.builtFortsByColor)} ownedLabs=${JSON.stringify(soakL21.ownedLabsByColor)} ownedForts=${JSON.stringify(soakL21.ownedFortsByColor)} l0Violations=${JSON.stringify(soakL21.l0BarracksSendViolations)} conversions=${JSON.stringify(soakL21.houseConversions)}`);
   const soakL53 = soakProbe(G, 'l53', 120, 12345, 12346);
   console.log(`soak l53/120 status=${soakL53.status} elapsed=${soakL53.elapsed} nan=${soakL53.nan} builtLabs=${JSON.stringify(soakL53.builtLabsByColor)} builtForts=${JSON.stringify(soakL53.builtFortsByColor)} l0Violations=${JSON.stringify(soakL53.l0BarracksSendViolations)}`);
+  const soakL26 = soakProbe(G, 'l26', 120);
+  console.log(`soak l26/120 status=${soakL26.status} elapsed=${soakL26.elapsed} nan=${soakL26.nan} conversions=${JSON.stringify(soakL26.houseConversions)} ownedLabs=${JSON.stringify(soakL26.ownedLabsByColor)} events=${JSON.stringify(soakL26.counts)} maxGap=${JSON.stringify(soakL26.maxSpawnGap)}`);
+  const soakL36 = soakProbe(G, 'l36', 120);
+  console.log(`soak l36/120 status=${soakL36.status} elapsed=${soakL36.elapsed} nan=${soakL36.nan} conversions=${JSON.stringify(soakL36.houseConversions)} events=${JSON.stringify(soakL36.counts)}`);
+  const centralityL36 = centralityProbe(G, 'l36');
+  const l36HouseRank = {};
+  {
+    const l36 = G.levels.find((l) => l.id === 'l36');
+    const houseIds = l36.buildings.filter((b) => b.type === 'house').map((b) => b.id);
+    centralityL36.expectedOrder.filter((id) => houseIds.includes(id)).forEach((id, i) => {
+      l36HouseRank[id] = i;
+    });
+  }
+  console.log(`centrality l36 houseRanks=${JSON.stringify(l36HouseRank)}`);
   const soakL42 = soakProbe(G, 'l42', 120);
   console.log(`soak l42/120 status=${soakL42.status} elapsed=${soakL42.elapsed} nan=${soakL42.nan} labMax=${JSON.stringify(soakL42.labMaxByColor)} labL2At=${JSON.stringify(soakL42.labL2At)} maxGap=${JSON.stringify(soakL42.maxSpawnGap)} gapViolations=${JSON.stringify(soakL42.spawnGapViolations)} houseToLab=${JSON.stringify(soakL42.houseToLabByBot)}`);
   const passive = l40PassiveProbe(G);
@@ -1222,6 +1236,27 @@ async function main() {
     if (!(soakL14.labMaxByColor.green >= 2 && (soakL14.counts.weapon_fired ?? 0) >= 1)) failures.push(`soakL14 labMax=${JSON.stringify(soakL14.labMaxByColor)} events=${JSON.stringify(soakL14.counts)} expected AI lab L2 and a weapon fired by 180s (S3-T2/T3; brief 90s capture-specific window unreachable on 12 scanned seed pairs, see t3.txt)`);
     if (!(soakL27.nan === 0 && soakL27.houseToLabByBot.some((x) => x.endsWith(':red')))) failures.push(`soakL27 houseToLab=${JSON.stringify(soakL27.houseToLabByBot)} nan=${soakL27.nan} expected red lab converted from house by 120s`);
     if (!(soakL34.nan === 0)) failures.push(`soakL34 nan=${soakL34.nan} expected 0`);
+    if (!(soakL26.nan === 0 && soakL26.houseConversions.some((x) => x.includes('->green/fort')) && soakL26.houseConversions.some((x) => x.includes('->green/barracks')))) {
+      failures.push(`soakL26 conversions=${JSON.stringify(soakL26.houseConversions)} expected green house->fort (think) and house->barracks conversions by 120s (blue owns no house on l26, brief 60s condition vacuous)`);
+    }
+    {
+      const greenFortRanks = soakL36.houseConversions
+        .filter((x) => x.includes('->green/fort'))
+        .map((x) => l36HouseRank[x.split('->')[0]]);
+      const greenBarracksRanks = soakL36.houseConversions
+        .filter((x) => x.includes('->green/barracks'))
+        .map((x) => l36HouseRank[x.split('->')[0]]);
+      if (
+        !(
+          soakL36.nan === 0 &&
+          greenFortRanks.length >= 1 &&
+          greenBarracksRanks.length >= 1 &&
+          Math.max(...greenFortRanks) < Math.min(...greenBarracksRanks)
+        )
+      ) {
+        failures.push(`soakL36 greenFortRanks=${JSON.stringify(greenFortRanks)} greenBarracksRanks=${JSON.stringify(greenBarracksRanks)} ranks=${JSON.stringify(l36HouseRank)} expected central house->fort and peripheral houses->barracks`);
+      }
+    }
     if (!(Math.max(-1, ...Object.values(soakL42.labMaxByColor)) >= 2 && soakL42.spawnGapViolations.length === 0)) failures.push(`soakL42 labMax=${JSON.stringify(soakL42.labMaxByColor)} gaps=${JSON.stringify(soakL42.spawnGapViolations)} expected an AI lab L2 by 120s and no 30s+ zero-send windows`);
     if (
       !(

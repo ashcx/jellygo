@@ -620,25 +620,67 @@ class ExpandBot extends BaseBot {
 }
 
 class DefenseBot extends BaseBot {
-  private lostFrom = new Set<string>();
-  private revengeTargets = new Set<string>();
   private focusEnemy: FactionColor = 'neutral';
+  private revengeTargets: BuildingEntity[] = [];
+  private prevOwn: BuildingEntity[] = [];
+
+  private focusOn(color: FactionColor): void {
+    if (this.focusEnemy === 'neutral' || this.getFactionSums()[color] > this.getFactionSums()[this.focusEnemy]) {
+      this.focusEnemy = color;
+    }
+  }
+
+  private addTarget(b: BuildingEntity): void {
+    if (!this.revengeTargets.includes(b)) this.revengeTargets.push(b);
+  }
 
   protected override evaluate(): void {
-    const ownBarracks = this.ownBuildings().filter((b) => b.type === 'barracks');
-    const hasNeutralHouse = this.sim.buildings.some((b) => b.owner !== this.color && b.type === 'house');
-    if ((ownBarracks.length < 3 && this.ownProduction() < 3) || hasNeutralHouse) {
+    this.homeTerritory();
+    const own = this.ownBuildings();
+    const territoryHouse = this.homeTerritory().some((b) => b.owner !== this.color && b.type === 'house');
+    if ((this.byType(own, 'barracks').length < 3 && this.ownProduction() < 3) || territoryHouse) {
       this.setState('expand', 5);
     } else {
       this.setState('think', 10);
     }
   }
 
+  protected override expand(): void {
+    const own = this.ownBuildings();
+    const src = this.largest(own);
+    if (!src || (src.n < src.capacity * 0.5 && this.sim.getEffectiveProduction(src) > 0 && !src.infected)) {
+      return;
+    }
+    this.tryUpgradeList(own, 'barracks', 0.8, false);
+    if (this.byType(own, 'barracks').length >= 3) {
+      this.baseExpand();
+      return;
+    }
+    const avg = this.getFactionSums()[this.color] / Math.max(1, own.length);
+    const territory = this.homeTerritory();
+    const territoryBarracks = this.byType(territory, 'barracks');
+    let tgt = this.scoreAndPickTarget(src, territoryBarracks, avg);
+    if (!tgt) {
+      const need = 3 - territoryBarracks.length;
+      const houses = this.byType(territory, 'house');
+      const peripheral = need <= 0 ? [] : houses.length <= need ? houses : houses.slice(-need);
+      tgt = this.scoreAndPickTarget(src, peripheral, avg);
+      if (!tgt) {
+        this.tryUpgradeList(own, 'barracks', 0.6);
+      }
+    }
+    if (!tgt && !this.sim.units.some((u) => u.owner === this.color)) {
+      this.setState('think', 10);
+    } else {
+      this.safeSend(src, tgt, 0.5);
+    }
+  }
+
   protected override think(): void {
     const own = this.ownBuildings();
     const prod = this.ownProduction();
-    const total = this.getFactionSums()[this.color];
-    const avg = total / Math.max(1, own.length);
+    const sum = this.getFactionSums()[this.color];
+    const avg = Math.trunc(sum / Math.max(1, own.length));
     const needReinforce: BuildingEntity[] = [];
     const attackers: BuildingEntity[] = [];
 
@@ -648,13 +690,15 @@ class DefenseBot extends BaseBot {
         continue;
       }
       if (b.type === 'house') {
-        if (b.n >= this.sim.getUpgradeCost('fort', 0)) {
+        if (this.sim.getUpgradeCost('fort', 0) <= b.n) {
           this.sim.transformBuilding(b, 'fort');
         }
         needReinforce.push(b);
       } else if (b.type === 'barracks') {
-        if ((prod < 3 || b.n >= b.capacity * 0.8 || total > 100) && this.sim.upgradeExists(b)) {
-          this.safeUpgrade(b);
+        if ((prod < 3 || b.n >= b.capacity * 0.8 || sum > 100) && this.sim.upgradeExists(b)) {
+          if (this.sim.getUpgradeCost('barracks', b.level + 1) < b.n) {
+            this.safeUpgrade(b);
+          }
         } else if (b.n > 10) {
           attackers.push(b);
         }
@@ -662,52 +706,80 @@ class DefenseBot extends BaseBot {
         if (b.n > 10) attackers.push(b);
       } else if (b.type === 'fort') {
         if (this.sim.upgradeExists(b) && prod > 3) {
-          this.safeUpgrade(b);
+          if (this.sim.getUpgradeCost('fort', b.level + 1) < b.n - 3) {
+            this.safeUpgrade(b);
+          }
         }
         if (b.n < avg && !b.infected) needReinforce.push(b);
       }
     }
 
     if (attackers.length > 0) {
-      this.reinforceList(attackers, needReinforce, this.revengeTargets.size === 0 ? 1 : 0.3);
+      this.reinforceList(attackers, needReinforce, this.revengeTargets.length === 0 ? 1 : 0.3);
+    }
+    while (attackers.length > 0 && this.safeUpgrade(attackers[attackers.length - 1])) {
+      attackers.pop();
     }
 
-    // Track recently lost buildings
-    for (const id of Array.from(this.lostFrom)) {
-      const b = this.sim.buildingMap.get(id);
-      if (b && b.owner !== this.color && (b.type === 'fort' || b.type === 'barracks')) {
-        this.revengeTargets.add(id);
-        this.focusEnemy = b.owner;
+    if (own.length < this.prevOwn.length) {
+      for (const b of this.prevOwn) {
+        if (b.owner !== this.color && (b.type === 'fort' || b.type === 'barracks')) {
+          this.focusOn(b.owner);
+          this.addTarget(b);
+        }
       }
     }
-    this.lostFrom = new Set(own.map((b) => b.id));
+    this.prevOwn = own;
 
-    for (const id of Array.from(this.revengeTargets)) {
-      const b = this.sim.buildingMap.get(id);
-      if (!b || b.owner === this.color) this.revengeTargets.delete(id);
-    }
-
-    const targets = Array.from(this.revengeTargets)
-      .map((id) => this.sim.buildingMap.get(id)!)
-      .filter(Boolean);
-    const activeLabs = this.nonNeutralEnemies().filter((b) => b.type === 'lab' && b.labState !== 'idle');
-    if (!this.isFallingBehind(0.7) || this.sim.buildings.some((b) => b.owner !== this.color && b.owner !== 'neutral')) {
-      for (const l of activeLabs) targets.push(l);
-    }
-
-    if (attackers.length > 0) {
-      if (targets.length === 0 && this.focusEnemy !== 'neutral') {
-        const foeBuildings = this.sim.buildings.filter((b) => b.owner === this.focusEnemy);
-        const foeB = foeBuildings.filter((b) => b.type === 'barracks');
-        const pool = foeB.length > 0 ? foeB : foeBuildings;
-        const src = this.largest(attackers);
-        const tgt = src ? this.closestTo(pool, src) : null;
-        if (tgt) targets.push(tgt);
-      }
-      if (targets.length > 0) {
-        this.coordinateWave(attackers, targets, 20, 150);
+    if (this.revengeTargets.length > 0) {
+      for (let i = 0; i < this.revengeTargets.length; i++) {
+        const b = this.revengeTargets[i];
+        if (b.owner === this.color) {
+          this.revengeTargets.splice(i, 1);
+          i--;
+        } else if (this.focusEnemy === 'neutral') {
+          this.focusOn(b.owner);
+        }
       }
     }
+
+    const aliveColors = new Set<FactionColor>();
+    for (const b of this.sim.buildings) if (b.owner !== 'neutral') aliveColors.add(b.owner);
+    for (const u of this.sim.units) if (u.owner !== 'neutral' && u.n > 0) aliveColors.add(u.owner);
+    const exactlyTwoAlive = aliveColors.size === 2;
+
+    if (!this.isFallingBehind(0.7) || exactlyTwoAlive) {
+      for (const lab of this.byType(this.nonNeutralEnemies(), 'lab')) {
+        if (lab.labState !== 'idle') {
+          this.addTarget(lab);
+          if (exactlyTwoAlive) this.focusOn(lab.owner);
+        }
+      }
+    }
+
+    this.pressureWave(attackers);
+  }
+
+  private pressureWave(attackers: BuildingEntity[]): void {
+    if (attackers.length === 0) return;
+    const largestAttacker = this.largest(attackers);
+    if (!largestAttacker) return;
+    for (const b of this.homeTerritory()) {
+      if (b.owner !== this.color) this.addTarget(b);
+    }
+    if (this.revengeTargets.length === 0 || this.focusEnemy === 'neutral') {
+      let focusBuildings = this.sim.buildings.filter((b) => b.owner === this.focusEnemy);
+      if (this.focusEnemy !== 'neutral' && this.hasType(focusBuildings, 'barracks')) {
+        focusBuildings = this.byType(focusBuildings, 'barracks');
+      }
+      if (focusBuildings.length === 0) {
+        this.focusEnemy = 'neutral';
+        return;
+      }
+      const closest = this.closestTo(focusBuildings, largestAttacker);
+      if (closest) this.addTarget(closest);
+    }
+    this.coordinateWave(attackers, this.revengeTargets, 20, 150);
   }
 }
 

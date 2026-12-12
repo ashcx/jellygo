@@ -1,0 +1,17 @@
+S3-T5 evidence (DefenseBot class_185 parity)
+Commands:
+  npm run test:sim (strict) -> exit 0, "test:sim ok"
+    soak l26/120 status=playing nan=0
+      conversions=["l26_b5->green/fort","l26_b6->green/barracks","l26_b7->green/barracks","l26_b8->red/barracks","l26_b9->red/lab"]
+      events upgrade=21 transform=5 weapon_fired=1 (red lab), green max spawn gap 22.2s (no freeze)
+    soak l36/120 status=playing nan=0
+      conversions=["l36_b7->green/fort","l36_b8->green/barracks","l36_b9->green/barracks","l36_b10->red/lab","l36_b11->red/barracks","l36_b12->black/barracks","l36_b13->black/barracks"]
+    centrality l36 houseRanks={"l36_b11":0,"l36_b10":1,"l36_b6":2,"l36_b7":3,"l36_b9":4,"l36_b12":5,"l36_b8":6,"l36_b13":7}
+      green fort rank max=3 < green barracks rank min=4 (central house -> fort, peripheral -> barracks)
+  npx tsc --noEmit -> exit 0
+Deviation:
+  Brief l26 accept phrases the trigger as "blue still owns an unconverted house at 60s";
+  l26 blue starts with a single barracks and no house in level defs, so the condition is
+  vacuous there. Asserted the think-driven outcome instead: green house->fort conversion
+  (only DefenseBot think transforms houses to forts) plus house->barracks conversions and
+  continuous green sends (max gap 22.2s over 120s).

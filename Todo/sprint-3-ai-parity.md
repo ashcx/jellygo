@@ -54,7 +54,7 @@ Sprint 1 (sim contracts, pathfinding graph, busy gating). Sprint 2 sounds/FX reu
   - Accept: **Given** seeded 120s on `l21`, **when** soak ends, **then** each smart bot owns ≥1 lab and ≥1 fort (converted/built, not starting buildings — assert by type counts vs level defs) and no troop was sent from a barracks while it was still L0 with prod<0.5 before its first upgrade (instrumented counter).
   - Verify: `npm run test:sim` → SmartBot soak suite green for `l21/l53`.
   - Evidence: `docs/sprint-evidence/sprint-3/t4.txt`
-- [ ] **S3-T5 — DefenseBot parity (`class_185`)** (route: feature)
+- [x] **S3-T5 — DefenseBot parity (`class_185`)** (route: feature)
   - Files: `src/game/ai.ts`, `src/game/pathfinding.ts`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: territory-aware `evaluate` (own barracks<3 && prod<3, or own-territory neutral house exists → expand; a house owned by *another* faction outside territory does not block `think`); override `expand`: peripheral houses → barracks, central houses → fort (`lastMultiple`/centrality ordering from T1); `think` per `class_185`: house→fort conversion when affordable, barracks upgrade/attack split, lab attack feeders, fort reinforce below average, revenge/focus-enemy tracking (`method_177`), active-lab targeting gated on exactly 2 players alive, `method_460` territory pressure, tail `safeUpgrade` pop loop.
   - Accept: **Given** `l26` seeded soak, **when** blue still owns an unconverted house at 60s, **then** the DefenseBot is in think-driven behavior (counter-attack or upgrade events observed) not frozen in expand; **given** `l36` 4-bot FFA 120s, **then** peripheral houses became barracks and central house became fort (by centrality rank from T1).
@@ -97,6 +97,10 @@ AS3: `package_24/class_173.as` (633 lines), subclasses `180–186`; `class_170.a
 ### 2026-12-13 — Expansion to full detail (coordinator)
 
 Expanded from outline at sprint entry, grounded in current `src/game/ai.ts` (789 lines, BaseBot + 7 subclasses) and AS3 `class_173` method inventory. Tier L: rewrites the AI decision layer other sprints observe.
+
+### 2026-12-13 — S3-T5 done
+
+Status: done. Ported `class_185`: territory-aware evaluate (own barracks<3 && prod<3, or enemy house inside home territory), expand via territory barracks then peripheral houses (`lastMultiple` over centrality-sorted territory) with `tryUpgradeList(...,0.6)` fallback, think (house→fort when affordable, barracks upgrade/attack split, lab feeders without operating labs, fort reinforce below truncated average, safe-upgrade pop loop over attackers, revenge/focus tracking via `method_177` on lost buildings, active-lab targeting gated on falling-behind(0.7) or exactly 2 players alive, `method_460` territory pressure wave with focus fallback). Verify: `npm run test:sim` strict exit 0 — l26 green `l26_b5` house→fort plus two house→barracks by 120s with continuous sends (max gap 22.2s), l36 green fort rank 3 < green barracks ranks 4/6 by independent centrality ranks; `npx tsc --noEmit` exit 0. Evidence `docs/sprint-evidence/sprint-3/t5.txt`. Deviation: brief's l26 blue-house trigger is vacuous (blue has no house on l26); asserted think-driven conversion outcome instead. Next: S3-T6.
 
 ### 2026-12-13 — S3-T4 done
 
