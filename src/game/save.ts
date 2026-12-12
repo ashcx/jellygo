@@ -298,7 +298,6 @@ export class SaveStore {
     const skipIndex = this.state.skipped.indexOf(levelId);
     if (skipIndex !== -1) this.state.skipped.splice(skipIndex, 1);
     this.state.lifetime.score += cleanScore;
-    this.state.lifetime.stars += cleanStars;
     this.state.lifetime.time += num(timeSec, 0);
     this.state.lifetime.jellies_survived += num(survived, 0);
     this.save();

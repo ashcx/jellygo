@@ -1740,6 +1740,19 @@ function saveProbe(G) {
   const earnedOn = JSON.stringify([toggleStore.state.topScores, toggleStore.state.bestStars, toggleStore.state.achievements]);
   const toggleRes = { off: toggleStore.state.sandboxUnlock, earnedUnchanged: earnedOff === earnedOn, total: toggleStore.totalScore() };
 
+  const starStore = new G.SaveStore({ storage: fakeStorage() });
+  starStore.recordVictory('l1', 100, 3, 60, 5);
+  starStore.recordVictory('l2', 50, 1, 60, 5);
+  starStore.recordVictory('l1', 80, 1, 60, 5);
+  const starRes = {
+    bestStars: { ...starStore.state.bestStars },
+    lifetimeStars: starStore.state.lifetime.stars,
+    sumBestStars: Object.values(starStore.state.bestStars).reduce((acc, v) => acc + v, 0),
+    topScores: { ...starStore.state.topScores },
+    completedL1: starStore.completed('l1'),
+    completedL2: starStore.completed('l2'),
+  };
+
   return {
     afterMig,
     writtenVersion: written.version,
@@ -1753,6 +1766,7 @@ function saveProbe(G) {
     throwSet: { result: setResult, errors: setErrors },
     afterReset,
     toggleRes,
+    starRes,
   };
 }
 
@@ -2063,10 +2077,18 @@ async function main() {
         saveStore.afterReset.music === false &&
         saveStore.afterReset.sandboxUnlock === true &&
         saveStore.toggleRes.earnedUnchanged &&
-        saveStore.toggleRes.total === 181
+        saveStore.toggleRes.total === 181 &&
+        saveStore.starRes.bestStars.l1 === 3 &&
+        saveStore.starRes.bestStars.l2 === 1 &&
+        saveStore.starRes.lifetimeStars === 0 &&
+        saveStore.starRes.sumBestStars === 4 &&
+        saveStore.starRes.topScores.l1 === 100 &&
+        saveStore.starRes.topScores.l2 === 50 &&
+        saveStore.starRes.completedL1 &&
+        saveStore.starRes.completedL2
       )
     ) {
-      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandbox on, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181`);
+      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandbox on, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4`);
     }
     if (!(leadingLab.maxLevel >= 1 && leadingLab.freezeStarted === false)) failures.push(`leadingLab=${JSON.stringify(leadingLab)} expected lab upgrade with no freeze started while leading (method_353/117)`);
     if (!(fallingLab.freezeStarted === true && fallingLab.labLevel === 0)) failures.push(`fallingLab=${JSON.stringify(fallingLab)} expected capture downgraded to freeze while falling behind (method_353)`);
