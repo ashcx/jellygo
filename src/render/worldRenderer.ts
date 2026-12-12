@@ -50,6 +50,7 @@ interface FxParticle {
   sprite: Sprite;
   vx: number;
   vy: number;
+  gravity: number;
   life: number;
   maxLife: number;
   startScale: number;
@@ -61,6 +62,7 @@ interface FxRing {
   x2?: number;
   y2?: number;
   color: number;
+  weapon?: WeaponType;
   kind: 'ring' | 'beam';
   life: number;
   maxLife: number;
@@ -100,6 +102,7 @@ interface BuildingNodeView {
   lastFillMaskH: number;
   lastLabBarW: number;
   hadReticle: boolean;
+  fortGrowStart: number;
 }
 
 interface UnitNodeView {
@@ -107,6 +110,12 @@ interface UnitNodeView {
   fillSprite: Sprite;
   glassSprite: Sprite;
   countText: Text;
+}
+
+interface MissileNodeView {
+  root: Container;
+  body: Sprite;
+  gloss: Sprite;
 }
 
 export interface AimPreviewState {
@@ -130,6 +139,7 @@ export class WorldRenderer {
   public readonly worldContainer = new Container();
   private readonly bgSprite = new Sprite();
   private readonly wallsGfx = new Graphics();
+  private readonly fortRangeLayer = new Container();
   private readonly buildingsLayer = new Container();
   private readonly unitsLayer = new Container();
   private readonly missilesLayer = new Container();
@@ -143,7 +153,7 @@ export class WorldRenderer {
 
   private buildingViews = new Map<string, BuildingNodeView>();
   private unitViews = new Map<number, UnitNodeView>();
-  private missileViews = new Map<number, Sprite>();
+  private missileViews = new Map<number, MissileNodeView>();
   private bonusSprite: Sprite | null = null;
   private bonusGlowSprite: Sprite | null = null;
   private bonusPickupAnim: { sprite: Sprite; life: number; maxLife: number; startY: number } | null = null;
@@ -177,6 +187,7 @@ export class WorldRenderer {
     this.worldContainer.addChild(
       this.bgSprite,
       this.wallsGfx,
+      this.fortRangeLayer,
       this.buildingsLayer,
       this.unitsLayer,
       this.missilesLayer,
@@ -214,6 +225,7 @@ export class WorldRenderer {
     this.sim = sim;
 
     this.buildingsLayer.removeChildren();
+    this.fortRangeLayer.removeChildren();
     this.unitsLayer.removeChildren();
     this.missilesLayer.removeChildren();
     this.bonusLayer.removeChildren();
@@ -263,9 +275,12 @@ export class WorldRenderer {
 
       const fortRangeSprite = new Sprite(this.assets.sprites.get('fort_range'));
       fortRangeSprite.anchor.set(0.5);
+      fortRangeSprite.x = b.x;
+      fortRangeSprite.y = b.y;
       fortRangeSprite.width = FORT_RANGE * 2;
       fortRangeSprite.height = FORT_RANGE * 2;
       fortRangeSprite.visible = false;
+      this.fortRangeLayer.addChild(fortRangeSprite);
 
       const labCoreGlowSprite = new Sprite(this.assets.glowTex);
       labCoreGlowSprite.anchor.set(0.5);
@@ -377,7 +392,6 @@ export class WorldRenderer {
 
       root.addChild(
         shadowSprite,
-        fortRangeSprite,
         selectRingSprite,
         labCoreGlowSprite,
         labGlowSprite,
@@ -423,6 +437,7 @@ export class WorldRenderer {
         lastFillMaskH: -1,
         lastLabBarW: -1,
         hadReticle: false,
+        fortGrowStart: -1e9,
       });
     }
   }
@@ -496,8 +511,16 @@ export class WorldRenderer {
           this.spawnBurst(ev.x, ev.y, 0x38bdf8, 14, 100);
           this.fxRings.push({ x: ev.x, y: ev.y, color: 0x7dd3fc, kind: 'ring', life: 0, maxLife: 0.4, maxRadius: 48 });
         }
+      } else if (ev.type === 'decay' && ev.x !== undefined && ev.y !== undefined) {
+        const decayBuilding = ev.buildingId ? this.sim.buildingMap.get(ev.buildingId) : undefined;
+        const decayCol = decayBuilding?.infected
+          ? 0x16ff2b
+          : decayBuilding
+            ? FACTION_HEX[decayBuilding.owner]
+            : 0xffffff;
+        this.spawnBurst(ev.x, ev.y, decayCol, Math.min(8, 2 + (ev.amount ?? 1)), 60, 100);
       } else if (ev.type === 'missile_hit' && ev.x !== undefined && ev.y !== undefined) {
-        this.spawnBurst(ev.x, ev.y, 0xfef08a, 5, 70);
+        this.spawnBurst(ev.x, ev.y, 0xfef08a, 5, 70, 100);
       } else if (ev.type === 'jelly_burst' && ev.x !== undefined && ev.y !== undefined) {
         const col = ev.owner ? FACTION_HEX[ev.owner] : 0xffffff;
         this.spawnBurst(ev.x, ev.y, col, 10, 95);
@@ -510,12 +533,19 @@ export class WorldRenderer {
             x2: ev.x2,
             y2: ev.y2,
             color: col,
+            weapon: ev.weapon,
             kind: 'beam',
             life: 0,
             maxLife: 0.55,
             maxRadius: 68,
           });
-          this.spawnBurst(ev.x2, ev.y2, col, 20, 145);
+          if (ev.weapon === 'freeze') {
+            this.spawnBurst(ev.x2, ev.y2, 0xa5f3fc, 14, 110, 100);
+          } else if (ev.weapon === 'infect') {
+            this.spawnBurst(ev.x2, ev.y2, 0x4ade80, 16, 75, 100);
+          } else {
+            this.spawnBurst(ev.x2, ev.y2, col, 20, 145);
+          }
         }
       } else if (ev.type === 'bonus_activated' && ev.x !== undefined && ev.y !== undefined) {
         this.spawnBurst(ev.x, ev.y, 0xfacc15, 18, 125);
@@ -539,7 +569,7 @@ export class WorldRenderer {
     this.fxRings.push({ x, y, color, kind: 'ring', life: 0, maxLife: 0.3, maxRadius: 42 });
   }
 
-  private spawnBurst(x: number, y: number, color: number, count: number, maxSpeed: number): void {
+  private spawnBurst(x: number, y: number, color: number, count: number, maxSpeed: number, gravity = 0): void {
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
       const spd = maxSpeed * (0.35 + Math.random() * 0.75);
@@ -555,11 +585,19 @@ export class WorldRenderer {
         sprite: sp,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
+        gravity,
         life: 0,
         maxLife: 0.35 + Math.random() * 0.25,
         startScale,
       });
     }
+  }
+
+  private static easeOutElastic(t: number): number {
+    const c4 = (2 * Math.PI) / 3;
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * c4) + 1;
   }
 
   public update(dt: number, preview: AimPreviewState): void {
@@ -599,6 +637,9 @@ export class WorldRenderer {
       const vis = buildingVisuals[key] ?? buildingVisuals.barracks_l0;
       const keyChanged = view.lastKey !== key;
       const ownerChanged = view.lastOwner !== b.owner;
+      if (keyChanged && b.type === 'fort' && view.lastKey.split('_')[0] !== 'fort') {
+        view.fortGrowStart = this.animTime;
+      }
 
       if (keyChanged) {
         view.lastKey = key;
@@ -774,6 +815,13 @@ export class WorldRenderer {
       view.fortRangeSprite.visible = b.type === 'fort';
       if (view.fortRangeSprite.visible) {
         view.fortRangeSprite.alpha = isSelected ? 0.55 : isHovered ? 0.4 : 0.2;
+        view.fortRangeSprite.x = b.x;
+        view.fortRangeSprite.y = b.y;
+        const growT = Math.max(0, Math.min(1, (this.animTime - view.fortGrowStart) / 3));
+        const growScale = Math.max(0.01, growT >= 1 ? 1 : WorldRenderer.easeOutElastic(growT));
+        const rangeSize = FORT_RANGE * 2 * growScale;
+        view.fortRangeSprite.width = rangeSize;
+        view.fortRangeSprite.height = rangeSize;
       }
 
       // Hover ring (during chain-drag) or Loaded Lab weapon reticle
@@ -869,20 +917,25 @@ export class WorldRenderer {
     const aliveMissileIds = new Set<number>();
     for (const m of this.sim.missiles) {
       aliveMissileIds.add(m.id);
-      let ms = this.missileViews.get(m.id);
-      if (!ms) {
-        ms = new Sprite(this.assets.missiles.get(m.owner));
-        ms.anchor.set(0.5);
-        this.missilesLayer.addChild(ms);
-        this.missileViews.set(m.id, ms);
+      let mv = this.missileViews.get(m.id);
+      if (!mv) {
+        const root = new Container();
+        const body = new Sprite(this.assets.missiles.get(m.owner));
+        body.anchor.set(0.5);
+        const gloss = new Sprite(this.assets.missileGloss);
+        gloss.anchor.set(0.5);
+        root.addChild(body, gloss);
+        this.missilesLayer.addChild(root);
+        mv = { root, body, gloss };
+        this.missileViews.set(m.id, mv);
       }
-      ms.x = m.x;
-      ms.y = m.y;
-      ms.alpha = m.alpha;
+      mv.root.x = m.x;
+      mv.root.y = m.y;
+      mv.root.alpha = m.alpha;
     }
-    for (const [id, ms] of this.missileViews) {
+    for (const [id, mv] of this.missileViews) {
       if (!aliveMissileIds.has(id)) {
-        this.missilesLayer.removeChild(ms);
+        this.missilesLayer.removeChild(mv.root);
         this.missileViews.delete(id);
       }
     }
@@ -955,6 +1008,7 @@ export class WorldRenderer {
         continue;
       }
       const t = p.life / p.maxLife;
+      p.vy += p.gravity * dt;
       p.sprite.x += p.vx * dt;
       p.sprite.y += p.vy * dt;
       p.vx *= 0.94;
@@ -986,13 +1040,50 @@ export class WorldRenderer {
           .circle(r.x, r.y, 14 + r.maxRadius * t)
           .stroke({ width: 3 * (1 - t), color: r.color, alpha: 1 - t });
       } else if (r.x2 !== undefined && r.y2 !== undefined) {
-        this.fxGfx
-          .moveTo(r.x, r.y)
-          .lineTo(r.x2, r.y2)
-          .stroke({ width: 6 * (1 - t), color: r.color, alpha: 0.85 * (1 - t) });
-        this.fxGfx
-          .circle(r.x2, r.y2, 16 + r.maxRadius * t)
-          .stroke({ width: 3.5 * (1 - t), color: r.color, alpha: 1 - t });
+        if (r.weapon === 'freeze') {
+          this.fxGfx
+            .moveTo(r.x, r.y)
+            .lineTo(r.x2, r.y2)
+            .stroke({ width: 4 * (1 - t), color: r.color, alpha: 0.9 * (1 - t) });
+          for (const ang of [0.4, 2.4, 4.4]) {
+            const shardLen = 10 + 16 * (1 - t);
+            this.fxGfx
+              .moveTo(r.x2, r.y2)
+              .lineTo(r.x2 + Math.cos(ang) * shardLen, r.y2 + Math.sin(ang) * shardLen)
+              .stroke({ width: 2.2 * (1 - t), color: 0xd9f9ff, alpha: 0.95 * (1 - t) });
+          }
+          this.fxGfx
+            .circle(r.x2, r.y2, 8 + r.maxRadius * 0.5 * t)
+            .stroke({ width: 2.5 * (1 - t), color: r.color, alpha: 0.9 * (1 - t) });
+        } else if (r.weapon === 'infect') {
+          this.fxGfx
+            .moveTo(r.x, r.y)
+            .lineTo(r.x2, r.y2)
+            .stroke({ width: 7 * (1 - t), color: r.color, alpha: 0.65 * (1 - t) });
+          for (let i = 1; i <= 5; i++) {
+            const f = i / 6;
+            const wobble = Math.sin(this.animTime * 18 + i * 1.7) * 5;
+            const dx = r.x2 - r.x;
+            const dy = r.y2 - r.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const px = r.x + dx * f + (-dy / len) * wobble;
+            const py = r.y + dy * f + (dx / len) * wobble;
+            this.fxGfx
+              .circle(px, py, 3 + 2.5 * (1 - t))
+              .fill({ color: 0x86efac, alpha: 0.8 * (1 - t) });
+          }
+          this.fxGfx
+            .circle(r.x2, r.y2, 14 + r.maxRadius * 0.6 * t)
+            .stroke({ width: 3 * (1 - t), color: r.color, alpha: 0.9 * (1 - t) });
+        } else {
+          this.fxGfx
+            .moveTo(r.x, r.y)
+            .lineTo(r.x2, r.y2)
+            .stroke({ width: 6 * (1 - t), color: r.color, alpha: 0.85 * (1 - t) });
+          this.fxGfx
+            .circle(r.x2, r.y2, 16 + r.maxRadius * t)
+            .stroke({ width: 3.5 * (1 - t), color: r.color, alpha: 1 - t });
+        }
       }
     }
   }

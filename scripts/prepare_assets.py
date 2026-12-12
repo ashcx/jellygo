@@ -741,6 +741,25 @@ def prepare_sprites_and_icons() -> None:
         set_svg_viewport(root, 0, 0, w, h)
         write_svg(root, dst)
 
+    missile_src = SVG_SRC / "DefineSprite_2489_Missile_mc__-Nm" / "1.svg"
+    missile_root = ET.parse(missile_src).getroot()
+    mw = parse_px(missile_root.attrib.get("width"))
+    mh = parse_px(missile_root.attrib.get("height"))
+
+    def missile_part(keep_color: bool, dst: Path) -> None:
+        part = copy.deepcopy(missile_root)
+        sprite1 = next(el for el in part.iter(f"{{{SVG_NS}}}g") if el.attrib.get("id") == "sprite1")
+        for ch in list(sprite1):
+            is_color = ch.attrib.get("id") == "color"
+            if is_color != keep_color:
+                sprite1.remove(ch)
+        prune_unused_defs(part)
+        set_svg_viewport(part, 0, 0, mw, mh)
+        write_svg(part, dst)
+
+    missile_part(True, PUB / "sprites" / "missile_body.svg")
+    missile_part(False, PUB / "sprites" / "missile_gloss.svg")
+
     # Bonus_mc (2583): 1=lightning(speed), 2=shield(defense), 3=plus(production).
     # Strip the 87px `bubbles` tail so the golden icon is dead-centered at (0, 0)!
     bonus_map = ((1, "speed"), (2, "defense"), (3, "production"))

@@ -104,8 +104,9 @@ export class AssetRegistry {
   public bakedFills = new Map<string, Texture>();
   public hats = new Map<string, Texture>();
   public sprites = new Map<string, Texture>();
-  /** Fort missile per owner: the SWF fill (#b70000) recoloured like Flash's ColorTransform. */
+  /** Fort missile body per owner: the SWF fill (#b70000) recoloured like Flash's ColorTransform. */
   public missiles = new Map<FactionColor, Texture>();
+  public missileGloss!: Texture;
   public glowTex!: Texture;
 
   private readonly buildingScale = 2.5;
@@ -209,7 +210,8 @@ export class AssetRegistry {
       );
     }
 
-    const missileSvg = await (await fetch('./assets/sprites/missile.svg')).text();
+    const missileSvg = await (await fetch('./assets/sprites/missile_body.svg')).text();
+    this.missileGloss = await loadSvgTexture('./assets/sprites/missile_gloss.svg', 3);
     for (const owner of Object.keys(FACTION_CSS) as FactionColor[]) {
       const svg = missileSvg.replaceAll('#b70000', FACTION_CSS[owner]);
       const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
