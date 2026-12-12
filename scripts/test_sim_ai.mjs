@@ -426,6 +426,104 @@ function busyProbe(G) {
   return out;
 }
 
+function fortBurstProbe(G) {
+  const out = {};
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
+    const fort = sim.buildings.find((b) => b.type === 'fort');
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const green = sim.buildings.find((b) => b.owner === 'green');
+    parkOthers(sim, [fort.id, red.id, green.id]);
+    fort.owner = 'blue';
+    fort.x = 400;
+    fort.y = 300;
+    fort.n = 50;
+    fort.shootCooldown = 10;
+    red.x = 320;
+    red.y = 300;
+    red.n = 50;
+    green.x = 520;
+    green.y = 300;
+    green.n = 50;
+    sim.sendTroops(red, fort, 1);
+    sim.sendTroops(green, fort, 1);
+    const [uRed, uGreen] = sim.units;
+    uRed.phase = 'moving';
+    uRed.x = 330;
+    uRed.y = 300;
+    uRed.distanceRemaining = 120;
+    uGreen.phase = 'moving';
+    uGreen.x = 500;
+    uGreen.y = 300;
+    uGreen.distanceRemaining = 40;
+    sim.update(DT);
+    out.headingMinDistanceRemaining = { picked: sim.missiles[0]?.targetUnitId ?? null, greenId: uGreen.id, redId: uRed.id };
+  }
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
+    const fort = sim.buildings.find((b) => b.type === 'fort');
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const green = sim.buildings.find((b) => b.owner === 'green');
+    parkOthers(sim, [fort.id, red.id, green.id]);
+    fort.owner = 'blue';
+    fort.x = 400;
+    fort.y = 300;
+    fort.n = 50;
+    fort.shootCooldown = 10;
+    red.x = 200;
+    red.y = 200;
+    red.n = 50;
+    green.x = 600;
+    green.y = 200;
+    green.n = 50;
+    sim.sendTroops(red, green, 1);
+    sim.sendTroops(green, red, 1);
+    const [uRed, uGreen] = sim.units;
+    uRed.phase = 'moving';
+    uRed.x = 350;
+    uRed.y = 300;
+    uGreen.phase = 'moving';
+    uGreen.x = 480;
+    uGreen.y = 300;
+    uGreen.distanceRemaining = 1;
+    sim.update(DT);
+    out.nonHeadingClosest = { picked: sim.missiles[0]?.targetUnitId ?? null, redId: uRed.id, greenId: uGreen.id };
+  }
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
+    const fort = sim.buildings.find((b) => b.type === 'fort');
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    parkOthers(sim, [fort.id, red.id]);
+    fort.owner = 'blue';
+    fort.x = 400;
+    fort.y = 300;
+    fort.n = 50;
+    fort.baseProduction = 0;
+    fort.shootCooldown = 10;
+    red.x = 300;
+    red.y = 300;
+    red.n = 2;
+    red.baseProduction = 0;
+    sim.sendTroops(red, fort, 1);
+    const unit = sim.units[0];
+    unit.phase = 'moving';
+    unit.x = 320;
+    unit.y = 300;
+    let burstingSeen = false;
+    let burstEventSeen = false;
+    for (let i = 0; i < Math.round(3 / DT); i++) {
+      sim.update(DT);
+      if (sim.events.some((e) => e.type === 'jelly_burst')) burstEventSeen = true;
+      if (unit.phase === 'bursting') burstingSeen = true;
+      if (burstingSeen && !sim.units.includes(unit)) break;
+    }
+    const fortNAfterBurst = fort.n;
+    for (let i = 0; i < Math.round(2 / DT); i++) sim.update(DT);
+    out.burst = { burstingSeen, burstEventSeen, unitGone: !sim.units.includes(unit), fortNAfterBurst, fortNFinal: fort.n };
+  }
+  return out;
+}
+
 function tutorialBonusProbe(G) {
   const { sim, level } = makeSim(G, 'l2', BASELINE_SEEDS.tutorialBonus);
   step(sim, null, 70, true);
@@ -516,6 +614,8 @@ async function main() {
   console.log(`lockoutExtra ${JSON.stringify(lockoutExtra)}`);
   const busy = busyProbe(G);
   console.log(`busy ${JSON.stringify(busy)}`);
+  const fortBurst = fortBurstProbe(G);
+  console.log(`fortBurst ${JSON.stringify(fortBurst)}`);
   const bonus = tutorialBonusProbe(G);
   console.log(`tutorialBonus ${JSON.stringify(bonus)}`);
   const score = scoreProbe(G);
@@ -561,6 +661,10 @@ async function main() {
     if (!(busy.capture.atBoundary.send > 0)) failures.push(`busy capture atBoundary=${JSON.stringify(busy.capture.atBoundary)} expected send>0`);
     if (busy.captureDuringLock.finalOwner !== 'green' || !(busy.captureDuringLock.busyAtGreenCapture > 0)) failures.push(`busy captureDuringLock=${JSON.stringify(busy.captureDuringLock)} expected green capture while busy`);
     if (!(busy.decay.count >= 1 && busy.decay.amount >= 1)) failures.push(`busy decay=${JSON.stringify(busy.decay)} expected decay event amount>=1`);
+    if (fortBurst.headingMinDistanceRemaining.picked !== fortBurst.headingMinDistanceRemaining.greenId) failures.push(`fortBurst heading=${JSON.stringify(fortBurst.headingMinDistanceRemaining)} expected min distanceRemaining unit`);
+    if (fortBurst.nonHeadingClosest.picked !== fortBurst.nonHeadingClosest.redId) failures.push(`fortBurst nonHeading=${JSON.stringify(fortBurst.nonHeadingClosest)} expected closest by distSq`);
+    if (!fortBurst.burst.burstingSeen || !fortBurst.burst.burstEventSeen || !fortBurst.burst.unitGone) failures.push(`fortBurst burst=${JSON.stringify(fortBurst.burst)} expected bursting seen and unit gone`);
+    if (fortBurst.burst.fortNFinal !== 50) failures.push(`fortBurst burst fortN=${fortBurst.burst.fortNFinal} expected 50 (0 damage)`);
     if (bonus.created > 0 || bonus.bonusState) failures.push(`tutorialBonus l2 expected none got ${JSON.stringify(bonus)}`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
   }

@@ -33,6 +33,7 @@ export const AI_START_DELAY = 1.3;
 export const REPATH_CHECK_INTERVAL = 0.1;
 export const WAYPOINT_REACH_SQ = 30 * 30;
 export const UNIT_MAX_AGE = 60;
+export const BURST_DURATION = 5 / 35;
 export const BUSY_UPGRADE_SECONDS = 20 / 35;
 export const BUSY_TRANSFORM_SECONDS = 20 / 35;
 export const BUSY_CAPTURE_SECONDS = 18 / 35;
@@ -554,30 +555,36 @@ export class GameSimulation {
         continue;
       }
 
-      // Find enemy units inside 159 px range (class_51.method_468)
-      let chosen: UnitEntity | null = null;
-      let chosenHeadingToFort = false;
-      let bestDistSq = FORT_RANGE_SQ + 1;
+      let headingBest: UnitEntity | null = null;
+      let closestBest: UnitEntity | null = null;
+      let closestDistSq = Number.MAX_VALUE;
 
       for (const u of this.units) {
-        if (u.owner === fort.owner || u.phase === 'arriving' || u.phase === 'dead' || u.n <= 0) {
+        if (
+          u.owner === fort.owner ||
+          u.phase === 'arriving' ||
+          u.phase === 'bursting' ||
+          u.phase === 'dead' ||
+          u.n <= 0
+        ) {
           continue;
         }
         const dx = u.x - fort.x;
         const dy = u.y - fort.y;
         const dSq = dx * dx + dy * dy;
-        if (dSq <= FORT_RANGE_SQ) {
-          const isHeading = u.targetId === fort.id;
-          if (
-            (isHeading && !chosenHeadingToFort) ||
-            (isHeading === chosenHeadingToFort && dSq < bestDistSq)
-          ) {
-            chosen = u;
-            chosenHeadingToFort = isHeading;
-            bestDistSq = dSq;
+        if (dSq >= FORT_RANGE_SQ) {
+          continue;
+        }
+        if (u.targetId === fort.id) {
+          if (!headingBest || u.distanceRemaining < headingBest.distanceRemaining) {
+            headingBest = u;
           }
+        } else if (dSq < closestDistSq) {
+          closestBest = u;
+          closestDistSq = dSq;
         }
       }
+      const chosen = headingBest ?? closestBest;
 
       if (chosen) {
         fort.shootCooldown = 0;
@@ -608,7 +615,7 @@ export class GameSimulation {
       const target = this.units.find((u) => u.id === m.targetUnitId);
       const source = this.buildingMap.get(m.sourceId);
 
-      if (!target || target.phase === 'arriving' || target.phase === 'dead' || target.n <= 0) {
+      if (!target || target.phase === 'arriving' || target.phase === 'bursting' || target.phase === 'dead' || target.n <= 0) {
         this.missiles.splice(i, 1);
         continue;
       }
@@ -639,7 +646,8 @@ export class GameSimulation {
           this.enemiesKilledFort += MISSILE_DAMAGE;
         }
         if (target.n === 0) {
-          target.phase = 'arriving';
+          target.phase = 'bursting';
+          target.phaseTimer = 0;
           this.events.push({ type: 'jelly_burst', x: target.x, y: target.y, owner: target.owner });
         } else {
           this.events.push({ type: 'missile_hit', x: target.x, y: target.y, owner: m.owner });
@@ -663,6 +671,13 @@ export class GameSimulation {
       }
 
       u.age += dt;
+      if (u.phase === 'bursting') {
+        u.phaseTimer += dt;
+        if (u.phaseTimer >= BURST_DURATION) {
+          this.units.splice(i, 1);
+        }
+        continue;
+      }
       if (u.phase === 'launching') {
         u.phaseTimer += dt;
         if (u.phaseTimer >= LAUNCH_DURATION) {
