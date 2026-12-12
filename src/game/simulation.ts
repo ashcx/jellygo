@@ -33,6 +33,10 @@ export const AI_START_DELAY = 1.3;
 export const REPATH_CHECK_INTERVAL = 0.1;
 export const WAYPOINT_REACH_SQ = 30 * 30;
 export const UNIT_MAX_AGE = 60;
+export const BUSY_UPGRADE_SECONDS = 20 / 35;
+export const BUSY_TRANSFORM_SECONDS = 20 / 35;
+export const BUSY_CAPTURE_SECONDS = 18 / 35;
+export const BUSY_CAPTURE_BOSS_SECONDS = 25 / 35;
 
 const BONUS_DEFS: Array<{ stat: BonusStat; add: number; duration: number }> = [
   { stat: 'production', add: 1, duration: 25 },
@@ -143,6 +147,7 @@ export class GameSimulation {
         labWeaponCost: Number.MAX_SAFE_INTEGER,
         labChargeElapsed: 0,
         labChargeDuration: 15,
+        busyTimer: 0,
         jiggleAmp: 0,
         jigglePhase: this.rng() * Math.PI * 2,
         wasUpgradable: false,
@@ -204,18 +209,25 @@ export class GameSimulation {
     return this.buildingsConfig[b.type].some((c) => c.level === b.level + 1);
   }
 
+  public isBusy(b: BuildingEntity): boolean {
+    return b.busyTimer > 0;
+  }
+
   public canUpgrade(b: BuildingEntity): boolean {
-    if (!this.upgradeExists(b) || b.owner === 'neutral') {
+    if (!this.upgradeExists(b) || b.owner === 'neutral' || this.isBusy(b)) {
       return false;
     }
     return b.n >= this.getUpgradeCost(b.type, b.level + 1);
   }
 
   public canTransform(b: BuildingEntity): boolean {
-    return b.type === 'house' && b.owner !== 'neutral';
+    return b.type === 'house' && b.owner !== 'neutral' && !this.isBusy(b);
   }
 
   public canTransformNow(b: BuildingEntity): boolean {
+    if (this.isBusy(b)) {
+      return false;
+    }
     if (b.type === 'house') {
       return (['barracks', 'fort', 'lab'] as const).some((t) => b.n >= this.getUpgradeCost(t, 0));
     }
@@ -265,6 +277,7 @@ export class GameSimulation {
     b.level += 1;
     this.setBuildingCount(b, b.n - nextCfg.cost);
     this.applyConfig(b, nextCfg);
+    b.busyTimer = BUSY_UPGRADE_SECONDS;
     b.jiggleAmp = 0.22;
     if (b.owner === 'blue') {
       this.upgrades += 1;
@@ -287,6 +300,7 @@ export class GameSimulation {
     b.level = 0;
     this.setBuildingCount(b, b.n - cost);
     this.applyConfig(b, cfg);
+    b.busyTimer = BUSY_TRANSFORM_SECONDS;
     b.jiggleAmp = 0.24;
     if (b.owner === 'blue') {
       this.upgrades += 1;
@@ -297,7 +311,7 @@ export class GameSimulation {
   }
 
   public startLabWeapon(b: BuildingEntity, weapon: WeaponType): boolean {
-    if (b.type !== 'lab' || !this.isWeaponAvailable(b, weapon)) {
+    if (b.type !== 'lab' || this.isBusy(b) || !this.isWeaponAvailable(b, weapon)) {
       return false;
     }
     const spec = this.getWeaponSpec(weapon);
@@ -332,7 +346,7 @@ export class GameSimulation {
    * Exact port of class_51.method_482.
    */
   public sendTroops(source: BuildingEntity, target: BuildingEntity, fraction: number): number {
-    if (source.id === target.id || source.owner === 'neutral') {
+    if (source.id === target.id || source.owner === 'neutral' || this.isBusy(source)) {
       return 0;
     }
 
@@ -392,7 +406,7 @@ export class GameSimulation {
    * otherwise dispatches remaining troops immediately so drag+tap always delivers 100%.
    */
   public mergeOrSendRemaining(source: BuildingEntity, target: BuildingEntity): number {
-    if (source.id === target.id || (source.type === 'lab' && source.labState !== 'idle')) {
+    if (source.id === target.id || this.isBusy(source) || (source.type === 'lab' && source.labState !== 'idle')) {
       return 0;
     }
     const amount = Math.min(source.n, 999);
@@ -511,6 +525,7 @@ export class GameSimulation {
         const lost = Math.min(Math.floor(DECAY_RATE * dt), Math.max(0, b.n - cap));
         if (lost > 0) {
           this.setBuildingCount(b, b.n - lost);
+          this.events.push({ type: 'decay', buildingId: b.id, x: b.x, y: b.y, amount: lost });
         }
       }
     }
@@ -812,6 +827,7 @@ export class GameSimulation {
     if (newOwner !== 'neutral') {
       b.frozen = false;
       b.infected = false;
+      b.busyTimer = b.type === 'boss' ? BUSY_CAPTURE_BOSS_SECONDS : BUSY_CAPTURE_SECONDS;
     }
     b.jiggleAmp = 0.28;
 
@@ -957,6 +973,7 @@ export class GameSimulation {
     for (const b of this.buildings) {
       b.jigglePhase += dt * (b.type === 'boss' ? 4.2 : 6.5);
       b.jiggleAmp = Math.max(0, b.jiggleAmp - dt * 0.9);
+      b.busyTimer = Math.max(0, b.busyTimer - dt);
     }
   }
 

@@ -287,7 +287,9 @@ function lockoutExtraProbe(G) {
     const { sim } = makeSim(G, 'l10', BASELINE_SEEDS.lockout);
     const blue = sim.buildings.find((b) => b.owner === 'blue');
     const foeHouse = sim.buildings.find((b) => b.owner === 'red');
-    parkOthers(sim, [blue.id, foeHouse.id]);
+    const spareRed = sim.buildings.find((b) => b.owner === 'blue' && b.id !== blue.id);
+    spareRed.owner = 'red';
+    parkOthers(sim, [blue.id, foeHouse.id, spareRed.id]);
     foeHouse.x = blue.x - 140;
     foeHouse.y = blue.y;
     foeHouse.n = 3;
@@ -300,8 +302,126 @@ function lockoutExtraProbe(G) {
       sim.update(DT);
       if (sim.units.length === 0) break;
     }
+    for (let i = 0; i < 120; i++) sim.update(DT);
     const refreshed = sim.events.some((e) => e.type === 'upgradable_on' && e.buildingId === foeHouse.id);
     out.captureRefresh = { foeOwner: foeHouse.owner, wasUpgradable: foeHouse.wasUpgradable, upgradableOnSeen: refreshed };
+  }
+  return out;
+}
+
+function stepTicks(sim, n) {
+  for (let i = 0; i < n; i++) sim.update(DT);
+}
+
+function busyProbe(G) {
+  const out = {};
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.lockout);
+    const blue = sim.buildings.find((b) => b.owner === 'blue');
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    parkOthers(sim, [blue.id, red.id]);
+    red.x = blue.x - 140;
+    red.y = blue.y;
+    blue.baseProduction = 0;
+    blue.n = 100;
+    const upgraded = sim.upgradeBuilding(blue);
+    const atZero = { busy: Math.round(blue.busyTimer * 1000) / 1000, send: sim.sendTroops(blue, red, 1), merge: sim.mergeOrSendRemaining(blue, red), upgrade: sim.upgradeBuilding(blue) };
+    stepTicks(sim, 34);
+    const beforeBoundary = { busy: Math.round(blue.busyTimer * 1000) / 1000, send: sim.sendTroops(blue, red, 1) };
+    stepTicks(sim, 1);
+    const atBoundary = { busy: blue.busyTimer, send: sim.sendTroops(blue, red, 1) };
+    out.upgrade = { upgraded, atZero, beforeBoundary, atBoundary };
+  }
+  {
+    const { sim } = makeSim(G, 'l10', BASELINE_SEEDS.lockout);
+    const house = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'house');
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    parkOthers(sim, [house.id, red.id]);
+    red.x = house.x - 140;
+    red.y = house.y;
+    house.baseProduction = 0;
+    house.n = 100;
+    const transformed = sim.transformBuilding(house, 'lab');
+    const atZero = { busy: Math.round(house.busyTimer * 1000) / 1000, labStart: sim.startLabWeapon(house, 'freeze'), send: sim.sendTroops(house, red, 1), upgrade: sim.upgradeBuilding(house) };
+    stepTicks(sim, 34);
+    const beforeBoundary = { busy: Math.round(house.busyTimer * 1000) / 1000, labStart: sim.startLabWeapon(house, 'freeze') };
+    stepTicks(sim, 1);
+    const atBoundary = { busy: house.busyTimer, labStart: sim.startLabWeapon(house, 'freeze') };
+    out.transform = { transformed, atZero, beforeBoundary, atBoundary };
+  }
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const blue = sim.buildings.find((b) => b.owner === 'blue');
+    const green = sim.buildings.find((b) => b.owner === 'green');
+    parkOthers(sim, [red.id, blue.id, green.id]);
+    blue.x = 400;
+    blue.y = 300;
+    red.x = 300;
+    red.y = 300;
+    green.x = 500;
+    green.y = 300;
+    for (const b of [red, blue, green]) b.baseProduction = 0;
+    const spare = sim.buildings.find((b) => b.owner === 'neutral');
+    spare.owner = 'blue';
+    spare.baseProduction = 0;
+    red.n = 50;
+    blue.n = 3;
+    green.n = 50;
+    sim.sendTroops(red, blue, 1);
+    const capSteps = Math.round(15 / DT);
+    let capturedStep = -1;
+    for (let i = 0; i < capSteps; i++) {
+      sim.update(DT);
+      if (blue.owner === 'red') { capturedStep = i; break; }
+    }
+    const afterCapture = { busy: Math.round(blue.busyTimer * 1000) / 1000, send: sim.sendTroops(blue, red, 1), upgrade: sim.upgradeBuilding(blue) };
+    stepTicks(sim, 29);
+    const beforeBoundary = { send: sim.sendTroops(blue, red, 1) };
+    stepTicks(sim, 2);
+    const atBoundary = { send: sim.sendTroops(blue, red, 1) };
+    out.capture = { capturedStep, afterCapture, beforeBoundary, atBoundary };
+  }
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.enemiesKilled);
+    const red = sim.buildings.find((b) => b.owner === 'red');
+    const blue = sim.buildings.find((b) => b.owner === 'blue');
+    const green = sim.buildings.find((b) => b.owner === 'green');
+    parkOthers(sim, [red.id, blue.id, green.id]);
+    blue.x = 400;
+    blue.y = 300;
+    red.x = 260;
+    red.y = 300;
+    green.x = 540;
+    green.y = 300;
+    for (const b of [red, blue, green]) b.baseProduction = 0;
+    const spare = sim.buildings.find((b) => b.owner === 'neutral');
+    spare.owner = 'blue';
+    spare.baseProduction = 0;
+    red.n = 50;
+    blue.n = 3;
+    green.n = 50;
+    let greenSent = false;
+    let busyAtGreenCapture = null;
+    sim.sendTroops(red, blue, 1);
+    for (let i = 0; i < Math.round(12 / DT); i++) {
+      if (!greenSent && i === 24) { sim.sendTroops(green, blue, 1); greenSent = true; }
+      const wasRed = blue.owner === 'red';
+      const busyBefore = blue.busyTimer;
+      sim.update(DT);
+      if (wasRed && blue.owner === 'green') { busyAtGreenCapture = Math.round(busyBefore * 1000) / 1000; break; }
+    }
+    out.captureDuringLock = { finalOwner: blue.owner, busyAtGreenCapture };
+  }
+  {
+    const { sim } = makeSim(G, 'l38', BASELINE_SEEDS.lockout);
+    const blue = sim.buildings.find((b) => b.owner === 'blue');
+    blue.baseProduction = 0;
+    blue.n = blue.capacity + 5;
+    sim.events.length = 0;
+    step(sim, null, 1.6, true);
+    const decayEvents = sim.events.filter((e) => e.type === 'decay' && e.buildingId === blue.id);
+    out.decay = { count: decayEvents.length, amount: decayEvents[0]?.amount ?? null };
   }
   return out;
 }
@@ -394,6 +514,8 @@ async function main() {
   console.log(`lockout ${JSON.stringify(lockout)}`);
   const lockoutExtra = lockoutExtraProbe(G);
   console.log(`lockoutExtra ${JSON.stringify(lockoutExtra)}`);
+  const busy = busyProbe(G);
+  console.log(`busy ${JSON.stringify(busy)}`);
   const bonus = tutorialBonusProbe(G);
   console.log(`tutorialBonus ${JSON.stringify(bonus)}`);
   const score = scoreProbe(G);
@@ -428,6 +550,17 @@ async function main() {
     if (lockoutExtra.l10House.canTransformNow !== false || lockoutExtra.l10House.wasUpgradable !== false) failures.push(`lockoutExtra l10House=${JSON.stringify(lockoutExtra.l10House)} expected canTransformNow/wasUpgradable false`);
     if (lockoutExtra.l10House.upgradableOnAfterForce !== null && lockoutExtra.l10House.upgradableOnAfterForce !== 0) failures.push(`lockoutExtra l10House upgradable_on after force=${lockoutExtra.l10House.upgradableOnAfterForce} expected 0`);
     if (lockoutExtra.captureRefresh.wasUpgradable !== true || lockoutExtra.captureRefresh.upgradableOnSeen !== true) failures.push(`lockoutExtra captureRefresh=${JSON.stringify(lockoutExtra.captureRefresh)} expected wasUpgradable/upgradable_on true`);
+    if (!busy.upgrade.upgraded || busy.upgrade.atZero.send !== 0 || busy.upgrade.atZero.merge !== 0 || busy.upgrade.atZero.upgrade !== false) failures.push(`busy upgrade atZero=${JSON.stringify(busy.upgrade)} expected blocked`);
+    if (busy.upgrade.beforeBoundary.send !== 0) failures.push(`busy upgrade beforeBoundary=${JSON.stringify(busy.upgrade.beforeBoundary)} expected send 0`);
+    if (!(busy.upgrade.atBoundary.send > 0)) failures.push(`busy upgrade atBoundary=${JSON.stringify(busy.upgrade.atBoundary)} expected send>0`);
+    if (!busy.transform.transformed || busy.transform.atZero.labStart !== false || busy.transform.atZero.send !== 0 || busy.transform.atZero.upgrade !== false) failures.push(`busy transform atZero=${JSON.stringify(busy.transform)} expected blocked`);
+    if (busy.transform.beforeBoundary.labStart !== false) failures.push(`busy transform beforeBoundary=${JSON.stringify(busy.transform.beforeBoundary)} expected labStart false`);
+    if (busy.transform.atBoundary.labStart !== true) failures.push(`busy transform atBoundary=${JSON.stringify(busy.transform.atBoundary)} expected labStart true`);
+    if (busy.capture.afterCapture.send !== 0 || busy.capture.afterCapture.upgrade !== false) failures.push(`busy capture afterCapture=${JSON.stringify(busy.capture)} expected blocked`);
+    if (busy.capture.beforeBoundary.send !== 0) failures.push(`busy capture beforeBoundary=${JSON.stringify(busy.capture.beforeBoundary)} expected send 0`);
+    if (!(busy.capture.atBoundary.send > 0)) failures.push(`busy capture atBoundary=${JSON.stringify(busy.capture.atBoundary)} expected send>0`);
+    if (busy.captureDuringLock.finalOwner !== 'green' || !(busy.captureDuringLock.busyAtGreenCapture > 0)) failures.push(`busy captureDuringLock=${JSON.stringify(busy.captureDuringLock)} expected green capture while busy`);
+    if (!(busy.decay.count >= 1 && busy.decay.amount >= 1)) failures.push(`busy decay=${JSON.stringify(busy.decay)} expected decay event amount>=1`);
     if (bonus.created > 0 || bonus.bonusState) failures.push(`tutorialBonus l2 expected none got ${JSON.stringify(bonus)}`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
   }

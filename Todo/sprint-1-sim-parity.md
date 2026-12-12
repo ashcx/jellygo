@@ -47,7 +47,7 @@ Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
   - Accept: **Given** a loaded lab with `n=30` firing freeze (cost 25) on `l9`, **when** events flush, **then** events are exactly `[weapon_fired]`; **given** `l8` blue lab `n=50`, **then** `canUpgrade === false` and no radial upgrade button is enabled; **given** an `l8` house with `n>=5` (synthetic owner flip in test), **then** `canTransformNow === false` (lockout inherits); **given** an `l10` house with `n=2`, **then** no upgrade arrow and no `upgradable_on`.
   - Verify: `npm run test:sim` → lab/lockout suite green; live `l8` screenshot shows no enabled upgrade on the 50-troop lab.
   - Evidence: `docs/sprint-evidence/sprint-1/t3.txt`, `docs/sprint-evidence/sprint-1/l8-lockout.png`
-- [ ] **S1-T4 — Busy-building lock from measured durations** (route: feature)
+- [x] **S1-T4 — Busy-building lock from measured durations** (route: feature)
   - Files: `src/game/types.ts`, `src/game/simulation.ts`, `src/render/worldRenderer.ts`, `src/ui/hud.ts`, `src/ui/inputController.ts`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: add `busyTimer` to `BuildingEntity` (seconds remaining, durations from Sprint 0 spike); set on upgrade, transform, and non-neutral capture. Gate exactly the AS3 outgoing paths: `sendTroops`, `mergeOrSendRemaining`, `upgradeBuilding`, `transformBuilding`, `startLabWeapon`, `canUpgrade`/`canTransformNow` (arrow), and selection-add in `inputController.ts`. Receiving reinforcements, fort shooting, production, and decay keep working while busy. Renderer hides the upgrade arrow while busy. Also freeze `'decay'` in `SimEvent` here (owner: Sprint 1): `updateDecay` emits `{type:'decay', buildingId, x, y, amount}` per building per decay tick; Sprint 2 consumes it for particles.
   - Accept: **Given** a building upgraded at t=0, **when** send/upgrade/transform/lab-start are attempted at t=duration−ε, **then** all return 0/false; at t=duration they succeed; an enemy unit arriving during the lock still captures normally.
@@ -114,3 +114,7 @@ Decision (premise correction): `l1 t=20.9` expects 19, not the plan text's 20 �
 ### 2026-12-13 — S1-T3 done
 
 Status: done. Lab unload silent before cost deduction (events exactly `[weapon_fired]`); `getUpgradeCost` returns 10000 on l1/l2/l8; `canTransformNow` defined through `getUpgradeCost` per `canBeUpgradedNow` and used for arrow, `upgradable_on`, radial enablement; `wasUpgradable` refreshed on capture. Verify: lockout rows 10000/false, l8 synthetic house transform blocked, l10 house n=2 no arrow state, capture refresh emits `upgradable_on`. Browser `l8-lockout.png` shows greyed 10000 upgrade on 50-troop lab. Evidence: `docs/sprint-evidence/sprint-1/t3.txt`. Baseline list updated for lab-order/lockout defects only. Next: S1-T4.
+
+### 2026-12-13 — S1-T4 done
+
+Status: done. `busyTimer` frozen (upgrade/transform 20/35s, capture 18/35s, boss 25/35s, non-neutral only) and gates exactly the AS3 outgoing paths plus HUD radial and inputController sender-selection adds; `'decay'` event frozen and emitted by `updateDecay`. Verify: busy probe green at exact boundary ticks for all three trigger kinds, in-flight enemy capture during lock succeeds (busyBefore=0.114s), decay event amount=1. Evidence: `docs/sprint-evidence/sprint-1/t4.txt`. Baseline list unchanged (no baseline defect in this task). Next: S1-T5.

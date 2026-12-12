@@ -105,7 +105,7 @@ export class InputController {
    */
   public selectAllProducers(): void {
     if (!this.sim) return;
-    const blue = this.sim.buildings.filter((b) => b.owner === 'blue');
+    const blue = this.sim.buildings.filter((b) => b.owner === 'blue' && !this.sim.isBusy(b));
     const producers = blue.filter((b) => b.type === 'house' || b.type === 'barracks');
     const chosen = producers.length > 0 ? producers : blue;
     this.selectedIds = chosen.map((b) => b.id);
@@ -175,7 +175,7 @@ export class InputController {
     const hits: Array<{ id: string; t: number }> = [];
 
     for (const b of this.sim.buildings) {
-      if (b.owner !== 'blue' || this.chainIds.includes(b.id)) continue;
+      if (b.owner !== 'blue' || this.sim.isBusy(b) || this.chainIds.includes(b.id)) continue;
       const isProducer = b.type === 'house' || b.type === 'barracks' || b.type === 'boss';
       if (!isProducer) continue;
 
@@ -218,7 +218,7 @@ export class InputController {
       this.peekTargetId = null;
       if (this.selectedIds.includes(hit.id)) {
         this.selectedIds = this.selectedIds.filter((id) => id !== hit.id);
-      } else {
+      } else if (!this.sim.isBusy(hit)) {
         this.selectedIds = [...this.selectedIds, hit.id];
       }
       this.dragKind = 'none';
@@ -294,7 +294,7 @@ export class InputController {
       if (!this.chainStartedOnNonProducer) {
         this.collectChainAlongSegment(this.prevPointerWorld ?? pt, pt);
       }
-      if (hit && hit.owner === 'blue' && !this.chainIds.includes(hit.id)) {
+      if (hit && hit.owner === 'blue' && !this.sim.isBusy(hit) && !this.chainIds.includes(hit.id)) {
         const isProducer = hit.type === 'house' || hit.type === 'barracks' || hit.type === 'boss';
         if (isProducer && !this.chainStartedOnNonProducer) {
           this.chainIds.push(hit.id);
@@ -408,7 +408,7 @@ export class InputController {
     const y1 = Math.max(this.dragStartWorld.y, endPt.y);
 
     const inside = this.sim.buildings.filter(
-      (b) => b.owner === 'blue' && b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1,
+      (b) => b.owner === 'blue' && !this.sim.isBusy(b) && b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1,
     );
     this.selectedIds = inside.map((b) => b.id);
     this.radialTargetId = inside.length === 1 ? inside[0].id : null;

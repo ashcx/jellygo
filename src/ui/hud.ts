@@ -667,7 +667,7 @@ export class HudController {
           slot: s.slot,
           badgePos: s.badgePos,
           costText: String(cost),
-          enabled: b.n >= cost,
+          enabled: b.n >= cost && !this.sim.isBusy(b),
           active: false,
           previewTarget: { type: s.type, level: 0 },
           onClick: () => this.cb.onTransformBuilding(b, s.type),
@@ -709,7 +709,7 @@ export class HudController {
           slot: item.slot,
           badgePos: item.badgePos,
           costText: String(spec.cost),
-          enabled: isCurrent || (b.n >= spec.cost && b.labState === 'idle'),
+          enabled: isCurrent || (b.n >= spec.cost && b.labState === 'idle' && !this.sim.isBusy(b)),
           active: isCurrent,
           onClick: () => this.cb.onLabWeapon(b, item.w),
         });

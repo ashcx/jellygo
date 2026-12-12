@@ -1,0 +1,33 @@
+S1-T4 busy-building lock from measured durations
+Base: 2d66ace (post T3)
+
+AS3 spike freeze (docs/sprint-evidence/sprint-0/spike-busy-widths.md):
+upgrade busy 20/35=0.571s, transform busy 20/35=0.571s, capture busy = fight duration
+18/35=0.514s (boss 25/35=0.714s) per min(fight,sweep) rule, non-neutral captures only.
+
+Fix:
+- BuildingEntity.busyTimer (seconds remaining), decremented every update; SimEvent gains 'decay' + amount.
+- Set on upgrade (0.571s), transform (0.571s), non-neutral capture (0.514s / boss 0.714s).
+- Gates (AS3 outgoing paths): sendTroops, mergeOrSendRemaining, upgradeBuilding (via canUpgrade),
+  transformBuilding (via canTransform), startLabWeapon, canUpgrade/canTransformNow (arrow hidden while busy).
+- Receiving reinforcements, fort shooting, production, decay untouched while busy.
+- updateDecay emits {type:'decay', buildingId, x, y, amount} per building per decay tick (consumed by Sprint 2).
+- HUD radial transform/lab buttons disabled while busy (upgrade via canTransformNow).
+- inputController selection-add gate: busy buildings excluded from sender selection
+  (ALL producers, marquee, chain-collect, shift-add). Single tap still selects for info/radial,
+  but every outgoing action is gated in sim/HUD. Modern gestures otherwise unchanged.
+
+Verify (npm run test:sim, busy probe):
+- upgrade: busy=0.571 at t0; send/merge/upgrade blocked; after 34 ticks (0.567s) busy=0.005 send=0;
+  after 35 ticks send=95.
+- transform (house->lab): busy=0.571; labStart/send/upgrade blocked at t0 and at 34 ticks;
+  at 35 ticks labStart=true.
+- capture: busy=0.498 after capture tick (0.514 set, decremented same tick); send blocked at +29 ticks,
+  send=47 at +31 ticks (0.517s elapsed).
+- captureDuringLock: green unit already in flight captures the busy building (busyBefore=0.114s at capture).
+- decay: overflow building emits decay event amount=1 within 1.6s.
+- lockoutExtra captureRefresh now reads after busy clears (arrow refresh via decay setBuildingCount):
+  wasUpgradable=true, upgradable_on seen.
+- npx tsc --noEmit exit 0. Remaining strict failure: tutorialBonus (S1-T6).
+
+Baseline list: unchanged by this task (busy is new behavior; no baseline defect removed).
