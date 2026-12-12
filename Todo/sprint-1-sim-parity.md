@@ -1,7 +1,7 @@
 ---
 sprint: 1
 name: sim-parity
-status: not-started
+status: in-progress
 tier: L
 detail: full
 depends_on: [0]
