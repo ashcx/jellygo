@@ -27,14 +27,39 @@ const SFX_FILES = [
   'error',
   'btn_down',
   'btn_over',
+  'scroll_left',
+  'scroll_right',
+  'building_over',
+  'building_rejoice',
+  'building_help1',
+  'building_help2',
+  'dialog_show',
+  'dialog_hide',
+  'button_error',
+  'button_paper_over',
+  'button_paper_down',
+  'menu_screen',
+  'level_screen',
+  'restart_message',
+  'result_tick',
+  'achievement',
+  'good',
 ] as const;
 
 export type SfxName = (typeof SFX_FILES)[number];
+export type MusicTrack = 1 | 2 | 3 | 'story';
+
+const MUSIC_BASE_VOLUME = 0.35;
 
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private musicEl: HTMLAudioElement | null = null;
+  private musicTrack: MusicTrack = 1;
+  private musicDucked = false;
+  private musicFadingOut = false;
+  private musicFadeTimer: number | null = null;
+  private musicFadeToken = 0;
   private chargingSource: AudioBufferSourceNode | null = null;
   private chargingCount = 0;
   private unlocked = false;
@@ -54,7 +79,7 @@ export class SoundManager {
     }
     void this.preloadAll();
     if (this.musicEnabled) {
-      this.startMusic(1);
+      this.startMusic(this.musicTrack);
     }
   }
 
@@ -97,29 +122,99 @@ export class SoundManager {
     }
   }
 
-  public startMusic(trackIndex: 1 | 2 | 3): void {
+  public startMusic(track: MusicTrack): void {
+    this.musicTrack = track;
+    this.musicFadingOut = false;
     if (!this.musicEnabled || !this.unlocked) return;
-    const targetSrc = `./assets/sounds/music${trackIndex}.mp3`;
-    if (this.musicEl && this.musicEl.dataset.track === String(trackIndex)) {
+    if (this.musicEl && this.musicEl.dataset.track === String(track)) {
       if (this.musicEl.paused) {
         void this.musicEl.play().catch(() => {});
       }
+      this.fadeMusicTo(MUSIC_BASE_VOLUME * (this.musicDucked ? 0.5 : 1), 0.4);
       return;
     }
     this.stopMusic();
-    const audio = new Audio(targetSrc);
-    audio.dataset.track = String(trackIndex);
+    const src = track === 'story' ? './assets/sounds/story_music.mp3' : `./assets/sounds/music${track}.mp3`;
+    const audio = new Audio(src);
+    audio.dataset.track = String(track);
     audio.loop = true;
-    audio.volume = 0.35;
+    audio.volume = 0;
     this.musicEl = audio;
     void audio.play().catch(() => {});
+    this.fadeMusicTo(MUSIC_BASE_VOLUME * (this.musicDucked ? 0.5 : 1), 1);
   }
 
   public stopMusic(): void {
+    this.musicFadeToken++;
+    if (this.musicFadeTimer !== null) {
+      window.clearInterval(this.musicFadeTimer);
+      this.musicFadeTimer = null;
+    }
+    this.musicFadingOut = false;
     if (this.musicEl) {
       this.musicEl.pause();
       this.musicEl = null;
     }
+  }
+
+  private fadeMusicTo(target: number, seconds: number, onDone?: () => void): void {
+    const el = this.musicEl;
+    if (!el) return;
+    const token = ++this.musicFadeToken;
+    if (this.musicFadeTimer !== null) {
+      window.clearInterval(this.musicFadeTimer);
+      this.musicFadeTimer = null;
+    }
+    const start = el.volume;
+    const steps = Math.max(1, Math.round(seconds / 0.05));
+    let step = 0;
+    this.musicFadeTimer = window.setInterval(() => {
+      if (token !== this.musicFadeToken || this.musicEl !== el) {
+        window.clearInterval(this.musicFadeTimer!);
+        this.musicFadeTimer = null;
+        return;
+      }
+      step++;
+      el.volume = Math.max(0, Math.min(1, start + (target - start) * (step / steps)));
+      if (step >= steps) {
+        window.clearInterval(this.musicFadeTimer!);
+        this.musicFadeTimer = null;
+        onDone?.();
+      }
+    }, 50);
+  }
+
+  public setMusicPaused(paused: boolean): void {
+    if (this.musicFadingOut) return;
+    if (paused === this.musicDucked) return;
+    this.musicDucked = paused;
+    if (this.musicEl && this.musicEnabled) {
+      this.fadeMusicTo(MUSIC_BASE_VOLUME * (paused ? 0.5 : 1), 0.4);
+    }
+  }
+
+  public fadeOutMusic(seconds: number): void {
+    if (!this.musicEl) return;
+    this.musicFadingOut = true;
+    this.fadeMusicTo(0, seconds, () => this.stopMusic());
+  }
+
+  public getDebugState() {
+    return {
+      sfxEnabled: this.sfxEnabled,
+      musicEnabled: this.musicEnabled,
+      unlocked: this.unlocked,
+      musicTrack: this.musicEl ? this.musicEl.dataset.track : String(this.musicTrack),
+      musicVolume: this.musicEl ? this.musicEl.volume : null,
+      musicPaused: this.musicEl ? this.musicEl.paused : true,
+      musicPlaying: Boolean(this.musicEl && !this.musicEl.paused),
+      musicDucked: this.musicDucked,
+      charging: Boolean(this.chargingSource),
+      chargingSource: this.chargingSource,
+      loadedSounds: this.buffers.size,
+      errorPlays: this.playCounts.get('error') ?? 0,
+      playCounts: Object.fromEntries(this.playCounts),
+    };
   }
 
   public setSfxEnabled(on: boolean): void {
@@ -131,7 +226,7 @@ export class SoundManager {
   public setMusicEnabled(on: boolean): void {
     this.musicEnabled = on;
     localStorage.setItem('jg_music', on ? '1' : '0');
-    if (on) this.startMusic(1);
+    if (on) this.startMusic(this.musicTrack);
     else this.stopMusic();
   }
 
@@ -230,10 +325,12 @@ export class SoundManager {
         break;
       case 'victory':
         this.stopChargingLoop();
+        this.fadeOutMusic(0.7);
         this.play('victory', 0.85);
         break;
       case 'defeat':
         this.stopChargingLoop();
+        this.stopMusic();
         this.play('defeat', 0.85);
         break;
     }

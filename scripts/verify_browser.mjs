@@ -795,9 +795,9 @@ async function main() {
       blue.owner = 'blue';
       blue.n = 0;
       tap(r.worldToScreen(blue.x, blue.y), 'mouse', 33);
-      const errBefore = window.__jellygo.getAudio().playCounts.get('error') ?? 0;
+      const errBefore = window.__jellygo.getAudio().errorPlays;
       tap(r.worldToScreen(foe.x, foe.y), 'mouse', 34);
-      const errAfter = window.__jellygo.getAudio().playCounts.get('error') ?? 0;
+      const errAfter = window.__jellygo.getAudio().errorPlays;
       return { blueId: blue.id, selectedBefore, afterPrune, ringVisible, unitsBeforeTap, unitsAfterTap, errBefore, errAfter };
     })()`);
     assert(t2.selectedBefore.length === 1 && t2.selectedBefore[0] === t2.blueId, `S2-T2 setup select failed: ${JSON.stringify(t2)}`);
@@ -842,13 +842,13 @@ async function main() {
       window.__jellygo.getInput().clearSelection();
       window.__jellygo.getInput().selectedIds = [blue.id];
     })()`);
-    const errBeforeModalU = await client.eval(`window.__jellygo.getAudio().playCounts.get('error') ?? 0`);
+    const errBeforeModalU = await client.eval(`window.__jellygo.getAudio().errorPlays`);
     await key('r', 'KeyR', 82);
     await key(' ', 'Space', 32);
     await key('u', 'KeyU', 85);
     await key('f', 'KeyF', 70);
     st = await modalState();
-    const errAfterModalU = await client.eval(`window.__jellygo.getAudio().playCounts.get('error') ?? 0`);
+    const errAfterModalU = await client.eval(`window.__jellygo.getAudio().errorPlays`);
     assert(st.sameSim === true, `S2-T3 R restarted behind levels modal: ${JSON.stringify(st)}`);
     assert(st.selectedIds.length === 1, `S2-T3 Space changed selection behind levels modal: ${JSON.stringify(st)}`);
     assert(errAfterModalU === errBeforeModalU, `S2-T3 U leaked behind levels modal (error plays ${errBeforeModalU}->${errAfterModalU})`);
@@ -858,7 +858,7 @@ async function main() {
     st = await modalState();
     assert(st.backdropHidden === true, `S2-T3 Escape did not close levels modal: ${JSON.stringify(st)}`);
     await key('u', 'KeyU', 85);
-    const errAfterEscapeU = await client.eval(`window.__jellygo.getAudio().playCounts.get('error') ?? 0`);
+    const errAfterEscapeU = await client.eval(`window.__jellygo.getAudio().errorPlays`);
     assert(errAfterEscapeU === errAfterModalU + 1, `S2-T3 U after Escape should reach upgrade handler (max-level building errors): ${errAfterModalU}->${errAfterEscapeU}`);
     await key('f', 'KeyF', 70);
     st = await modalState();
@@ -965,6 +965,50 @@ async function main() {
     await client.eval('window.__jellygo.loadLevel("l16")');
     await sleep(300);
     await restartFlow('phone', false);
+
+    // S2-T5: music rotation per level, pause duck, victory fade, defeat stop
+    await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l2")');
+    await sleep(300);
+    await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 512, y: 384, button: 'left', clickCount: 1 });
+    await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 512, y: 384, button: 'left', clickCount: 1 });
+    const pollAudio = async (pred, label) => {
+      let audioState = null;
+      for (let i = 0; i < 24; i++) {
+        await sleep(200);
+        audioState = await client.eval('window.__jellygo.getAudio()');
+        if (pred(audioState)) return audioState;
+      }
+      throw new Error(`S2-T5 ${label} not reached: ${JSON.stringify(audioState)}`);
+    };
+    let au = await pollAudio((a) => a.musicTrack === '2' && a.musicVolume > 0.3, 'l2 music2 fade-in');
+    console.log('✓ S2-T5 l2 plays music2 at base volume:', au.musicTrack, au.musicVolume?.toFixed(3));
+    for (const [lvl, track] of [['l1', '1'], ['l3', '3'], ['l4', '1']]) {
+      await client.eval(`window.__jellygo.loadLevel("${lvl}")`);
+      au = await pollAudio((a) => a.musicTrack === track, `${lvl} track ${track}`);
+      console.log(`✓ S2-T5 ${lvl} music track ${track}`);
+    }
+    await client.eval('window.__jellygo.loadLevel("l2")');
+    await sleep(300);
+    au = await pollAudio((a) => a.musicTrack === '2' && a.musicVolume > 0.3, 'l2 music2 again');
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    au = await pollAudio((a) => a.musicDucked && a.musicVolume > 0.12 && a.musicVolume < 0.24, 'pause duck to half');
+    console.log('✓ S2-T5 pause ducks music to 0.5x:', au.musicVolume?.toFixed(3));
+    await client.eval(`document.querySelector('[data-act="resume"]').click()`);
+    au = await pollAudio((a) => !a.musicDucked && a.musicVolume > 0.3, 'resume unduck');
+    console.log('✓ S2-T5 resume restores music volume:', au.musicVolume?.toFixed(3));
+    await client.eval(`window.__jellygo.getSim().events.push({ type: 'victory' })`);
+    await sleep(250);
+    au = await client.eval('window.__jellygo.getAudio()');
+    assert(au.musicPlaying === true && au.musicVolume !== null && au.musicVolume < 0.3, `S2-T5 victory fade should be underway: ${JSON.stringify(au)}`);
+    au = await pollAudio((a) => !a.musicPlaying, 'victory fade stops music');
+    console.log('✓ S2-T5 victory fades music out over 0.7s and stops:', JSON.stringify(au));
+    await client.eval('window.__jellygo.loadLevel("l2")');
+    await sleep(300);
+    au = await pollAudio((a) => a.musicTrack === '2' && a.musicPlaying, 'l2 music restarted after victory');
+    await client.eval(`window.__jellygo.getSim().events.push({ type: 'defeat' })`);
+    au = await pollAudio((a) => !a.musicPlaying, 'defeat stops music immediately');
+    console.log('✓ S2-T5 defeat stops music immediately:', JSON.stringify(au));
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
