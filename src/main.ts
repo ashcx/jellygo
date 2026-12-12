@@ -3,9 +3,10 @@ import buildingsRaw from './data/buildings.json';
 import levelsRaw from './data/levels.json';
 import { AIManager } from './game/ai';
 import { SoundManager } from './game/audio';
+import { achievementById, evaluateUnlocks } from './game/achievements';
 import { SaveStore } from './game/save';
 import { GameSimulation } from './game/simulation';
-import type { BuildingEntity, BuildingsConfigMap, LevelData, WeaponType } from './game/types';
+import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, WeaponType } from './game/types';
 import { AssetRegistry } from './render/textures';
 import { WorldRenderer } from './render/worldRenderer';
 import { HudController } from './ui/hud';
@@ -68,6 +69,40 @@ async function boot(): Promise<void> {
   let speed = 1;
   let playerHat = save.state.hat;
   let recordedSim: GameSimulation | null = null;
+  let prevLevelStats: LevelStats | null = null;
+
+  function collectUnlocks(campaignLevelId: string | null): void {
+    if (!sim) return;
+    const fresh = evaluateUnlocks({
+      lifetime: save.state.lifetime,
+      levelStats: sim.levelStats,
+      unlocked: save.state.achievements,
+      campaignLevelId,
+    });
+    for (const name of fresh) {
+      save.unlockAchievement(name, { mappedHat: Boolean(achievementById(name)?.hatId) });
+      hud?.showAchievementToast(name);
+      audio.play('achievement', 0.8);
+    }
+  }
+
+  function processAchievements(): void {
+    if (!sim) return;
+    if (prevLevelStats) {
+      const delta: Partial<LevelStats> = {};
+      let any = false;
+      for (const field of Object.keys(sim.levelStats) as Array<keyof LevelStats>) {
+        const d = sim.levelStats[field] - prevLevelStats[field];
+        if (d > 0) {
+          delta[field] = d;
+          any = true;
+        }
+      }
+      if (any) save.addLifetimeDelta(delta);
+    }
+    prevLevelStats = { ...sim.levelStats };
+    collectUnlocks(null);
+  }
 
   function processLevelEnd(): void {
     if (!sim || sim.status === 'playing' || recordedSim === sim) return;
@@ -75,6 +110,7 @@ async function boot(): Promise<void> {
     const snap = sim.getSnapshot();
     if (sim.status === 'victory') {
       save.recordVictory(sim.level.id, snap.score, snap.stars, snap.elapsedTime, snap.factionTotals.blue);
+      collectUnlocks(sim.level.id);
     } else {
       save.recordDefeat(snap.elapsedTime, snap.factionTotals.blue);
     }
@@ -150,6 +186,7 @@ async function boot(): Promise<void> {
     onLabWeapon: (b, w) => handleLabWeapon(b, w),
     onButtonSound: () => audio.play('btn_down', 0.4),
     onButtonHoverSound: () => audio.play('btn_over', 0.35),
+    onScrollSound: (dir) => audio.play(dir === 'left' ? 'scroll_left' : 'scroll_right', 0.5),
   });
 
   hud.attachSave(save);
@@ -210,6 +247,7 @@ async function boot(): Promise<void> {
     restartConfirmOpen = false;
     audio.resetLevelAudio();
     sim = new GameSimulation(lvl, buildingsConfig, playerHat);
+    prevLevelStats = { ...sim.levelStats };
     ai = new AIManager(sim);
     await renderer.attachSimulation(sim);
     renderer.resize(window.innerWidth, window.innerHeight);
@@ -299,6 +337,7 @@ async function boot(): Promise<void> {
         ai.update(rawDt);
       }
       input.pruneStaleSelection(sim.events);
+      processAchievements();
       processLevelEnd();
       if (sim.events.length > 0) {
         for (const ev of sim.events) {
@@ -354,6 +393,7 @@ async function boot(): Promise<void> {
         sim.update(dt);
         ai.update(dt);
         input.pruneStaleSelection(sim.events);
+        processAchievements();
         processLevelEnd();
         if (sim.events.length > 0) {
           renderer.processEvents(sim.events);

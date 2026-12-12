@@ -32,6 +32,7 @@ async function loadGame() {
       `export { PathFinder, buildingStrength } from ${JSON.stringify(path.join(ROOT, 'src/game/pathfinding.ts'))};`,
       `export { pruneSelectionState } from ${JSON.stringify(path.join(ROOT, 'src/ui/inputController.ts'))};`,
       `export { SaveStore } from ${JSON.stringify(path.join(ROOT, 'src/game/save.ts'))};`,
+      `export { ACHIEVEMENTS, evaluateUnlocks, endingForVictory } from ${JSON.stringify(path.join(ROOT, 'src/game/achievements.ts'))};`,
       '',
     ].join('\n'),
   );
@@ -1553,6 +1554,63 @@ function levelStatsProbe(G) {
   };
 }
 
+function achievementsProbe(G) {
+  const order = [
+    'Student', 'King', 'Hero', 'Builder', 'Defender', 'Scientist', 'Factory', 'Stronghold',
+    'Mass destruction', 'Marksman', 'Capturer', 'Ice age', 'Pandemic', 'Warrior', 'Commander',
+    'Architect', 'Conqueror', 'Lucky',
+  ];
+  const cumulative = {
+    Builder: ['created_barracks', 30],
+    Defender: ['created_forts', 5],
+    Scientist: ['created_labs', 10],
+    Marksman: ['jellies_killed_fort', 1000],
+    Capturer: ['lab_captures', 20],
+    'Ice age': ['lab_freezes', 10],
+    Pandemic: ['lab_infects', 15],
+    Warrior: ['captured_total', 300],
+    Commander: ['jellies_produced', 30000],
+    Architect: ['upgrades_cost', 5000],
+    Conqueror: ['captured_neutral', 70],
+    Lucky: ['bonuses', 3],
+  };
+  const perLevel = {
+    Factory: ['maxed_barracks', 5],
+    Stronghold: ['maxed_forts', 3],
+    'Mass destruction': ['maxed_labs', 2],
+  };
+  const tableOk = G.ACHIEVEMENTS.map((a) => a.id).join('|') === order.join('|');
+  const rows = [];
+  for (const [name, [field, thr]] of Object.entries(cumulative)) {
+    const below = G.evaluateUnlocks({ lifetime: { [field]: thr - 1 }, levelStats: {}, unlocked: [] });
+    const at = G.evaluateUnlocks({ lifetime: { [field]: thr }, levelStats: {}, unlocked: [] });
+    const again = G.evaluateUnlocks({ lifetime: { [field]: thr + 5 }, levelStats: {}, unlocked: [name] });
+    rows.push({ name, below: below.length, at: at.join(','), again: again.length });
+  }
+  for (const [name, [field, thr]] of Object.entries(perLevel)) {
+    const below = G.evaluateUnlocks({ lifetime: {}, levelStats: { [field]: thr - 1 }, unlocked: [] });
+    const at = G.evaluateUnlocks({ lifetime: {}, levelStats: { [field]: thr }, unlocked: [] });
+    const again = G.evaluateUnlocks({ lifetime: {}, levelStats: { [field]: thr }, unlocked: [name] });
+    rows.push({ name, below: below.length, at: at.join(','), again: again.length });
+  }
+  const campaign = ['l9', 'l10', 'l45', 'l75'].map((lvl) =>
+    G.evaluateUnlocks({ lifetime: {}, levelStats: {}, unlocked: [], campaignLevelId: lvl }).join(','),
+  );
+  const endings = [
+    G.endingForVictory('l45', []),
+    G.endingForVictory('l45', ['King']),
+    G.endingForVictory('l75', ['King']),
+    G.endingForVictory('l75', ['King', 'Hero']),
+    G.endingForVictory('l10', []),
+  ];
+  const commanderBoundary = {
+    at29999: G.evaluateUnlocks({ lifetime: { jellies_produced: 29999 }, levelStats: {}, unlocked: [] }).length,
+    at30000: G.evaluateUnlocks({ lifetime: { jellies_produced: 30000 }, levelStats: {}, unlocked: [] }).join(','),
+    recross: G.evaluateUnlocks({ lifetime: { jellies_produced: 30001 }, levelStats: {}, unlocked: ['Commander'] }).length,
+  };
+  return { tableOk, count: G.ACHIEVEMENTS.length, rows, campaign, endings, commanderBoundary };
+}
+
 function fakeStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
   return {
@@ -1721,6 +1779,8 @@ async function main() {
   console.log(`saveStore ${JSON.stringify(saveStore)}`);
   const levelStats = levelStatsProbe(G);
   console.log(`levelStats ${JSON.stringify(levelStats)}`);
+  const achievements = achievementsProbe(G);
+  console.log(`achievements ${JSON.stringify(achievements)}`);
   const leadingLab = leadingLabUpgradeProbe(G);
   console.log(`leadingLab l14 ${JSON.stringify(leadingLab)}`);
   const fallingLab = fallingLabFreezeProbe(G);
@@ -1842,6 +1902,21 @@ async function main() {
     if (!voronoi.redMatches || !voronoi.blackMatches || !voronoi.blueMatches || !voronoi.disjoint || voronoi.partitionTotal !== voronoi.neutralTotal) failures.push(`voronoi l21=${JSON.stringify(voronoi)} expected disjoint closest-leader partition of all neutrals`);
     if (!voronoi.frozenAfterRecolor || !voronoi.matchesLevelStartAfterRecolor || !voronoi.recolorWouldChange) failures.push(`voronoi freeze=${JSON.stringify(voronoi)} expected partition frozen at first computation (AS3 class_178 cache) despite leader recoloring and elapsed time, still matching level-start owners, where recomputation from current owners would differ`);
     if (!strength.allMatch) failures.push(`buildingStrength=${JSON.stringify(strength)} expected AS3 formula from buildings.json (neutral n*def, else min(cap,n+prod*5)*def)`);
+    if (
+      !(
+        achievements.tableOk &&
+        achievements.count === 18 &&
+        achievements.rows.length === 15 &&
+        achievements.rows.every((r) => r.below === 0 && r.at === r.name && r.again === 0) &&
+        achievements.campaign.join('|') === '|Student|King|Hero' &&
+        achievements.endings.join(',') === 'true,false,true,false,false' &&
+        achievements.commanderBoundary.at29999 === 0 &&
+        achievements.commanderBoundary.at30000 === 'Commander' &&
+        achievements.commanderBoundary.recross === 0
+      )
+    ) {
+      failures.push(`achievements=${JSON.stringify(achievements)} expected 18 AS3-ordered predicates: cumulative/perLevel unlock exactly at threshold (boundary -1/+0, no re-unlock), campaign l10 Student / l45 King / l75 Hero, ending triggers only first l45/l75`);
+    }
     if (
       !(
         levelStats.producedAfterOneSecond === 10 &&

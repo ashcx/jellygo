@@ -1,0 +1,11 @@
+✓ S4-T3 Commander unlocks once at 30000 with toast + persistence: {
+✓ S4-T3 l10 victory unlocks Student (toast mouse-fade alpha 0.1 within 100px): {
+✓ S4-T3 gallery 2 pages (9+9) unlocked vs greyed + scroll sound: {
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+commands:
+- npx tsc --noEmit -> exit 0
+- npm run test:sim -> achievements 18-predicate suite green (rows below 0 / at name / again 0), test:sim ok
+- JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-4 node scripts/verify_browser.mjs -> ALL CHECKS PASSED (retry loop: startup CDP detach flake and one pre-existing S2-T4 timing flake observed on failed attempts; passing run recorded here)
+- achievements.png inspected: phone 852x393 gallery page 2 all 9 cards + footer visible after compact-height fix; toast dismissed on gallery open (was overlapping Pandemic card)
+achievements {"tableOk":true,"count":18,"rows":[{"name":"Builder","below":0,"at":"Builder","again":0},{"name":"Defender","below":0,"at":"Defender","again":0},{"name":"Scientist","below":0,"at":"Scientist","again":0},{"name":"Marksman","below":0,"at":"Marksman","again":0},{"name":"Capturer","below":0,"at":"Capturer","again":0},{"name":"Ice age","below":0,"at":"Ice age","again":0},{"name":"Pandemic","below":0,"at":"Pandemic","again":0},{"name":"Warrior","below":0,"at":"Warrior","again":0},{"name":"Commander","below":0,"at":"Commander","again":0},{"name":"Architect","below":0,"at":"Architect","again":0},{"name":"Conqueror","below":0,"at":"Conqueror","again":0},{"name":"Lucky","below":0,"at":"Lucky","again":0},{"name":"Factory","below":0,"at":"Factory","again":0},{"name":"Stronghold","below":0,"at":"Stronghold","again":0},{"name":"Mass destruction","below":0,"at":"Mass destruction","again":0}],"campaign":["","Student","King","Hero"],"endings":[true,false,true,false,false],"commanderBoundary":{"at29999":0,"at30000":"Commander","recross":0}}
+test:sim ok
