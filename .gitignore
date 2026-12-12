@@ -1,0 +1,8 @@
+node_modules/
+dist/
+decompiled/
+.DS_Store
+reference_videos/
+original_flash_game/
+__pycache__/
+.audit/

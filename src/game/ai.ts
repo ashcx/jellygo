@@ -1,0 +1,789 @@
+import { AI_START_DELAY, DECAY_RATE, GameSimulation } from './simulation';
+import type { BotType, BuildingEntity, FactionColor, WeaponType } from './types';
+
+interface IncomingPrediction {
+  color: FactionColor;
+  n: number;
+  attackStart: number;
+}
+
+abstract class BaseBot {
+  protected readonly sim: GameSimulation;
+  public readonly color: FactionColor;
+  private timer = 0;
+  private interval = 0.5;
+  protected state: 'evaluate' | 'think' | 'expand' | 'regenerate' | 'rage' = 'evaluate';
+  private stateDuration = 0;
+
+  constructor(sim: GameSimulation, color: FactionColor) {
+    this.sim = sim;
+    this.color = color;
+    this.interval = 0.5 + (Math.random() - 0.5) * 0.25;
+  }
+
+  public update(dt: number): void {
+    this.timer += dt;
+    if (this.timer < this.interval) {
+      return;
+    }
+    const step = this.timer;
+    this.timer = 0;
+
+    if (this.state === 'evaluate') this.evaluate();
+    else if (this.state === 'think') this.think();
+    else if (this.state === 'expand') this.expand();
+    else if (this.state === 'regenerate') this.regenerate();
+    else if (this.state === 'rage') this.rage();
+
+    if (this.stateDuration <= 0) {
+      this.state = 'evaluate';
+    } else {
+      this.stateDuration -= step;
+    }
+  }
+
+  protected setState(next: 'evaluate' | 'think' | 'expand' | 'regenerate' | 'rage', dur: number): void {
+    this.state = next;
+    this.stateDuration = dur;
+  }
+
+  protected ownBuildings(): BuildingEntity[] {
+    return this.sim.buildings.filter((b) => b.owner === this.color);
+  }
+
+  protected otherBuildings(): BuildingEntity[] {
+    return this.sim.buildings.filter((b) => b.owner !== this.color);
+  }
+
+  protected nonNeutralEnemies(): BuildingEntity[] {
+    return this.sim.buildings.filter((b) => b.owner !== this.color && b.owner !== 'neutral');
+  }
+
+  protected ownProduction(): number {
+    return this.ownBuildings()
+      .filter((b) => !b.infected)
+      .reduce((acc, b) => acc + this.sim.getEffectiveProduction(b), 0);
+  }
+
+  protected getFactionSums(): Record<FactionColor, number> {
+    const sums: Record<FactionColor, number> = {
+      blue: 0,
+      neutral: 0,
+      red: 0,
+      green: 0,
+      black: 0,
+      orange: 0,
+    };
+    for (const b of this.sim.buildings) sums[b.owner] += b.n;
+    for (const u of this.sim.units) sums[u.owner] += u.n;
+    return sums;
+  }
+
+  protected largest(list: BuildingEntity[]): BuildingEntity | null {
+    if (list.length === 0) return null;
+    return list.reduce((a, b) => (b.n > a.n ? b : a));
+  }
+
+  protected weakest(list: BuildingEntity[]): BuildingEntity | null {
+    if (list.length === 0) return null;
+    return list.reduce((a, b) =>
+      b.n * this.sim.getEffectiveDefense(b) < a.n * this.sim.getEffectiveDefense(a) ? b : a,
+    );
+  }
+
+  protected closestTo(list: BuildingEntity[], ref: BuildingEntity): BuildingEntity | null {
+    if (list.length === 0) return null;
+    return list.reduce((best, cur) =>
+      this.sim.pathfinder.getDistance(cur, ref) < this.sim.pathfinder.getDistance(best, ref) ? cur : best,
+    );
+  }
+
+  protected predictedNetAfterEta(b: BuildingEntity): IncomingPrediction {
+    const incoming = this.sim.units
+      .filter((u) => u.targetId === b.id && u.phase !== 'dead')
+      .map((u) => ({
+        u,
+        eta: (u.distanceRemaining * 0.8) / Math.max(1, u.speed),
+      }))
+      .sort((a, c) => a.eta - c.eta);
+
+    if (incoming.length === 0) {
+      return { color: b.owner, n: b.n, attackStart: 0 };
+    }
+
+    let n = b.n;
+    let owner = b.owner;
+    for (const item of incoming) {
+      const prod = this.sim.getEffectiveProduction(b);
+      if (owner !== 'neutral' && !b.infected && n < b.capacity && prod > 0) {
+        n += Math.min(Math.floor(item.eta * prod), b.capacity - n);
+      } else if ((owner !== 'neutral' && n > b.capacity) || b.infected) {
+        const cap = b.infected ? 0 : b.capacity;
+        n -= Math.min(Math.floor(DECAY_RATE * item.eta), Math.max(0, n - cap));
+      }
+
+      if (owner === item.u.owner) {
+        n += item.u.n;
+      } else {
+        const eff = Math.floor(item.u.n / this.sim.getEffectiveDefense(b));
+        if (eff > n) {
+          owner = item.u.owner;
+        }
+        n = Math.abs(n - eff);
+      }
+    }
+
+    return { color: owner, n, attackStart: incoming[0].eta };
+  }
+
+  protected troopsNeededToCapture(target: BuildingEntity): number {
+    const pred = this.predictedNetAfterEta(target);
+    if (pred.color === this.color) return 0;
+    return Math.ceil(Math.max(pred.n, 1) * this.sim.getEffectiveDefense(target));
+  }
+
+  protected safeSourceStrength(src: BuildingEntity): number {
+    const pred = this.predictedNetAfterEta(src);
+    if (pred.color !== this.color) return 0;
+    const prod = this.sim.getEffectiveProduction(src);
+    const futureGain = !src.infected && prod > 0 ? Math.floor(pred.attackStart * prod) : 0;
+    return pred.n + futureGain;
+  }
+
+  protected safeSend(src: BuildingEntity | null, target: BuildingEntity | null, fraction: number): boolean {
+    if (!src || !target || src.id === target.id) return false;
+    if (src.type === 'lab' && src.labState !== 'idle' && src.labWeapon !== 'capture') {
+      const sums = this.getFactionSums();
+      if (sums[this.color] < src.n * 1.6 || this.ownProduction() < 1) {
+        this.sim.unloadLabWeapon(src);
+      }
+    }
+    if (this.safeSourceStrength(src) <= src.n * fraction && !src.infected) {
+      return false;
+    }
+    return this.sim.sendTroops(src, target, fraction) > 0;
+  }
+
+  protected safeUpgrade(b: BuildingEntity): boolean {
+    if (!this.sim.upgradeExists(b) || b.infected) return false;
+    const cost = this.sim.getUpgradeCost(b.type, b.level + 1);
+    if (this.safeSourceStrength(b) - cost < 3) return false;
+    return this.sim.upgradeBuilding(b);
+  }
+
+  protected scoreAndPickTarget(src: BuildingEntity, candidates: BuildingEntity[], maxBudget: number): BuildingEntity | null {
+    let best: BuildingEntity | null = null;
+    let bestScore = Number.MAX_VALUE;
+    for (const c of candidates) {
+      const need = this.troopsNeededToCapture(c);
+      if (need === 0) continue;
+      const dist = this.sim.pathfinder.getDistance(src, c);
+      const prod = this.sim.getEffectiveProduction(c);
+      const score = need + dist / 50 + (prod > 0 ? Math.min(5 * prod, Math.max(0, c.capacity - c.n)) : 0) - 10 - prod * 3;
+      if (score < bestScore && score < maxBudget) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  protected tryUpgradeList(
+    list: BuildingEntity[],
+    transformTo: 'barracks' | 'fort' | 'lab' | null,
+    threshold = 0.9,
+    allowTransform = true,
+  ): void {
+    for (const b of list) {
+      if (b.n >= b.capacity * threshold && !b.infected) {
+        if (b.type === 'house' && transformTo && allowTransform) {
+          this.sim.transformBuilding(b, transformTo);
+        } else if (!transformTo || b.type === transformTo) {
+          this.safeUpgrade(b);
+        }
+      }
+    }
+  }
+
+  protected reinforceList(sources: BuildingEntity[], targets: BuildingEntity[], ratio: number): void {
+    if (sources.length === 0 || targets.length === 0) return;
+    const sortedTargets = [...targets].sort(
+      (a, b) => a.n * this.sim.getEffectiveDefense(a) - b.n * this.sim.getEffectiveDefense(b),
+    );
+    const pool = [...sources];
+    for (const tgt of sortedTargets) {
+      const pred = this.predictedNetAfterEta(tgt);
+      if (pred.color !== this.color || pred.n < tgt.capacity * ratio) {
+        let added = 0;
+        while (pred.n + added < tgt.capacity * ratio && pool.length > 0) {
+          const src = pool.pop()!;
+          const frac = src.infected ? 1 : 0.5;
+          if (src.n >= 10 && this.safeSend(src, tgt, frac)) {
+            added += src.n * frac;
+          }
+        }
+      }
+    }
+  }
+
+  protected coordinateWave(
+    sources: BuildingEntity[],
+    targets: BuildingEntity[],
+    minKeep: number,
+    forceLimit: number,
+  ): void {
+    if (sources.length === 0 || targets.length === 0) return;
+    const ref = this.largest(sources);
+    if (!ref) return;
+    const sortedTargets = [...targets].sort(
+      (a, b) => this.sim.pathfinder.getDistance(ref, a) - this.sim.pathfinder.getDistance(ref, b),
+    );
+    const remaining = [...sources];
+    const pairs: Array<{ src: BuildingEntity; tgt: BuildingEntity }> = [];
+
+    for (const tgt of sortedTargets) {
+      const byDist = [...remaining].sort(
+        (a, b) => this.sim.pathfinder.getDistance(a, tgt) - this.sim.pathfinder.getDistance(b, tgt),
+      );
+      const nonInfected = remaining.filter((x) => !x.infected).length;
+      for (const cand of byDist) {
+        if (cand.type !== 'fort' && (!cand.infected || nonInfected === 0)) {
+          if (cand.n < tgt.n || cand.n < minKeep) {
+            this.reinforceList(remaining, [cand], 1);
+          }
+          pairs.push({ src: cand, tgt });
+          const idx = remaining.indexOf(cand);
+          if (idx >= 0) remaining.splice(idx, 1);
+          break;
+        }
+      }
+    }
+
+    for (const { src, tgt } of pairs) {
+      const hasIncoming = this.sim.units.some((u) => u.targetId === src.id);
+      if ((!hasIncoming && src.n > minKeep) || src.n > forceLimit) {
+        this.sim.sendTroops(src, tgt, 0.8);
+      }
+    }
+  }
+
+  protected isFallingBehind(ratio = 0.8): boolean {
+    const sums = this.getFactionSums();
+    const topOther = this.pickTopEnemyColor(true);
+    return sums[this.color] < (sums[topOther] ?? 0) * ratio;
+  }
+
+  protected pickTopEnemyColor(excludeSelf: boolean): FactionColor {
+    const sums = this.getFactionSums();
+    let bestColor: FactionColor = 'blue';
+    let bestScore = -1;
+    const colors: FactionColor[] = ['blue', 'red', 'green', 'black', 'orange'];
+    for (const c of colors) {
+      if (excludeSelf && c === this.color) continue;
+      const prod = this.sim.buildings
+        .filter((b) => b.owner === c)
+        .reduce((a, b) => a + this.sim.getEffectiveProduction(b), 0);
+      const score = sums[c] + prod * 20;
+      if (score > bestScore && prod + sums[c] > 0) {
+        bestScore = score;
+        bestColor = c;
+      }
+    }
+    return bestColor;
+  }
+
+  protected pickLabWeapon(lab: BuildingEntity): WeaponType {
+    const largestAny = this.largest(this.sim.buildings);
+    let w: WeaponType = 'freeze';
+    if (this.isFallingBehind(0.6)) {
+      w = 'capture';
+    } else if (largestAny && largestAny.n >= 40) {
+      w = Math.random() < 0.5 ? 'capture' : 'infect';
+    } else {
+      const all: WeaponType[] = ['freeze', 'infect', 'capture'];
+      w = all[Math.floor(Math.random() * all.length)];
+    }
+    if (!this.sim.isWeaponAvailable(lab, w)) {
+      if (w === 'capture' && this.sim.isWeaponAvailable(lab, 'infect')) return 'infect';
+      return 'freeze';
+    }
+    return w;
+  }
+
+  protected pickWeaponTarget(weapon: WeaponType, pool: BuildingEntity[]): BuildingEntity | null {
+    const minVal = this.sim.getWeaponSpec(weapon).cost * 0.5;
+    let cands = pool.filter((b) => b.owner !== 'neutral' && b.type !== 'boss' && !b.infected);
+    if (weapon === 'infect') {
+      cands = cands.filter((b) => b.type === 'lab' || b.type === 'barracks');
+    }
+    if (weapon === 'freeze') {
+      cands = cands.filter((b) => !b.frozen && b.n * this.sim.getEffectiveDefense(b) >= minVal);
+      return this.largest(cands);
+    }
+    cands = cands.filter((b) => b.n > minVal);
+    if (cands.length === 0) return null;
+    const activeLab = cands.find((b) => b.type === 'lab' && b.labState !== 'idle');
+    return activeLab ?? this.largest(cands);
+  }
+
+  protected operateLab(lab: BuildingEntity): boolean {
+    if (lab.labState === 'idle') {
+      const w = this.pickLabWeapon(lab);
+      if (!this.pickWeaponTarget(w, this.nonNeutralEnemies())) return false;
+      const cost = this.sim.getWeaponSpec(w).cost;
+      if (this.sim.isWeaponAvailable(lab, w)) {
+        if (lab.n >= cost) this.sim.startLabWeapon(lab, w);
+      } else if (this.sim.canUpgrade(lab)) {
+        this.sim.upgradeBuilding(lab);
+      }
+    } else if (lab.labState === 'loaded' && lab.labWeapon) {
+      const topEnemy = this.pickTopEnemyColor(false);
+      const pool =
+        topEnemy === this.color
+          ? this.otherBuildings().filter((b) => b.owner !== 'neutral')
+          : this.sim.buildings.filter((b) => b.owner === topEnemy);
+      const tgt = this.pickWeaponTarget(lab.labWeapon, pool);
+      if (tgt) {
+        this.sim.sendTroops(lab, tgt, 1);
+      } else {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  protected evaluate(): void {
+    if (this.ownBuildings().length < 3 && this.expansionIsPossible()) {
+      this.setState('expand', 10);
+    } else {
+      this.setState('think', 30);
+    }
+  }
+
+  protected think(): void {
+    // Override in subclasses
+  }
+
+  protected expand(): void {
+    const own = this.ownBuildings();
+    const src = this.largest(own);
+    if (!src || (src.n < src.capacity * 0.5 && !src.infected && src.baseProduction > 0)) return;
+    if (src.n < 10 && src.n < src.capacity * 0.2 && this.sim.units.some((u) => u.owner === this.color)) return;
+
+    const neutrals = this.sim.buildings.filter((b) => b.owner === 'neutral' && b.type !== 'boss');
+    const budget = this.getFactionSums()[this.color] * 0.5;
+    const tgt = this.scoreAndPickTarget(src, neutrals, budget) ?? this.scoreAndPickTarget(src, this.otherBuildings(), budget);
+    if (!tgt) {
+      this.setState('evaluate', 1);
+      return;
+    }
+    this.safeSend(src, tgt, 0.5);
+  }
+
+  protected regenerate(): void {
+    const own = this.ownBuildings();
+    const full = own.filter((b) => b.n >= b.capacity * 0.6);
+    if (full.length === 0 || this.sim.units.some((u) => u.owner === this.color)) return;
+    const empty = own.filter((b) => b.n < b.capacity * 0.3);
+    let upgradable = 0;
+    for (let i = 0; i < full.length; i++) {
+      const b = full[i];
+      if (b.type === 'barracks' && this.sim.upgradeExists(b)) upgradable++;
+      if (b.type === 'barracks' && this.sim.canUpgrade(b)) {
+        this.safeUpgrade(b);
+      } else if (i < empty.length) {
+        const e = empty[i];
+        if (b.n > e.n && !e.infected) {
+          this.safeSend(b, e, 0.5);
+        }
+      }
+    }
+    if (upgradable === 0 && empty.length === 0 && full.length > 2) {
+      this.setState('evaluate', 1);
+    }
+  }
+
+  protected attack(): void {
+    const full = this.ownBuildings().filter((b) => b.n >= b.capacity * 0.8);
+    const activeWaves = this.sim.units.filter((u) => u.owner === this.color).length;
+    if (activeWaves >= Math.floor(full.length * 0.8)) return;
+    const src = this.largest(this.ownBuildings());
+    const tgt = this.weakest(this.otherBuildings());
+    if (src && tgt) this.sim.sendTroops(src, tgt, 0.5);
+  }
+
+  protected rage(): void {
+    const enemies = this.nonNeutralEnemies().filter((b) => b.type === 'barracks');
+    const fallback = this.nonNeutralEnemies();
+    for (const b of this.ownBuildings()) {
+      if (b.n < this.sim.getEffectiveProduction(b) * 10 || b.n < 5) continue;
+      const tgt = this.closestTo(enemies.length > 0 ? enemies : fallback, b);
+      if (tgt) this.safeSend(b, tgt, 0.9);
+    }
+  }
+
+  protected expansionIsPossible(): boolean {
+    return this.sim.buildings.some(
+      (b) => b.owner === 'neutral' && (b.type === 'house' || b.type === 'barracks'),
+    );
+  }
+}
+
+class EasyBot extends BaseBot {
+  private readyLabTimer = 0;
+
+  protected override evaluate(): void {
+    this.setState('think', 10);
+  }
+
+  protected override think(): void {
+    const own = this.ownBuildings();
+    if (own.length === 0) return;
+    if (Math.random() < 0.8) return;
+    if (this.sim.units.some((u) => u.owner === this.color)) return;
+
+    const producers = own.filter((b) => b.type === 'barracks' || b.type === 'house');
+    const src = this.largest(producers);
+    if (!src) return;
+
+    if (Math.random() < 0.2) {
+      if (src.type === 'house') this.sim.transformBuilding(src, 'barracks');
+      else this.sim.upgradeBuilding(src);
+      return;
+    }
+
+    const lab = this.largest(own.filter((b) => b.type === 'lab'));
+    if (lab) {
+      if (lab.labState === 'idle') {
+        const ws: WeaponType[] = ['freeze', 'infect', 'capture'];
+        this.sim.startLabWeapon(lab, ws[Math.floor(Math.random() * ws.length)]);
+      } else if (lab.labState === 'loaded') {
+        if (this.readyLabTimer === 0) this.readyLabTimer = this.sim.elapsedTime;
+        if (this.sim.elapsedTime - this.readyLabTimer > 30) {
+          const tgt = this.largest(this.otherBuildings().filter((b) => b.owner !== 'neutral')) ?? this.weakest(this.nonNeutralEnemies());
+          if (tgt) this.sim.sendTroops(lab, tgt, 1);
+          this.readyLabTimer = 0;
+        }
+      }
+      this.reinforceList(
+        own.filter((b) => b.type === 'barracks' && b.n >= b.capacity * 0.5),
+        [lab],
+        0.8,
+      );
+    }
+
+    const tgt = this.scoreAndPickTarget(src, this.otherBuildings(), src.n);
+    if (tgt) this.safeSend(src, tgt, 0.5);
+  }
+}
+
+class ExpandBot extends BaseBot {
+  private noGrowthCount = 0;
+  private prevBuildingCount = 0;
+
+  protected override evaluate(): void {
+    if (this.noGrowthCount >= 5) {
+      this.setState('regenerate', 15);
+    } else {
+      this.setState('think', 10);
+    }
+  }
+
+  protected override think(): void {
+    const count = this.ownBuildings().length;
+    if (count > this.prevBuildingCount) {
+      this.prevBuildingCount = count;
+      this.noGrowthCount = 0;
+    } else {
+      this.noGrowthCount++;
+    }
+    if (Math.random() < 0.3) {
+      this.tryUpgradeList(this.ownBuildings(), 'barracks');
+    } else {
+      this.expand();
+    }
+  }
+
+  protected override regenerate(): void {
+    this.noGrowthCount = 0;
+    this.tryUpgradeList(this.ownBuildings(), 'barracks');
+  }
+}
+
+class DefenseBot extends BaseBot {
+  private lostFrom = new Set<string>();
+  private revengeTargets = new Set<string>();
+  private focusEnemy: FactionColor = 'neutral';
+
+  protected override evaluate(): void {
+    const ownBarracks = this.ownBuildings().filter((b) => b.type === 'barracks');
+    const hasNeutralHouse = this.sim.buildings.some((b) => b.owner !== this.color && b.type === 'house');
+    if ((ownBarracks.length < 3 && this.ownProduction() < 3) || hasNeutralHouse) {
+      this.setState('expand', 5);
+    } else {
+      this.setState('think', 10);
+    }
+  }
+
+  protected override think(): void {
+    const own = this.ownBuildings();
+    const prod = this.ownProduction();
+    const total = this.getFactionSums()[this.color];
+    const avg = total / Math.max(1, own.length);
+    const needReinforce: BuildingEntity[] = [];
+    const attackers: BuildingEntity[] = [];
+
+    for (const b of own) {
+      if (b.infected && b.n > 0) {
+        attackers.push(b);
+        continue;
+      }
+      if (b.type === 'house') {
+        if (b.n >= this.sim.getUpgradeCost('fort', 0)) {
+          this.sim.transformBuilding(b, 'fort');
+        }
+        needReinforce.push(b);
+      } else if (b.type === 'barracks') {
+        if ((prod < 3 || b.n >= b.capacity * 0.8 || total > 100) && this.sim.upgradeExists(b)) {
+          this.safeUpgrade(b);
+        } else if (b.n > 10) {
+          attackers.push(b);
+        }
+      } else if (b.type === 'lab') {
+        if (b.n > 10) attackers.push(b);
+      } else if (b.type === 'fort') {
+        if (this.sim.upgradeExists(b) && prod > 3) {
+          this.safeUpgrade(b);
+        }
+        if (b.n < avg && !b.infected) needReinforce.push(b);
+      }
+    }
+
+    if (attackers.length > 0) {
+      this.reinforceList(attackers, needReinforce, this.revengeTargets.size === 0 ? 1 : 0.3);
+    }
+
+    // Track recently lost buildings
+    for (const id of Array.from(this.lostFrom)) {
+      const b = this.sim.buildingMap.get(id);
+      if (b && b.owner !== this.color && (b.type === 'fort' || b.type === 'barracks')) {
+        this.revengeTargets.add(id);
+        this.focusEnemy = b.owner;
+      }
+    }
+    this.lostFrom = new Set(own.map((b) => b.id));
+
+    for (const id of Array.from(this.revengeTargets)) {
+      const b = this.sim.buildingMap.get(id);
+      if (!b || b.owner === this.color) this.revengeTargets.delete(id);
+    }
+
+    const targets = Array.from(this.revengeTargets)
+      .map((id) => this.sim.buildingMap.get(id)!)
+      .filter(Boolean);
+    const activeLabs = this.nonNeutralEnemies().filter((b) => b.type === 'lab' && b.labState !== 'idle');
+    if (!this.isFallingBehind(0.7) || this.sim.buildings.some((b) => b.owner !== this.color && b.owner !== 'neutral')) {
+      for (const l of activeLabs) targets.push(l);
+    }
+
+    if (attackers.length > 0) {
+      if (targets.length === 0 && this.focusEnemy !== 'neutral') {
+        const foeBuildings = this.sim.buildings.filter((b) => b.owner === this.focusEnemy);
+        const foeB = foeBuildings.filter((b) => b.type === 'barracks');
+        const pool = foeB.length > 0 ? foeB : foeBuildings;
+        const src = this.largest(attackers);
+        const tgt = src ? this.closestTo(pool, src) : null;
+        if (tgt) targets.push(tgt);
+      }
+      if (targets.length > 0) {
+        this.coordinateWave(attackers, targets, 20, 150);
+      }
+    }
+  }
+}
+
+class LabBot extends BaseBot {
+  private needExpandFallback = false;
+
+  protected override evaluate(): void {
+    const own = this.ownBuildings();
+    const prod = this.ownProduction();
+    const sum = this.getFactionSums()[this.color];
+    const hasLab = own.some((b) => b.type === 'lab' && !b.infected);
+    const needed = this.sim.getWeaponSpec('capture').cost + this.sim.getUpgradeCost('lab', 2);
+
+    if (this.needExpandFallback) {
+      this.needExpandFallback = false;
+      this.setState('expand', 5);
+      return;
+    }
+    if (hasLab && (sum >= needed || prod >= 3)) {
+      this.setState(sum >= needed ? 'think' : 'regenerate', sum >= needed ? 15 : 10);
+    } else if (this.expansionIsPossible() || own.some((b) => b.type === 'house') || own.filter((b) => b.type === 'barracks').length >= 2) {
+      this.setState('expand', 10);
+    } else if (prod >= 3 && sum < 40) {
+      this.setState('regenerate', 5);
+    } else if (this.isFallingBehind()) {
+      this.setState('rage', 10);
+    } else {
+      this.setState('think', 10);
+    }
+  }
+
+  protected override think(): void {
+    const own = this.ownBuildings();
+    const labs = own.filter((b) => b.type === 'lab');
+    if (labs.length === 0) {
+      this.setState('evaluate', 1);
+      return;
+    }
+    this.needExpandFallback = false;
+    for (const l of labs) {
+      if (!this.operateLab(l)) this.needExpandFallback = true;
+    }
+    const feeders = own.filter((b) => (b.type === 'barracks' || b.type === 'fort') && b.n >= b.capacity * 0.6);
+    if (!this.needExpandFallback && feeders.length > 0) {
+      this.reinforceList(feeders, labs, 1);
+    }
+    this.tryUpgradeList(own, 'barracks', 0.7);
+    if (feeders.length > 0 || this.needExpandFallback) {
+      this.attack();
+    }
+  }
+}
+
+class SmartBot extends BaseBot {
+  protected override evaluate(): void {
+    this.setState(this.expansionIsPossible() ? 'expand' : 'think', 10);
+  }
+
+  protected override think(): void {
+    const own = this.ownBuildings();
+    const full = own.filter((b) => b.n >= b.capacity * 0.6);
+    for (const l of own.filter((b) => b.type === 'lab')) {
+      this.operateLab(l);
+    }
+    if (full.length === 0) {
+      this.setState('regenerate', 5);
+      return;
+    }
+    this.tryUpgradeList(full, 'barracks', 0.5);
+    this.reinforceList(full, own.filter((b) => b.type === 'lab'), 0.9);
+    this.reinforceList(full, own.filter((b) => b.type === 'fort'), 0.3);
+
+    const avg = this.getFactionSums()[this.color] / Math.max(1, own.length);
+    const tgt = this.scoreAndPickTarget(full[0], this.otherBuildings(), avg);
+    if (tgt) {
+      for (const src of full) {
+        this.safeSend(src, tgt, 0.8);
+      }
+    }
+  }
+}
+
+class BossBot extends BaseBot {
+  private bossId: string | null = null;
+  private roared = false;
+
+  protected override evaluate(): void {
+    if (!this.bossId) {
+      const b = this.sim.buildings.find((x) => x.type === 'boss');
+      this.bossId = b ? b.id : null;
+    }
+    const boss = this.bossId ? this.sim.buildingMap.get(this.bossId) : null;
+    if (boss && boss.owner === this.color) {
+      this.setState('think', 15);
+    } else {
+      this.setState('rage', 10);
+    }
+  }
+
+  protected override think(): void {
+    const boss = this.bossId ? this.sim.buildingMap.get(this.bossId) : null;
+    if (!boss || boss.owner !== this.color) {
+      this.setState('rage', 10);
+      return;
+    }
+    if (!this.roared) {
+      this.roared = true;
+      this.sim.events.push({ type: 'boss_idle', x: boss.x, y: boss.y, owner: this.color });
+      return;
+    }
+
+    const own = [...this.ownBuildings()].sort(
+      (a, b) => this.sim.pathfinder.getDistance(a, boss) - this.sim.pathfinder.getDistance(b, boss),
+    );
+    for (const l of own.filter((b) => b.type === 'lab')) {
+      this.operateLab(l);
+    }
+    for (const b of own) {
+      if (b.id === boss.id || b.infected || b.n >= b.capacity) continue;
+      const pred = this.predictedNetAfterEta(b);
+      if (pred.color !== this.color || pred.n < b.capacity) {
+        const need = Math.max(0, b.capacity - b.n);
+        this.safeSend(boss, b, need / Math.max(1, boss.n));
+      }
+      if (boss.n < boss.capacity * 0.3) break;
+    }
+    if (boss.n > boss.capacity * 0.3) {
+      this.setState('expand', 10);
+    }
+  }
+}
+
+class StoryBot extends BaseBot {
+  protected override evaluate(): void {
+    this.setState('think', 10);
+  }
+  protected override think(): void {
+    this.expand();
+  }
+}
+
+export class AIManager {
+  private readonly sim: GameSimulation;
+  private readonly bots: BaseBot[] = [];
+
+  constructor(sim: GameSimulation) {
+    this.sim = sim;
+    for (const def of sim.level.bots) {
+      this.bots.push(this.createBot(def.type, def.color));
+    }
+  }
+
+  private createBot(type: BotType, color: FactionColor): BaseBot {
+    switch (type) {
+      case 'easy':
+        return new EasyBot(this.sim, color);
+      case 'expand':
+        return new ExpandBot(this.sim, color);
+      case 'defense':
+        return new DefenseBot(this.sim, color);
+      case 'lab':
+        return new LabBot(this.sim, color);
+      case 'smart':
+        return new SmartBot(this.sim, color);
+      case 'boss':
+        return new BossBot(this.sim, color);
+      case 'story':
+        return new StoryBot(this.sim, color);
+    }
+  }
+
+  public update(dt: number): void {
+    if (this.sim.elapsedTime <= AI_START_DELAY) {
+      return;
+    }
+    for (let i = this.bots.length - 1; i >= 0; i--) {
+      const bot = this.bots[i];
+      const alive =
+        this.sim.buildings.some((b) => b.owner === bot.color) ||
+        this.sim.units.some((u) => u.owner === bot.color && u.n > 0);
+      if (!alive) {
+        this.bots.splice(i, 1);
+        continue;
+      }
+      bot.update(dt);
+    }
+  }
+}
