@@ -1611,6 +1611,38 @@ function achievementsProbe(G) {
   return { tableOk, count: G.ACHIEVEMENTS.length, rows, campaign, endings, commanderBoundary };
 }
 
+function skipProbe(G) {
+  const store = new G.SaveStore({ storage: fakeStorage() });
+  store.setSandboxUnlock(false);
+  const can = {
+    l11: store.canSkip('l11'),
+    l45: store.canSkip('l45'),
+    l75: store.canSkip('l75'),
+    story: store.canSkip('story'),
+    tokensFresh: store.skipTokens(),
+  };
+  const skipped = store.skipLevel('l11');
+  const afterSkip = {
+    tokens: store.skipTokens(),
+    skippedList: [...store.state.skipped],
+    sandboxOffL12Unlocked: store.isUnlocked('l12'),
+    sandboxOffL13Unlocked: store.isUnlocked('l13'),
+    topScores: { ...store.state.topScores },
+    reskip: store.canSkip('l11'),
+  };
+  store.recordVictory('l11', 100, 2, 60, 10);
+  const afterRefund = {
+    tokens: store.skipTokens(),
+    skippedList: [...store.state.skipped],
+    topScore: store.state.topScores.l11,
+    stars: store.state.bestStars.l11,
+    completedSkip: store.canSkip('l11'),
+  };
+  const exhausted = new G.SaveStore({ storage: fakeStorage() });
+  for (const id of ['l20', 'l21', 'l22', 'l23', 'l24']) exhausted.skipLevel(id);
+  return { can, skipped, afterSkip, afterRefund, exhausted: { tokens: exhausted.skipTokens(), canL25: exhausted.canSkip('l25'), valid: exhausted.skipLevel('l25') } };
+}
+
 function fakeStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
   return {
@@ -1781,6 +1813,8 @@ async function main() {
   console.log(`levelStats ${JSON.stringify(levelStats)}`);
   const achievements = achievementsProbe(G);
   console.log(`achievements ${JSON.stringify(achievements)}`);
+  const skipStore = skipProbe(G);
+  console.log(`skipStore ${JSON.stringify(skipStore)}`);
   const leadingLab = leadingLabUpgradeProbe(G);
   console.log(`leadingLab l14 ${JSON.stringify(leadingLab)}`);
   const fallingLab = fallingLabFreezeProbe(G);
@@ -1902,6 +1936,32 @@ async function main() {
     if (!voronoi.redMatches || !voronoi.blackMatches || !voronoi.blueMatches || !voronoi.disjoint || voronoi.partitionTotal !== voronoi.neutralTotal) failures.push(`voronoi l21=${JSON.stringify(voronoi)} expected disjoint closest-leader partition of all neutrals`);
     if (!voronoi.frozenAfterRecolor || !voronoi.matchesLevelStartAfterRecolor || !voronoi.recolorWouldChange) failures.push(`voronoi freeze=${JSON.stringify(voronoi)} expected partition frozen at first computation (AS3 class_178 cache) despite leader recoloring and elapsed time, still matching level-start owners, where recomputation from current owners would differ`);
     if (!strength.allMatch) failures.push(`buildingStrength=${JSON.stringify(strength)} expected AS3 formula from buildings.json (neutral n*def, else min(cap,n+prod*5)*def)`);
+    if (
+      !(
+        skipStore.can.l11 === true &&
+        skipStore.can.l45 === false &&
+        skipStore.can.l75 === false &&
+        skipStore.can.story === false &&
+        skipStore.can.tokensFresh === 5 &&
+        skipStore.skipped === true &&
+        skipStore.afterSkip.tokens === 4 &&
+        skipStore.afterSkip.skippedList.join(',') === 'l11' &&
+        skipStore.afterSkip.sandboxOffL12Unlocked === true &&
+        skipStore.afterSkip.sandboxOffL13Unlocked === false &&
+        Object.keys(skipStore.afterSkip.topScores).length === 0 &&
+        skipStore.afterSkip.reskip === false &&
+        skipStore.afterRefund.tokens === 5 &&
+        skipStore.afterRefund.skippedList.length === 0 &&
+        skipStore.afterRefund.topScore === 100 &&
+        skipStore.afterRefund.stars === 2 &&
+        skipStore.afterRefund.completedSkip === false &&
+        skipStore.exhausted.tokens === 0 &&
+        skipStore.exhausted.canL25 === false &&
+        skipStore.exhausted.valid === false
+      )
+    ) {
+      failures.push(`skipStore=${JSON.stringify(skipStore)} expected: 5 tokens, skip l11 -> 4 tokens + l12 unlocked (gating on) + no score recorded, victory refunds to 5 with stars, l45/l75/story/completed never skippable, 0 tokens blocks further skips`);
+    }
     if (
       !(
         achievements.tableOk &&

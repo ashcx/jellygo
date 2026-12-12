@@ -3,7 +3,7 @@ import buildingsRaw from './data/buildings.json';
 import levelsRaw from './data/levels.json';
 import { AIManager } from './game/ai';
 import { SoundManager } from './game/audio';
-import { achievementById, evaluateUnlocks } from './game/achievements';
+import { achievementById, endingForVictory, evaluateUnlocks } from './game/achievements';
 import { SaveStore } from './game/save';
 import { GameSimulation } from './game/simulation';
 import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, WeaponType } from './game/types';
@@ -109,8 +109,10 @@ async function boot(): Promise<void> {
     recordedSim = sim;
     const snap = sim.getSnapshot();
     if (sim.status === 'victory') {
+      const ending = endingForVictory(sim.level.id, save.state.achievements);
       save.recordVictory(sim.level.id, snap.score, snap.stars, snap.elapsedTime, snap.factionTotals.blue);
       collectUnlocks(sim.level.id);
+      if (ending) hud?.setEndingOnNextVictory(true);
     } else {
       save.recordDefeat(snap.elapsedTime, snap.factionTotals.blue);
     }
@@ -185,6 +187,7 @@ async function boot(): Promise<void> {
       hud.setSandboxUnlock(save.state.sandboxUnlock);
     },
     onErrorSound: () => audio.play('button_error', 0.5),
+    onSkipLevel: () => handleSkipLevel(),
     onSelectAll: () => input.selectAllProducers(),
     onUpgradeBuilding: (b) => handleUpgrade(b),
     onTransformBuilding: (b, t) => handleTransform(b, t),
@@ -216,6 +219,16 @@ async function boot(): Promise<void> {
   function toggleSpeed(): void {
     speed = speed === 1 ? 2 : 1;
     hud.setSpeed(speed);
+  }
+
+  function handleSkipLevel(): void {
+    const levelId = sim.level.id;
+    processAchievements();
+    if (!save.skipLevel(levelId)) {
+      audio.play('button_error', 0.5);
+      return;
+    }
+    void loadLevel(save.nextSuggestedLevel(levelId, true));
   }
 
   function handleUpgrade(b: BuildingEntity): void {

@@ -1737,6 +1737,97 @@ async function main() {
     assert(s4lsBack, 'S4-T5 hats close did not return to level select');
     console.log('✓ S4-T5 pagination arrows + hats-from-level-select returns to level select');
 
+    // S4-T6 skip tokens, refund, ending screen (phone size)
+    await client.setViewport(852, 393, true);
+    await client.eval(`localStorage.clear()`);
+    await reloadAndWait();
+    await client.setViewport(852, 393, true);
+    await client.eval(`window.__jellygo.loadLevel('l11')`);
+    await sleep(150);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(150);
+    const s4skipBtn = await client.eval(`document.querySelector('[data-act="skip-level"]')?.textContent ?? ''`);
+    assert(s4skipBtn.includes('5'), `S4-T6 pause skip button/tokens wrong: ${s4skipBtn}`);
+    await client.eval(`document.querySelector('[data-act="skip-level"]').click()`);
+    await sleep(250);
+    const s4skipped = await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      return {
+        level: window.__jellygo.getSim().level.id,
+        skipped: [...save.state.skipped],
+        topScores: { ...save.state.topScores },
+      };
+    })()`);
+    assert(s4skipped.level === 'l12' && s4skipped.skipped.join(',') === 'l11' && !('l11' in s4skipped.topScores),
+      `S4-T6 skip l11 wrong: ${JSON.stringify(s4skipped)}`);
+    console.log('✓ S4-T6 skip l11 from pause: tokens 5->4, advances to l12, no score recorded:', s4skipped);
+    await client.eval(`window.__jellygo.loadLevel('l11')`);
+    await sleep(150);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      for (const b of sim.buildings) b.owner = 'blue';
+      sim.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    await sleep(150);
+    const s4refund = await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      return {
+        skipped: [...save.state.skipped],
+        stars: save.state.bestStars.l11 ?? 0,
+        hasTop: 'l11' in save.state.topScores,
+      };
+    })()`);
+    assert(s4refund.skipped.length === 0 && s4refund.stars > 0 && s4refund.hasTop,
+      `S4-T6 refund on later victory wrong: ${JSON.stringify(s4refund)}`);
+    console.log('✓ S4-T6 l11 beaten later: token refunds to 5, stars+score recorded:', s4refund);
+    await client.eval(`window.__jellygo.loadLevel('l45')`);
+    await sleep(150);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(150);
+    const s4l45Skip = await client.eval(`Boolean(document.querySelector('[data-act="skip-level"]'))`);
+    assert(!s4l45Skip, 'S4-T6 l45 must not offer skip');
+    await client.eval(`document.querySelector('[data-act="resume"]').click()`);
+    await sleep(150);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      for (const b of sim.buildings) b.owner = 'blue';
+      sim.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    await sleep(200);
+    const s4ending = await client.eval(`(() => {
+      const modal = document.querySelector('.jg-ending-modal');
+      return {
+        present: Boolean(modal),
+        text: modal?.textContent ?? '',
+        king: window.__jellygo.getSave().state.achievements.includes('King'),
+      };
+    })()`);
+    assert(s4ending.present && s4ending.king && s4ending.text.includes('Jellies produced') && s4ending.text.includes('Score') && s4ending.text.includes('Time'),
+      `S4-T6 first l45 victory ending wrong: ${JSON.stringify(s4ending).slice(0, 300)}`);
+    console.log('✓ S4-T6 first l45 victory routes to ending modal with lifetime stats (King unlocked)');
+    await client.screenshot(path.join(SHOT_DIR, 'ending.png'));
+    await client.eval(`document.querySelector('.jg-ending-btn').click()`);
+    await sleep(200);
+    const s4endingClose = await client.eval(`Boolean(document.querySelector('.jg-levels-modal'))`);
+    assert(s4endingClose, 'S4-T6 ending close did not open level select');
+    await client.eval(`window.__jellygo.loadLevel('l45')`);
+    await sleep(150);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      for (const b of sim.buildings) b.owner = 'blue';
+      sim.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    await sleep(150);
+    const s4secondBeat = await client.eval(`(() => ({
+      victory: Boolean(document.querySelector('.jg-victory-card')),
+      ending: Boolean(document.querySelector('.jg-ending-modal')),
+    }))()`);
+    assert(s4secondBeat.victory && !s4secondBeat.ending, `S4-T6 subsequent l45 beat must show normal victory: ${JSON.stringify(s4secondBeat)}`);
+    console.log('✓ S4-T6 subsequent l45 beat shows normal victory only:', s4secondBeat);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');
