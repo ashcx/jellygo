@@ -29,6 +29,7 @@ async function loadGame() {
     [
       `export { GameSimulation } from ${JSON.stringify(path.join(ROOT, 'src/game/simulation.ts'))};`,
       `export { AIManager } from ${JSON.stringify(path.join(ROOT, 'src/game/ai.ts'))};`,
+      `export { PathFinder, buildingStrength } from ${JSON.stringify(path.join(ROOT, 'src/game/pathfinding.ts'))};`,
       `export { pruneSelectionState } from ${JSON.stringify(path.join(ROOT, 'src/ui/inputController.ts'))};`,
       '',
     ].join('\n'),
@@ -693,6 +694,110 @@ function friendlyHitProbe(G) {
   };
 }
 
+function segIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const cdx = dx - cx;
+  const cdy = dy - cy;
+  const denom = abx * cdy - cdx * aby;
+  if (denom === 0) return false;
+  const t = (-aby * (ax - cx) + abx * (ay - cy)) / denom;
+  const u = (cdx * (ay - cy) - cdy * (ax - cx)) / denom;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+function centralityProbe(G, levelId) {
+  const { sim, level } = makeSim(G, levelId, 11001);
+  const nodes = [
+    ...level.buildings.map((b) => ({ id: b.id, x: b.x, y: b.y })),
+    ...(level.waypoints || []).map((w, i) => ({ id: `wp_${i}`, x: w.x, y: w.y })),
+  ];
+  const expectedSum = new Map();
+  for (const a of nodes) {
+    let sum = 0;
+    for (const b of nodes) {
+      if (a.id === b.id) continue;
+      const blocked = (level.walls || []).some((w) => segIntersect(a.x, a.y, b.x, b.y, w.x1, w.y1, w.x2, w.y2));
+      sum += blocked ? 100000 : Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    expectedSum.set(a.id, sum);
+  }
+  const expectedOrder = level.buildings
+    .map((b) => b.id)
+    .sort((x, y) => expectedSum.get(x) - expectedSum.get(y));
+  const actualOrder = sim.pathfinder.sortByCentrality(sim.buildings).map((b) => b.id);
+  const sumsMatch = level.buildings.every((b) => Math.abs(sim.pathfinder.centralitySum(b.id) - expectedSum.get(b.id)) < 1e-9);
+  const descending = sim.pathfinder.sortByCentrality(sim.buildings, true).map((b) => b.id);
+  return {
+    levelId,
+    walls: (level.walls || []).length,
+    orderMatches: JSON.stringify(actualOrder) === JSON.stringify(expectedOrder),
+    descendingIsReverse: JSON.stringify(descending) === JSON.stringify([...expectedOrder].reverse()),
+    sumsMatch,
+    actualOrder,
+    expectedOrder,
+  };
+}
+
+function voronoiProbe(G) {
+  const { sim, level } = makeSim(G, 'l21', 11001);
+  const ai = makeAi(G, sim, 11002);
+  const leaders = level.buildings.filter((b) => b.owner !== 'neutral');
+  const expected = { red: [], black: [], blue: [] };
+  for (const n of level.buildings.filter((b) => b.owner === 'neutral')) {
+    let best = null;
+    let bestDist = Number.MAX_VALUE;
+    for (const leader of leaders) {
+      const d = Math.hypot(leader.x - n.x, leader.y - n.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = leader;
+      }
+    }
+    if (best && expected[best.owner]) expected[best.owner].push(n.id);
+  }
+  const actual = {};
+  for (const color of ['red', 'black', 'blue']) {
+    actual[color] = ai.getClosestNeutralBuildings(color).map((b) => b.id).sort();
+  }
+  const redBlack = [...actual.red, ...actual.black];
+  return {
+    expected: { red: [...expected.red].sort(), black: [...expected.black].sort(), blue: [...expected.blue].sort() },
+    actual,
+    redMatches: JSON.stringify(actual.red) === JSON.stringify([...expected.red].sort()),
+    blackMatches: JSON.stringify(actual.black) === JSON.stringify([...expected.black].sort()),
+    blueMatches: JSON.stringify(actual.blue) === JSON.stringify([...expected.blue].sort()),
+    disjoint: new Set(redBlack).size === redBlack.length,
+    partitionTotal: redBlack.length + actual.blue.length,
+    neutralTotal: level.buildings.filter((b) => b.owner === 'neutral').length,
+  };
+}
+
+function buildingStrengthProbe(G) {
+  const { sim } = makeSim(G, 'l21', 11001);
+  const cfgOf = (b) => G.buildings[b.type].find((c) => c.level === b.level);
+  const as3 = (b) => {
+    const cfg = cfgOf(b);
+    const prod = cfg.production;
+    const def = cfg.defense;
+    const base = b.owner === 'neutral' ? b.n : Math.min(cfg.capacity, b.n + prod * 5);
+    return base * def;
+  };
+  const cases = [];
+  const neutralFort = sim.buildings.find((b) => b.owner === 'neutral' && b.type === 'fort');
+  cases.push({ name: 'neutralFort', id: neutralFort.id, actual: G.buildingStrength(neutralFort), expected: as3(neutralFort) });
+  const redBarracks = sim.buildings.find((b) => b.owner === 'red' && b.type === 'barracks');
+  redBarracks.n = 10;
+  redBarracks.bonusProduction = 0;
+  redBarracks.bonusDefense = 0;
+  cases.push({ name: 'redBarracksN10', id: redBarracks.id, actual: G.buildingStrength(redBarracks), expected: as3(redBarracks) });
+  const blackBarracks = sim.buildings.find((b) => b.owner === 'black' && b.type === 'barracks');
+  blackBarracks.n = 3;
+  blackBarracks.infected = true;
+  cases.push({ name: 'blackBarracksInfectedN3', id: blackBarracks.id, actual: G.buildingStrength(blackBarracks), expected: as3(blackBarracks) });
+  return { cases, allMatch: cases.every((c) => c.actual === c.expected) };
+}
+
 function l40PassiveProbe(G, seed) {
   const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
@@ -781,6 +886,14 @@ async function main() {
   console.log(`friendlyHit ${JSON.stringify(friendlyHit)}`);
   const staleSelection = staleSelectionProbe(G);
   console.log(`staleSelection ${JSON.stringify(staleSelection)}`);
+  const centrality = centralityProbe(G, 'l19');
+  console.log(`centrality l19 walls=${centrality.walls} orderMatches=${centrality.orderMatches} descendingIsReverse=${centrality.descendingIsReverse} sumsMatch=${centrality.sumsMatch} actualOrder=${centrality.actualOrder.join(',')}`);
+  const centralityNoWalls = centralityProbe(G, 'l21');
+  console.log(`centrality l21 walls=${centralityNoWalls.walls} orderMatches=${centralityNoWalls.orderMatches} sumsMatch=${centralityNoWalls.sumsMatch}`);
+  const voronoi = voronoiProbe(G);
+  console.log(`voronoi l21 redMatches=${voronoi.redMatches} blackMatches=${voronoi.blackMatches} blueMatches=${voronoi.blueMatches} disjoint=${voronoi.disjoint} partition=${voronoi.partitionTotal}/${voronoi.neutralTotal} actual=${JSON.stringify(voronoi.actual)} expected=${JSON.stringify(voronoi.expected)}`);
+  const strength = buildingStrengthProbe(G);
+  console.log(`buildingStrength ${JSON.stringify(strength)}`);
   const passive = l40PassiveProbe(G);
   console.log(`l40 passive-blue symptom enemiesKilled=${passive.enemiesKilled} status=${passive.status} elapsed=${passive.elapsedTime} (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)`);
 
@@ -837,6 +950,10 @@ async function main() {
     if (!(avoidance.fort.minDist > avoidance.fort.obstacleRadius * 0.8)) failures.push(`avoidance fort minDist=${avoidance.fort.minDist} expected > ${avoidance.fort.obstacleRadius * 0.8} (no sprite overlap)`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
     if (!staleSelection.freshKept || !staleSelection.capturedPruned || !staleSelection.busyPruned || !staleSelection.peekCapturedPruned) failures.push(`staleSelection=${JSON.stringify(staleSelection)} expected fresh kept (incl. chain), captured/busy pruned (incl. chain), peek-on-captured pruned (S2-T2)`);
+    if (!centrality.orderMatches || !centrality.sumsMatch || !centrality.descendingIsReverse) failures.push(`centrality l19=${JSON.stringify(centrality)} expected ascending order and sums recomputed from raw LOS matrix (100000 blocked)`);
+    if (!centralityNoWalls.orderMatches || !centralityNoWalls.sumsMatch) failures.push(`centrality l21=${JSON.stringify(centralityNoWalls)} expected Euclidean LOS sums on wall-free map`);
+    if (!voronoi.redMatches || !voronoi.blackMatches || !voronoi.blueMatches || !voronoi.disjoint || voronoi.partitionTotal !== voronoi.neutralTotal) failures.push(`voronoi l21=${JSON.stringify(voronoi)} expected disjoint closest-leader partition of all neutrals`);
+    if (!strength.allMatch) failures.push(`buildingStrength=${JSON.stringify(strength)} expected AS3 formula from buildings.json (neutral n*def, else min(cap,n+prod*5)*def)`);
     if (friendlyHit.friendlySent <= 0 || friendlyHit.friendlyGain !== friendlyHit.friendlySent || friendlyHit.friendlyHits !== 0) failures.push(`friendlyHit=${JSON.stringify(friendlyHit)} expected reinforcement gain=sent with 0 hit events (S2-T6)`);
     if (!(friendlyHit.enemyHits >= 1)) failures.push(`friendlyHit control=${JSON.stringify(friendlyHit)} expected enemy arrival to emit hit events (S2-T6 probe control)`);
   }

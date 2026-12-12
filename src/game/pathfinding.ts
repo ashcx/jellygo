@@ -28,6 +28,13 @@ export function dist2D(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(bx - ax, by - ay);
 }
 
+export function buildingStrength(b: BuildingEntity, secs = 5): number {
+  const prod = b.baseProduction + b.bonusProduction;
+  const def = b.baseDefense + b.bonusDefense;
+  const base = b.owner === 'neutral' ? b.n : Math.min(b.capacity, b.n + prod * secs);
+  return base * def;
+}
+
 /** Floyd-Warshall waypoint pathfinder matching package_11/class_170.as. */
 export class PathFinder {
   private readonly walls: WallSegment[];
@@ -35,6 +42,7 @@ export class PathFinder {
   private readonly nodeIndex = new Map<string, number>();
   private readonly distMatrix: number[][] = [];
   private readonly nextMatrix: number[][] = [];
+  private readonly centrality: number[] = [];
   public readonly hasWalls: boolean;
 
   constructor(buildings: BuildingEntity[], waypoints: Point2D[], walls: WallSegment[]) {
@@ -52,9 +60,34 @@ export class PathFinder {
       this.nodes.push({ id, x: wp.x, y: wp.y, isBuilding: false });
     }
 
+    this.computeCentrality();
     if (this.hasWalls) {
       this.buildGraph();
     }
+  }
+
+  private computeCentrality(): void {
+    const n = this.nodes.length;
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let j = 0; j < n; j++) {
+        if (i === j) continue;
+        const a = this.nodes[i];
+        const b = this.nodes[j];
+        sum += this.isLineClear(a.x, a.y, b.x, b.y) ? dist2D(a.x, a.y, b.x, b.y) : 100000;
+      }
+      this.centrality[i] = sum;
+    }
+  }
+
+  public centralitySum(nodeId: string): number {
+    const i = this.nodeIndex.get(nodeId);
+    return i === undefined ? 0 : this.centrality[i];
+  }
+
+  public sortByCentrality(list: BuildingEntity[], descending = false): BuildingEntity[] {
+    const sign = descending ? -1 : 1;
+    return [...list].sort((a, b) => sign * (this.centralitySum(a.id) - this.centralitySum(b.id)));
   }
 
   public isLineClear(ax: number, ay: number, bx: number, by: number): boolean {
