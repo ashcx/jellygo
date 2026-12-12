@@ -40,7 +40,7 @@ Nothing.
   - Accept: **Given** `npm run test:sim`, **when** it runs offline, **then** it finishes in under 5s, exits 0 in `--baseline` mode listing each known defect with its measured value, and exits 1 without `--baseline` while Sprint 1 defects remain.
   - Verify: `npm run test:sim -- --baseline` → exit 0 and output contains `l22`, `enemiesKilled`, `weapon_unloaded`. (`--seed-check` at this point is expected to fail and is recorded as such; it must pass before S0-T3 ticks.)
   - Evidence: `docs/sprint-evidence/sprint-0/t2.txt`
-- [ ] **S0-T3 — Inject seeded RNG through sim and AI** (route: refactoring)
+- [x] **S0-T3 — Inject seeded RNG through sim and AI** (route: refactoring)
   - Files: `src/game/types.ts`, `src/game/simulation.ts`, `src/game/ai.ts` (may write)
   - Shape: `export type Rng = () => number` in `types.ts`; optional constructor params `rng: Rng = Math.random` on `GameSimulation` and `AIManager`; every `Math.random()` in those two files routes through it (jiggle phase, bonus spawn/type, bot intervals/picks). Renderer `Math.random()` stays unseeded and out of scope.
   - Accept: **Given** one global stub replacing `Math.random` with a throwing function, **when** sim+AI run 60s on `l40`, **then** no throw occurs and two runs with the same seed produce byte-identical `getSnapshot()` JSON.
@@ -107,3 +107,7 @@ Baseline commit on `main` (261 files plus evidence after amend) with `.gitignore
 ### 2026-12-13 — S0-T2 done
 
 Added `scripts/test_sim_ai.mjs` (esbuild bundle at runtime, mulberry32, 1/60 steps, no network/DOM) plus `test:sim` script. `--baseline` exits 0 listing Sprint 1 defects with measured values: routing 32/466 failures (l22=10, l54=10 measured; review had l54=12 with its method unspecified), `enemiesKilled` synthetic 13, lab events `[weapon_unloaded, weapon_fired]`, l1/l2/l8 lockout costs 20/5/15 with canUpgrade true, tutorial bonus created on l2, score 21 at t=20.9 (AS3 20), l40 passive symptom >0 (nondeterministic pre-T3). Strict mode exits 1 on the same defects. `--seed-check` fails pre-T3 as expected (stub throw). Verify: `npm run test:sim -- --baseline` → exit 0, output contains `l22`, `enemiesKilled`, `weapon_unloaded`, elapsedMs <5000. Evidence: `docs/sprint-evidence/sprint-0/t2.txt`. Next: S0-T3.
+
+### 2026-12-13 — S0-T3 done
+
+`Rng` type in `types.ts`; `GameSimulation` and `AIManager` take optional `rng = Math.random`, threaded to every bot; all sim/AI `Math.random()` sites (jiggle, bonus spawn/type, bot intervals/picks) route through it. Renderer untouched, defaults preserve behavior for `main.ts`. Verify: `npm run test:sim -- --seed-check` → `seed-check ok` (twice), `npm run test:sim -- --baseline` → exit 0, `npx tsc --noEmit` → 0. Evidence: `docs/sprint-evidence/sprint-0/t3.txt`. Next: S0-T4.

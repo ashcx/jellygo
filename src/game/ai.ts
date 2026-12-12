@@ -1,5 +1,5 @@
 import { AI_START_DELAY, DECAY_RATE, GameSimulation } from './simulation';
-import type { BotType, BuildingEntity, FactionColor, WeaponType } from './types';
+import type { BotType, BuildingEntity, FactionColor, Rng, WeaponType } from './types';
 
 interface IncomingPrediction {
   color: FactionColor;
@@ -9,16 +9,18 @@ interface IncomingPrediction {
 
 abstract class BaseBot {
   protected readonly sim: GameSimulation;
+  protected readonly rng: Rng;
   public readonly color: FactionColor;
   private timer = 0;
   private interval = 0.5;
   protected state: 'evaluate' | 'think' | 'expand' | 'regenerate' | 'rage' = 'evaluate';
   private stateDuration = 0;
 
-  constructor(sim: GameSimulation, color: FactionColor) {
+  constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random) {
     this.sim = sim;
+    this.rng = rng;
     this.color = color;
-    this.interval = 0.5 + (Math.random() - 0.5) * 0.25;
+    this.interval = 0.5 + (this.rng() - 0.5) * 0.25;
   }
 
   public update(dt: number): void {
@@ -298,10 +300,10 @@ abstract class BaseBot {
     if (this.isFallingBehind(0.6)) {
       w = 'capture';
     } else if (largestAny && largestAny.n >= 40) {
-      w = Math.random() < 0.5 ? 'capture' : 'infect';
+      w = this.rng() < 0.5 ? 'capture' : 'infect';
     } else {
       const all: WeaponType[] = ['freeze', 'infect', 'capture'];
-      w = all[Math.floor(Math.random() * all.length)];
+      w = all[Math.floor(this.rng() * all.length)];
     }
     if (!this.sim.isWeaponAvailable(lab, w)) {
       if (w === 'capture' && this.sim.isWeaponAvailable(lab, 'infect')) return 'infect';
@@ -439,14 +441,14 @@ class EasyBot extends BaseBot {
   protected override think(): void {
     const own = this.ownBuildings();
     if (own.length === 0) return;
-    if (Math.random() < 0.8) return;
+    if (this.rng() < 0.8) return;
     if (this.sim.units.some((u) => u.owner === this.color)) return;
 
     const producers = own.filter((b) => b.type === 'barracks' || b.type === 'house');
     const src = this.largest(producers);
     if (!src) return;
 
-    if (Math.random() < 0.2) {
+    if (this.rng() < 0.2) {
       if (src.type === 'house') this.sim.transformBuilding(src, 'barracks');
       else this.sim.upgradeBuilding(src);
       return;
@@ -456,7 +458,7 @@ class EasyBot extends BaseBot {
     if (lab) {
       if (lab.labState === 'idle') {
         const ws: WeaponType[] = ['freeze', 'infect', 'capture'];
-        this.sim.startLabWeapon(lab, ws[Math.floor(Math.random() * ws.length)]);
+        this.sim.startLabWeapon(lab, ws[Math.floor(this.rng() * ws.length)]);
       } else if (lab.labState === 'loaded') {
         if (this.readyLabTimer === 0) this.readyLabTimer = this.sim.elapsedTime;
         if (this.sim.elapsedTime - this.readyLabTimer > 30) {
@@ -497,7 +499,7 @@ class ExpandBot extends BaseBot {
     } else {
       this.noGrowthCount++;
     }
-    if (Math.random() < 0.3) {
+    if (this.rng() < 0.3) {
       this.tryUpgradeList(this.ownBuildings(), 'barracks');
     } else {
       this.expand();
@@ -742,10 +744,12 @@ class StoryBot extends BaseBot {
 
 export class AIManager {
   private readonly sim: GameSimulation;
+  private readonly rng: Rng;
   private readonly bots: BaseBot[] = [];
 
-  constructor(sim: GameSimulation) {
+  constructor(sim: GameSimulation, rng: Rng = Math.random) {
     this.sim = sim;
+    this.rng = rng;
     for (const def of sim.level.bots) {
       this.bots.push(this.createBot(def.type, def.color));
     }
@@ -754,19 +758,19 @@ export class AIManager {
   private createBot(type: BotType, color: FactionColor): BaseBot {
     switch (type) {
       case 'easy':
-        return new EasyBot(this.sim, color);
+        return new EasyBot(this.sim, color, this.rng);
       case 'expand':
-        return new ExpandBot(this.sim, color);
+        return new ExpandBot(this.sim, color, this.rng);
       case 'defense':
-        return new DefenseBot(this.sim, color);
+        return new DefenseBot(this.sim, color, this.rng);
       case 'lab':
-        return new LabBot(this.sim, color);
+        return new LabBot(this.sim, color, this.rng);
       case 'smart':
-        return new SmartBot(this.sim, color);
+        return new SmartBot(this.sim, color, this.rng);
       case 'boss':
-        return new BossBot(this.sim, color);
+        return new BossBot(this.sim, color, this.rng);
       case 'story':
-        return new StoryBot(this.sim, color);
+        return new StoryBot(this.sim, color, this.rng);
     }
   }
 

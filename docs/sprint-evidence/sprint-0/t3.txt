@@ -1,0 +1,41 @@
+S0-T3 evidence
+== grep Math.random in sim/ai (only constructor defaults remain) ==
+src/game/simulation.ts:86:  constructor(level: LevelData, buildingsConfig: BuildingsConfigMap, playerHat = '', rng: Rng = Math.random) {
+src/game/ai.ts:19:  constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random) {
+src/game/ai.ts:750:  constructor(sim: GameSimulation, rng: Rng = Math.random) {
+== npx tsc --noEmit ==
+tsc_exit=0
+== npm run test:sim -- --seed-check (twice) ==
+
+> jellygo-modern@0.1.0 test:sim
+> node scripts/test_sim_ai.mjs --seed-check
+
+seed-check ok
+seed-check elapsedMs=44
+seed1_exit=0
+
+> jellygo-modern@0.1.0 test:sim
+> node scripts/test_sim_ai.mjs --seed-check
+
+seed-check ok
+seed-check elapsedMs=43
+seed2_exit=0
+== npm run test:sim -- --baseline ==
+
+> jellygo-modern@0.1.0 test:sim
+> node scripts/test_sim_ai.mjs --baseline
+
+routing pairs=466 totalPairs=466 wallLevels=36 failures=32
+routing byLevel l22=10 l54=10
+routing failedPairs=l14:l14_b6->l14_b8,l19:l19_b5->l19_b2,l19:l19_b5->l19_b8,l19:l19_b5->l19_b9,l22:l22_b2->l22_b1,l22:l22_b2->l22_b3,l22:l22_b2->l22_b5,l22:l22_b2->l22_b6,l22:l22_b2->l22_b7,l22:l22_b2->l22_b8,l22:l22_b2->l22_b9,l22:l22_b2->l22_b10,l22:l22_b2->l22_b11,l22:l22_b2->l22_b12,l30:l30_b2->l30_b1,l30:l30_b2->l30_b10,l47:l47_b6->l47_b8,l51:l51_b5->l51_b2,l51:l51_b5->l51_b8,l51:l51_b5->l51_b9,l54:l54_b2->l54_b1,l54:l54_b2->l54_b3,l54:l54_b2->l54_b5,l54:l54_b2->l54_b6,l54:l54_b2->l54_b7,l54:l54_b2->l54_b8,l54:l54_b2->l54_b9,l54:l54_b2->l54_b10,l54:l54_b2->l54_b11,l54:l54_b2->l54_b12,l61:l61_b2->l61_b1,l61:l61_b2->l61_b10
+enemiesKilled synthetic total=13 sub=[{"name":"red->green capture synthetic adjacent (blue uninvolved)","enemiesKilled":3,"greenOwner":"red","greenN":47},{"name":"red->neutral failed attack synthetic adjacent (blue uninvolved)","enemiesKilled":10,"neutralOwner":"neutral","neutralN":90}]
+labFire spent=25 events=["weapon_unloaded","weapon_fired"] foeOwner=neutral foeFrozen=true labState=idle
+lockout [{"levelId":"l1","found":true,"buildingId":"l1_b2","type":"barracks","level":2,"upgradeCost":20,"canUpgrade":true},{"levelId":"l2","found":true,"buildingId":"l2_b3","type":"barracks","level":0,"upgradeCost":5,"canUpgrade":true},{"levelId":"l8","found":true,"buildingId":"l8_b2","type":"lab","level":0,"upgradeCost":15,"canUpgrade":true}]
+tutorialBonus {"levelId":"l2","tutorialCid":683,"created":1,"bonusState":"waiting_capture","bonusStat":"production"}
+scoreRounding elapsed=20.9 flooredT=20 score=21 expectedAs3=20
+l40 passive-blue symptom enemiesKilled=33 status=playing elapsed=60 (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)
+elapsedMs=188
+baseline known-defects (expected-fail list for Sprint 1): routing, enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom
+baseline ok
+baseline_exit=0
+Notes: Rng exported from types.ts; GameSimulation(level,config,playerHat='',rng=Math.random); AIManager(sim,rng=Math.random) passes rng to every bot; all sim/ai Math.random() call sites route through this.rng(). Renderer Math.random untouched per shape. Default behavior unchanged for main.ts callers passing no rng.
