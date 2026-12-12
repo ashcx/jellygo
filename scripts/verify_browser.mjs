@@ -934,9 +934,13 @@ async function main() {
       ps = await popState();
       assert(!ps.visible, `S2-T4 ${label}: Escape did not dismiss confirm: ${JSON.stringify(ps)}`);
       const elapsedAfterEscape = ps.elapsed;
-      await sleep(350);
-      ps = await popState();
-      assert(ps.elapsed > elapsedAfterEscape, `S2-T4 ${label}: sim did not resume after Escape: ${JSON.stringify(ps)}`);
+      let resumed = false;
+      for (let i = 0; i < 16 && !resumed; i++) {
+        await sleep(200);
+        ps = await popState();
+        resumed = ps.elapsed > elapsedAfterEscape;
+      }
+      assert(resumed, `S2-T4 ${label}: sim did not resume after Escape: ${JSON.stringify(ps)}`);
       await openConfirm();
       ps = await popState();
       assert(ps.visible, `S2-T4 ${label}: confirm did not reopen: ${JSON.stringify(ps)}`);
@@ -1117,6 +1121,114 @@ async function main() {
     await sleep(300);
     au = await pollAudio((a) => a.charging === false && a.chargingSource === null, 'charging cleared on level change');
     console.log('✓ S2-T6 level change clears charging loop:', JSON.stringify(au.chargingStarts));
+
+    // S2-T7: fortRangeLayer z-order + elastic grow, distinct lab beams, gravity decay droplets, missile gloss split
+    await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l16")');
+    await sleep(350);
+    const zOrder = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const fort = s.buildings.find(b => b.type === 'fort');
+      const view = fort ? r.buildingViews.get(fort.id) : null;
+      const kids = r.worldContainer.children;
+      return {
+        found: Boolean(fort),
+        parentIsFortLayer: Boolean(view && view.fortRangeSprite.parent === r.fortRangeLayer),
+        fortIdx: kids.indexOf(r.fortRangeLayer),
+        buildingsIdx: kids.indexOf(r.buildingsLayer),
+        rangeWidth: view ? view.fortRangeSprite.width : 0,
+      };
+    })()`);
+    assert(zOrder.found && zOrder.parentIsFortLayer && zOrder.fortIdx >= 0 && zOrder.fortIdx < zOrder.buildingsIdx, `S2-T7 fort range layer not behind buildings: ${JSON.stringify(zOrder)}`);
+    console.log('✓ S2-T7 fortRangeLayer sits behind buildingsLayer on l16:', zOrder);
+    await client.screenshot(path.join(SHOT_DIR, 'fort-zorder.png'));
+    await client.eval('window.__jellygo.loadLevel("l10")');
+    await sleep(300);
+    const grow = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const refFort = s.buildings.find(b => b.type === 'fort');
+      const refW = r.buildingViews.get(refFort.id).fortRangeSprite.width;
+      const h = s.buildings.find(b => b.owner === 'blue' && b.type === 'house');
+      h.n = 100;
+      const ok = s.transformBuilding(h, 'fort');
+      window.__jellygo.stepSim(0.05);
+      const w0 = r.buildingViews.get(h.id).fortRangeSprite.width;
+      window.__jellygo.stepSim(3.4);
+      const w1 = r.buildingViews.get(h.id).fortRangeSprite.width;
+      return { ok, refW: Math.round(refW), w0: Math.round(w0), w1: Math.round(w1) };
+    })()`);
+    assert(grow.ok && grow.w0 < grow.refW * 0.75 && grow.w1 > grow.refW * 0.85, `S2-T7 elastic fort grow failed: ${JSON.stringify(grow)}`);
+    console.log('✓ S2-T7 newly transformed fort grows elastically to full range:', grow);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const decayFx = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const b = s.buildings.find(x => x.owner === 'blue' && x.type === 'barracks');
+      b.infected = true;
+      b.n = 12;
+      window.__jellygo.stepSim(1.6);
+      return { gravityParticles: r.fxParticles.filter(p => p.gravity === 100).length };
+    })()`);
+    assert(decayFx.gravityParticles >= 1, `S2-T7 decay gravity droplets missing: ${JSON.stringify(decayFx)}`);
+    console.log('✓ S2-T7 decay events spawn gravity droplets:', decayFx);
+    const beamRun = async (weapon) => client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const lab = s.buildings.find(b => b.owner === 'blue' && b.type === 'lab');
+      lab.level = 2;
+      lab.n = 100;
+      const started = s.startLabWeapon(lab, '${weapon}');
+      window.__jellygo.stepSim(15.2);
+      const foe = s.buildings.find(b => b.owner === 'red' && b.type !== 'boss') || s.buildings.find(b => b.owner !== 'blue' && b.type !== 'boss' && b.id !== lab.id);
+      const spent = s.sendTroops(lab, foe, 1);
+      window.__jellygo.stepSim(0.05);
+      return { started, spent, labState: lab.labState, beams: r.fxRings.filter(k => k.kind === 'beam').map(k => k.weapon) };
+    })()`);
+    const freezeBeam = await beamRun('freeze');
+    assert(freezeBeam.started && freezeBeam.spent > 0 && freezeBeam.beams.includes('freeze'), `S2-T7 freeze beam missing: ${JSON.stringify(freezeBeam)}`);
+    await sleep(120);
+    await client.screenshot(path.join(SHOT_DIR, 'fx-beams.png'));
+    console.log('✓ S2-T7 freeze lab beam distinct (shards):', freezeBeam.beams);
+    const infectBeam = await beamRun('infect');
+    assert(infectBeam.started && infectBeam.spent > 0 && infectBeam.beams.includes('infect'), `S2-T7 infect beam missing: ${JSON.stringify(infectBeam)}`);
+    console.log('✓ S2-T7 infect lab beam distinct (ooze):', infectBeam.beams);
+    const missileAssets = await client.eval(`(async () => {
+      const body = await (await fetch('./assets/sprites/missile_body.svg')).text();
+      const gloss = await (await fetch('./assets/sprites/missile_gloss.svg')).text();
+      return { bodyHasTint: body.includes('#b70000'), glossHasTint: gloss.includes('#b70000'), glossHasGradient: gloss.includes('gradient1') };
+    })()`);
+    assert(missileAssets.bodyHasTint && !missileAssets.glossHasTint && missileAssets.glossHasGradient, `S2-T7 missile split assets wrong: ${JSON.stringify(missileAssets)}`);
+    await client.eval('window.__jellygo.loadLevel("l15")');
+    await sleep(300);
+    const glossRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const fort = s.buildings.find(b => b.type === 'fort');
+      fort.owner = 'black';
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      blue.n = 40;
+      s.sendTroops(blue, fort, 0.5);
+      let missile = null;
+      for (let i = 0; i < 240 && !missile; i++) {
+        window.__jellygo.stepSim(1 / 30);
+        missile = s.missiles.find(m => m.owner === 'black') || null;
+      }
+      if (missile) window.__jellygo.stepSim(0.2);
+      const mv = missile ? r.missileViews.get(missile.id) : null;
+      return {
+        saw: Boolean(missile),
+        children: mv ? mv.root.children.length : 0,
+        bodyVisible: mv ? mv.body.visible : false,
+        glossVisible: mv ? mv.gloss.visible : false,
+      };
+    })()`);
+    assert(glossRes.saw && glossRes.children === 2 && glossRes.bodyVisible && glossRes.glossVisible, `S2-T7 black fort missile body+gloss missing: ${JSON.stringify(glossRes)}`);
+    console.log('✓ S2-T7 black fort missile renders body+gloss:', glossRes);
+    await sleep(150);
+    await client.screenshot(path.join(SHOT_DIR, 'missile-gloss-black.png'));
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);

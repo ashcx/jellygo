@@ -66,7 +66,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
   - Accept: **Given** charge → switch weapon → pause → resume → fire on `l9`, **when** audio state is inspected, **then** exactly one charging source runs while charging and zero after fire/pause, across 20 rapid cycles; **given** friendly reinforcement, **then** no fight sound plays.
   - Verify: `node scripts/verify_browser.mjs` → charging-cycle scenario green (`chargingSource` null at end); `npm run test:sim` → no `hit` events for friendly arrivals.
   - Evidence: `docs/sprint-evidence/sprint-2/t6.txt`
-- [ ] **S2-T7 — FortRange layer, lab beams, gravity droplets, missile gloss** (route: visual-parity)
+- [x] **S2-T7 — FortRange layer, lab beams, gravity droplets, missile gloss** (route: visual-parity)
   - Files: `src/render/worldRenderer.ts`, `scripts/prepare_assets.py`, `public/assets/sprites/`, `scripts/verify_browser.mjs` (may write)
   - Shape: dedicated `fortRangeLayer` behind `buildingsLayer` (AS3 `class_128` index 1), cleared in `attachSimulation`; newly transformed forts grow range elastically over 3s (initial forts full-size). Lab fire FX distinct per weapon (freeze shards / infect ooze / capture beam) replacing the single generic beam. Decay and missile-hit particles get gravity (~100px/s²). Split `missile.svg` export into tinted body + white gloss so black-faction missiles stay readable.
   - Accept: **Given** `l16`, **when** rendered, **then** every fort range circle sits behind all building sprites; **given** a lab freeze fired, **then** the capture shows ice-shard FX distinct from infect ooze; **given** a black fort missile on `l15`, **then** body+gloss are both visible in the capture.
@@ -101,6 +101,9 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — S2-T7 FX layers
+Status: done. `fortRangeLayer` behind buildings with elastic grow on transform only; freeze/infect/capture beams distinct; decay and missile-hit particles fall at 100px/s²; `missile.svg` split into tinted body + white gloss (new `missile_body.svg`/`missile_gloss.svg` from prepare_assets, renderer stacks both). Verify: browser exit 0; `fort-zorder.png`, `fx-beams.png`, `missile-gloss-black.png` inspected. UI text scan across eight captures found no unintentional clipping/overlap/misalignment, so no text fixes were needed. Evidence: `docs/sprint-evidence/sprint-2/t7.txt`. Next: exit checks.
 
 ### 2026-12-13 — S2-T6 charging loop and sound hygiene
 Status: done. Charging state is derived every ticker frame (`SoundManager.update(sim, paused)`), counter deleted; friendly arrivals no longer emit `hit`; identical SFX debounced 70ms; `btn_over`/`building_over` wired on HUD/mouse hover. Verify: `test:sim` strict probe green (friendly 0 hits with gain=sent, enemy control hits ≥1); browser exit 0 covering charge → switch → pause → resume → 20 rapid cycles → loaded → fire → level change with `chargingSource` null at the end. Evidence: `docs/sprint-evidence/sprint-2/t6.txt`. Next: S2-T7.

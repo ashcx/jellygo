@@ -1,0 +1,11 @@
+S2-T7 fortRange layer, lab beams, gravity droplets, missile gloss
+
+Commands: python3 scripts/prepare_assets.py (exit 0; missile_body.svg carries the single #b70000 tint target, missile_gloss.svg carries only white gradients, no other asset churn); npx tsc --noEmit (0); npm run build (ok);
+JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs (exit 0)
+Design: dedicated `fortRangeLayer` in worldContainer before `buildingsLayer` (AS3 class_128 background index 1), cleared in attachSimulation; fort range sprites parented there; newly transformed forts grow from 0.01 with easeOutElastic over 3s (initial forts full-size via growStart=-1e9). Lab beams distinct per weapon: freeze = thin cyan beam + pale shards + gravity burst; infect = wide green beam + wobbling ooze droplets along the path + gravity burst; capture = existing wide beam + ring. Decay and missile-hit particles get gravity 100px/s^2. Missile split in prepare_assets (body/gloss SVGs); renderer builds per-owner tinted body + shared white gloss sprites.
+✓ S2-T7 fortRangeLayer behind buildingsLayer on l16 (parent + child-index assertions); fort-zorder.png inspected (range ring faint at the pre-existing 0.2 alpha, behind all building sprites)
+✓ S2-T7 elastic grow on l10 transform: refW 318, w0 3 just after transform, w1 318 after 3.4s
+✓ S2-T7 decay gravity droplets: 3 live gravity particles after decay tick
+✓ S2-T7 freeze beam [freeze] and infect beam [infect] distinct; fx-beams.png inspected (freeze beam + frozen target visible)
+✓ S2-T7 black fort missile on l15: 2 children, body+gloss visible; missile-gloss-black.png inspected (black orb with white gloss readable against the background)
+Text-placement scan: aim-lines-desktop, restart-confirm, fort-zorder, fx-beams, missile-gloss-black, polish_1 (phone radial), polish_7 (pause settings), polish_9 (portrait guard) inspected by reading the PNGs. No unintentional clipping, overlap, or misalignment found; no UI text fixes needed. Radial buttons overlapping neighbouring buildings on the phone capture is the intentional touch layout, unchanged.
