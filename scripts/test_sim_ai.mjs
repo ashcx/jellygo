@@ -742,6 +742,7 @@ function centralityProbe(G, levelId) {
 function voronoiProbe(G) {
   const { sim, level } = makeSim(G, 'l21', 11001);
   const ai = makeAi(G, sim, 11002);
+  const startOwners = new Map(sim.buildings.map((b) => [b.id, b.owner]));
   const leaders = level.buildings.filter((b) => b.owner !== 'neutral');
   const expected = { red: [], black: [], blue: [] };
   for (const n of level.buildings.filter((b) => b.owner === 'neutral')) {
@@ -756,17 +757,48 @@ function voronoiProbe(G) {
     }
     if (best && expected[best.owner]) expected[best.owner].push(n.id);
   }
-  const actual = {};
-  for (const color of ['red', 'black', 'blue']) {
-    actual[color] = ai.getClosestNeutralBuildings(color).map((b) => b.id).sort();
+  const sortedExpected = { red: [...expected.red].sort(), black: [...expected.black].sort(), blue: [...expected.blue].sort() };
+  const query = () => {
+    const out = {};
+    for (const color of ['red', 'black', 'blue']) {
+      out[color] = ai.getClosestNeutralBuildings(color).map((b) => b.id).sort();
+    }
+    return out;
+  };
+  const actual = query();
+  step(sim, null, 1);
+  const rotate = { red: 'black', black: 'blue', blue: 'red' };
+  for (const b of sim.buildings) {
+    if (b.owner !== 'neutral' && rotate[b.owner]) b.owner = rotate[b.owner];
   }
+  const recoloredExpected = { red: [], black: [], blue: [] };
+  const currentLeaders = sim.buildings.filter((b) => b.owner !== 'neutral');
+  for (const n of sim.buildings.filter((b) => startOwners.get(b.id) === 'neutral')) {
+    let best = null;
+    let bestDist = Number.MAX_VALUE;
+    for (const leader of currentLeaders) {
+      const d = Math.hypot(leader.x - n.x, leader.y - n.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = leader;
+      }
+    }
+    if (best && recoloredExpected[best.owner]) recoloredExpected[best.owner].push(n.id);
+  }
+  const sortedRecolored = { red: [...recoloredExpected.red].sort(), black: [...recoloredExpected.black].sort(), blue: [...recoloredExpected.blue].sort() };
+  step(sim, null, 1);
+  const actualAfterRecolor = query();
   const redBlack = [...actual.red, ...actual.black];
   return {
-    expected: { red: [...expected.red].sort(), black: [...expected.black].sort(), blue: [...expected.blue].sort() },
+    expected: sortedExpected,
     actual,
-    redMatches: JSON.stringify(actual.red) === JSON.stringify([...expected.red].sort()),
-    blackMatches: JSON.stringify(actual.black) === JSON.stringify([...expected.black].sort()),
-    blueMatches: JSON.stringify(actual.blue) === JSON.stringify([...expected.blue].sort()),
+    actualAfterRecolor,
+    frozenAfterRecolor: JSON.stringify(actualAfterRecolor) === JSON.stringify(actual),
+    matchesLevelStartAfterRecolor: JSON.stringify(actualAfterRecolor) === JSON.stringify(sortedExpected),
+    recolorWouldChange: JSON.stringify(sortedRecolored) !== JSON.stringify(sortedExpected),
+    redMatches: JSON.stringify(actual.red) === JSON.stringify(sortedExpected.red),
+    blackMatches: JSON.stringify(actual.black) === JSON.stringify(sortedExpected.black),
+    blueMatches: JSON.stringify(actual.blue) === JSON.stringify(sortedExpected.blue),
     disjoint: new Set(redBlack).size === redBlack.length,
     partitionTotal: redBlack.length + actual.blue.length,
     neutralTotal: level.buildings.filter((b) => b.owner === 'neutral').length,
@@ -1476,7 +1508,7 @@ async function main() {
   const centralityNoWalls = centralityProbe(G, 'l21');
   console.log(`centrality l21 walls=${centralityNoWalls.walls} orderMatches=${centralityNoWalls.orderMatches} sumsMatch=${centralityNoWalls.sumsMatch}`);
   const voronoi = voronoiProbe(G);
-  console.log(`voronoi l21 redMatches=${voronoi.redMatches} blackMatches=${voronoi.blackMatches} blueMatches=${voronoi.blueMatches} disjoint=${voronoi.disjoint} partition=${voronoi.partitionTotal}/${voronoi.neutralTotal} actual=${JSON.stringify(voronoi.actual)} expected=${JSON.stringify(voronoi.expected)}`);
+  console.log(`voronoi l21 redMatches=${voronoi.redMatches} blackMatches=${voronoi.blackMatches} blueMatches=${voronoi.blueMatches} disjoint=${voronoi.disjoint} partition=${voronoi.partitionTotal}/${voronoi.neutralTotal} frozenAfterRecolor=${voronoi.frozenAfterRecolor} matchesLevelStartAfterRecolor=${voronoi.matchesLevelStartAfterRecolor} recolorWouldChange=${voronoi.recolorWouldChange} actual=${JSON.stringify(voronoi.actual)} expected=${JSON.stringify(voronoi.expected)}`);
   const strength = buildingStrengthProbe(G);
   console.log(`buildingStrength ${JSON.stringify(strength)}`);
   const leadingLab = leadingLabUpgradeProbe(G);
@@ -1598,6 +1630,7 @@ async function main() {
     if (!centrality.orderMatches || !centrality.sumsMatch || !centrality.descendingIsReverse) failures.push(`centrality l19=${JSON.stringify(centrality)} expected ascending order and sums recomputed from raw LOS matrix (100000 blocked)`);
     if (!centralityNoWalls.orderMatches || !centralityNoWalls.sumsMatch) failures.push(`centrality l21=${JSON.stringify(centralityNoWalls)} expected Euclidean LOS sums on wall-free map`);
     if (!voronoi.redMatches || !voronoi.blackMatches || !voronoi.blueMatches || !voronoi.disjoint || voronoi.partitionTotal !== voronoi.neutralTotal) failures.push(`voronoi l21=${JSON.stringify(voronoi)} expected disjoint closest-leader partition of all neutrals`);
+    if (!voronoi.frozenAfterRecolor || !voronoi.matchesLevelStartAfterRecolor || !voronoi.recolorWouldChange) failures.push(`voronoi freeze=${JSON.stringify(voronoi)} expected partition frozen at first computation (AS3 class_178 cache) despite leader recoloring and elapsed time, still matching level-start owners, where recomputation from current owners would differ`);
     if (!strength.allMatch) failures.push(`buildingStrength=${JSON.stringify(strength)} expected AS3 formula from buildings.json (neutral n*def, else min(cap,n+prod*5)*def)`);
     if (!(leadingLab.maxLevel >= 1 && leadingLab.freezeStarted === false)) failures.push(`leadingLab=${JSON.stringify(leadingLab)} expected lab upgrade with no freeze started while leading (method_353/117)`);
     if (!(fallingLab.freezeStarted === true && fallingLab.labLevel === 0)) failures.push(`fallingLab=${JSON.stringify(fallingLab)} expected capture downgraded to freeze while falling behind (method_353)`);
