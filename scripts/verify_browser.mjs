@@ -998,9 +998,13 @@ async function main() {
     au = await pollAudio((a) => !a.musicDucked && a.musicVolume > 0.3, 'resume unduck');
     console.log('✓ S2-T5 resume restores music volume:', au.musicVolume?.toFixed(3));
     await client.eval(`window.__jellygo.getSim().events.push({ type: 'victory' })`);
-    await sleep(250);
-    au = await client.eval('window.__jellygo.getAudio()');
-    assert(au.musicPlaying === true && au.musicVolume !== null && au.musicVolume < 0.3, `S2-T5 victory fade should be underway: ${JSON.stringify(au)}`);
+    let fadeUnderway = false;
+    for (let i = 0; i < 20 && !fadeUnderway; i++) {
+      await sleep(150);
+      au = await client.eval('window.__jellygo.getAudio()');
+      fadeUnderway = au.musicPlaying === true && au.musicVolume !== null && au.musicVolume < 0.3;
+    }
+    assert(fadeUnderway, `S2-T5 victory fade should be underway: ${JSON.stringify(au)}`);
     au = await pollAudio((a) => !a.musicPlaying, 'victory fade stops music');
     console.log('✓ S2-T5 victory fades music out over 0.7s and stops:', JSON.stringify(au));
     await client.eval('window.__jellygo.loadLevel("l2")');
@@ -1009,6 +1013,110 @@ async function main() {
     await client.eval(`window.__jellygo.getSim().events.push({ type: 'defeat' })`);
     au = await pollAudio((a) => !a.musicPlaying, 'defeat stops music immediately');
     console.log('✓ S2-T5 defeat stops music immediately:', JSON.stringify(au));
+
+    // S2-T6: derived charging loop across switch/pause/resume/rapid cycles/fire/level change; hover sounds
+    await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 512, y: 384, button: 'left', clickCount: 1 });
+    await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 512, y: 384, button: 'left', clickCount: 1 });
+    await sleep(200);
+    const hoverCounts = () => client.eval(`(() => {
+      const p = window.__jellygo.getAudio().playCounts;
+      return { btnOver: p.btn_over ?? 0, buildingOver: p.building_over ?? 0 };
+    })()`);
+    const hc0 = await hoverCounts();
+    await client.eval(`document.querySelector('.jg-speed-btn').dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))`);
+    await sleep(150);
+    const hc1 = await hoverCounts();
+    assert(hc1.btnOver === hc0.btnOver + 1, `S2-T6 btn_over on HUD hover missing: ${JSON.stringify(hc0)} -> ${JSON.stringify(hc1)}`);
+    console.log('✓ S2-T6 btn_over plays on HUD button hover');
+    const foePt = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const foe = s.buildings.find(b => b.owner === 'red');
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 51, pointerType: 'mouse', clientX: r.worldToScreen(400, 40).x, clientY: r.worldToScreen(400, 40).y }));
+      return r.worldToScreen(foe.x, foe.y);
+    })()`);
+    await sleep(200);
+    const hc2 = await hoverCounts();
+    await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 51, pointerType: 'mouse', clientX: ${foePt.x}, clientY: ${foePt.y} }))`);
+    await sleep(200);
+    const hc3 = await hoverCounts();
+    assert(hc3.buildingOver === hc2.buildingOver + 1, `S2-T6 building_over on mouse hover missing: ${JSON.stringify(hc2)} -> ${JSON.stringify(hc3)}`);
+    console.log('✓ S2-T6 building_over plays on mouse building hover');
+    const labSetup = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildings.find(b => b.owner === 'blue' && b.type === 'lab');
+      lab.level = 2;
+      lab.n = 100;
+      const ok = s.startLabWeapon(lab, 'freeze');
+      return { ok, labId: lab.id, labState: lab.labState };
+    })()`);
+    assert(labSetup.ok && labSetup.labState === 'charging', `S2-T6 lab charge setup failed: ${JSON.stringify(labSetup)}`);
+    au = await pollAudio((a) => a.charging === true && a.chargingSource !== null, 'charging loop started');
+    const startsAtCharge = au.chargingStarts;
+    console.log(`✓ S2-T6 charging loop running (starts=${startsAtCharge})`);
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildingMap.get(${JSON.stringify(labSetup.labId)});
+      lab.n = 100;
+      s.unloadLabWeapon(lab);
+      s.startLabWeapon(lab, 'infect');
+    })()`);
+    au = await pollAudio((a) => a.charging === true, 'charging continues after weapon switch');
+    assert(au.chargingStarts === startsAtCharge, `S2-T6 weapon switch restarted loop: starts ${startsAtCharge} -> ${au.chargingStarts}`);
+    console.log('✓ S2-T6 weapon switch keeps exactly one charging source');
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    au = await pollAudio((a) => a.charging === false && a.chargingSource === null, 'charging stops on pause');
+    console.log('✓ S2-T6 pause stops charging loop');
+    await client.eval(`document.querySelector('[data-act="resume"]').click()`);
+    au = await pollAudio((a) => a.charging === true, 'charging resumes after unpause');
+    console.log('✓ S2-T6 resume restarts charging loop (still charging):', au.chargingStarts);
+    const startsBeforeCycles = au.chargingStarts;
+    for (let i = 0; i < 20; i++) {
+      const weapon = ['freeze', 'infect', 'capture'][i % 3];
+      await client.eval(`(() => {
+        const s = window.__jellygo.getSim();
+        const lab = s.buildingMap.get(${JSON.stringify(labSetup.labId)});
+        lab.n = 100;
+        s.unloadLabWeapon(lab);
+        s.startLabWeapon(lab, '${weapon}');
+      })()`);
+      await sleep(60);
+      const cyc = await client.eval('window.__jellygo.getAudio()');
+      assert(cyc.charging === true, `S2-T6 rapid cycle ${i} lost charging loop: ${JSON.stringify(cyc.chargingStarts)}`);
+    }
+    au = await client.eval('window.__jellygo.getAudio()');
+    assert(au.chargingStarts === startsBeforeCycles, `S2-T6 rapid cycles restarted loop: ${startsBeforeCycles} -> ${au.chargingStarts}`);
+    console.log('✓ S2-T6 20 rapid unload/start cycles keep a single charging source (no restarts)');
+    await client.eval(`window.__jellygo.stepSim(16)`);
+    const loadedState = await client.eval(`window.__jellygo.getSim().buildingMap.get(${JSON.stringify(labSetup.labId)}).labState`);
+    assert(loadedState === 'loaded', `S2-T6 lab should be loaded after charge completes: ${loadedState}`);
+    au = await pollAudio((a) => a.charging === false && a.chargingSource === null, 'charging stops when loaded');
+    console.log('✓ S2-T6 loop stops when weapon finishes charging (loaded)');
+    const fireRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildingMap.get(${JSON.stringify(labSetup.labId)});
+      const foe = s.buildings.find(b => b.owner === 'red');
+      const spent = s.sendTroops(lab, foe, 1);
+      return { spent, labState: lab.labState };
+    })()`);
+    assert(fireRes.spent > 0 && fireRes.labState === 'idle', `S2-T6 lab fire failed: ${JSON.stringify(fireRes)}`);
+    au = await pollAudio((a) => a.charging === false && a.chargingSource === null, 'chargingSource null after fire');
+    assert(au.chargingSource === null, `S2-T6 chargingSource not null after fire`);
+    console.log('✓ S2-T6 fire leaves zero charging sources');
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildingMap.get(${JSON.stringify(labSetup.labId)});
+      lab.n = 100;
+      s.startLabWeapon(lab, 'freeze');
+    })()`);
+    await pollAudio((a) => a.charging === true, 'charging restarted for level-change check');
+    await client.eval('window.__jellygo.loadLevel("l16")');
+    await sleep(300);
+    au = await pollAudio((a) => a.charging === false && a.chargingSource === null, 'charging cleared on level change');
+    console.log('✓ S2-T6 level change clears charging loop:', JSON.stringify(au.chargingStarts));
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);

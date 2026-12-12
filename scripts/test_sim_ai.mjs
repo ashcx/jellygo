@@ -647,6 +647,52 @@ function staleSelectionProbe(G) {
   };
 }
 
+function friendlyHitProbe(G) {
+  const runArrival = (setup, levelId = 'l9') => {
+    const { sim } = makeSim(G, levelId, 8001);
+    const { src, tgt, sent } = setup(sim);
+    let hits = 0;
+    const startN = tgt.n;
+    for (let i = 0; i < 60 * 40 && sim.units.some((u) => u.sourceId === src.id && u.targetId === tgt.id); i++) {
+      sim.update(DT);
+      for (const ev of sim.events) {
+        if (ev.type === 'hit' && ev.buildingId === tgt.id) hits++;
+      }
+      sim.events.length = 0;
+    }
+    return { hits, sent, startN, endN: tgt.n, srcId: src.id, tgtId: tgt.id };
+  };
+  const friendly = runArrival((sim) => {
+    const src = sim.buildings.find((b) => b.owner === 'blue');
+    let tgt = sim.buildings.find((b) => b.owner === 'blue' && b.id !== src.id);
+    if (!tgt) {
+      tgt = sim.buildings.find((b) => b.owner === 'neutral' && b.type !== 'boss') || sim.buildings.find((b) => b.id !== src.id);
+      tgt.owner = 'blue';
+    }
+    src.n = 40;
+    tgt.n = 10;
+    tgt.capacity = 200;
+    sim.events.length = 0;
+    const sent = sim.sendTroops(src, tgt, 0.5);
+    return { src, tgt, sent };
+  });
+  const enemy = runArrival((sim) => {
+    const src = sim.buildings.find((b) => b.owner === 'blue');
+    const tgt = sim.buildings.find((b) => b.owner === 'red');
+    src.n = 40;
+    tgt.n = 90;
+    sim.events.length = 0;
+    const sent = sim.sendTroops(src, tgt, 0.5);
+    return { src, tgt, sent };
+  }, 'l1');
+  return {
+    friendlyHits: friendly.hits,
+    friendlyGain: friendly.endN - friendly.startN,
+    friendlySent: friendly.sent,
+    enemyHits: enemy.hits,
+  };
+}
+
 function l40PassiveProbe(G, seed) {
   const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
@@ -731,6 +777,8 @@ async function main() {
   console.log(`avoidance ${JSON.stringify(avoidance)}`);
   const score = scoreProbe(G);
   console.log(`scoreRounding elapsed=${score.elapsedTime} flooredT=${score.flooredT} score=${score.score} expectedAs3=${score.expectedAs3}`);
+  const friendlyHit = friendlyHitProbe(G);
+  console.log(`friendlyHit ${JSON.stringify(friendlyHit)}`);
   const staleSelection = staleSelectionProbe(G);
   console.log(`staleSelection ${JSON.stringify(staleSelection)}`);
   const passive = l40PassiveProbe(G);
@@ -789,6 +837,8 @@ async function main() {
     if (!(avoidance.fort.minDist > avoidance.fort.obstacleRadius * 0.8)) failures.push(`avoidance fort minDist=${avoidance.fort.minDist} expected > ${avoidance.fort.obstacleRadius * 0.8} (no sprite overlap)`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
     if (!staleSelection.freshKept || !staleSelection.capturedPruned || !staleSelection.busyPruned || !staleSelection.peekCapturedPruned) failures.push(`staleSelection=${JSON.stringify(staleSelection)} expected fresh kept, captured/busy pruned, peek-on-captured pruned (S2-T2)`);
+    if (friendlyHit.friendlySent <= 0 || friendlyHit.friendlyGain !== friendlyHit.friendlySent || friendlyHit.friendlyHits !== 0) failures.push(`friendlyHit=${JSON.stringify(friendlyHit)} expected reinforcement gain=sent with 0 hit events (S2-T6)`);
+    if (!(friendlyHit.enemyHits >= 1)) failures.push(`friendlyHit control=${JSON.stringify(friendlyHit)} expected enemy arrival to emit hit events (S2-T6 probe control)`);
   }
 
   if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);

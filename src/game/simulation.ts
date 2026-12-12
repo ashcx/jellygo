@@ -815,13 +815,14 @@ export class GameSimulation {
   }
 
   private resolveUnitArrival(u: UnitEntity, target: BuildingEntity): void {
-    this.events.push({ type: 'hit', x: target.x, y: target.y, owner: u.owner, buildingId: target.id });
     target.jiggleAmp = Math.max(target.jiggleAmp, 0.14);
 
     if (u.owner === target.owner) {
       this.setBuildingCount(target, target.n + u.n);
       return;
     }
+
+    this.events.push({ type: 'hit', x: target.x, y: target.y, owner: u.owner, buildingId: target.id });
 
     const def = this.getEffectiveDefense(target);
     if (u.owner === 'blue') {

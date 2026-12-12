@@ -27,6 +27,7 @@ export interface HudCallbacks {
   onRestartConfirmOpen: () => void;
   onRestartConfirmClosed: () => void;
   onRestartConfirmed: () => void;
+  onButtonHoverSound: () => void;
 }
 
 export type HudModal = 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat' | 'restart';
@@ -303,6 +304,8 @@ export class HudController {
         if (b) this.cb.onUpgradeBuilding(b);
       }
     });
+
+    this.root.addEventListener('pointerover', this.onHudPointerOver);
   }
 
   private onRestartOutside = (e: PointerEvent): void => {
@@ -331,6 +334,18 @@ export class HudController {
       this.cb.onRestartConfirmClosed();
     }
   }
+
+  private lastHoverBtn: HTMLElement | null = null;
+
+  private onHudPointerOver = (e: PointerEvent): void => {
+    const btn = (e.target as Element | null)?.closest?.('button') as HTMLElement | null;
+    if (btn && btn !== this.lastHoverBtn) {
+      this.lastHoverBtn = btn;
+      this.cb.onButtonHoverSound();
+    } else if (!btn) {
+      this.lastHoverBtn = null;
+    }
+  };
 
   public attachSimulation(sim: GameSimulation): void {
     this.sim = sim;
