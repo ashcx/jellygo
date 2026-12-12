@@ -1,0 +1,25 @@
+Baseline run 2026-12-13 (plan-mode dry run)
+== npm run build ==
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 2.29s
+build_exit=0
+== npx tsc --noEmit ==
+tsc_exit=0
+== npm run test:sim (plan predicts: missing script) ==
+npm error Missing script: "test:sim"
+npm error
+npm error To see a list of scripts, run:
+npm error   npm run
+npm error A complete log of this run can be found in: /home/user/.npm/_logs/2026-12-12T18_01_11_584Z-debug-0.log
+== node scripts/verify_browser.mjs (plan predicts: FAIL phone radial) ==
+✓ Lab Freeze fired & froze enemy: { spent: 25, foeOwner: 'neutral', foeFrozen: true, labState: 'idle' }
+✓ Clean HUD & consistent button geometry verified: {
+Error: ASSERTION FAILED: Phone radial spacing too tight: {"count":3,"minSize":34,"minGap":10.3,"titles":["Freeze Lab Weapon (25)","Infect Lab Weapon (30)","Capture Lab Weapon (50)"]}
+verify_exit=1 (recorded in prior run, 11 checks passed before radial assert)
+== git ==
+fatal: not a git repository (or any of the parent directories): .git
+== dist ==
+13M	dist
+12M	public

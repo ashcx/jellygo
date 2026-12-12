@@ -1,0 +1,11 @@
+S0-T1 evidence
+Verify command: git log --oneline -1 && git status --porcelain | wc -l
+Output (pre-amend baseline commit bbf099e80ac8904391d69588c9a261164b7a1a75; this evidence + sprint tick were then amended into the same single baseline commit, subject and counts unchanged):
+bbf099e chore(baseline): initial commit of modern rebuild
+0
+git ls-files | grep -c reference_videos -> 0
+git ls-files | grep -c original_flash_game -> 0
+git ls-files | wc -l -> 261 plus this evidence file after amend
+.gitignore gains: reference_videos/ original_flash_game/ (plus __pycache__/ and .audit/ locally ignored so scripts/__pycache__ and the run trail do not dirty the baseline; deviation from the literal two-line list, needed for clean porcelain)
+Local git identity set in-repo only (jellygo-dev <jellygo-dev@localhost>) because no identity was configured; no global config changed.
+Entry criteria: Todo/attention.md decision 5 present (local-only git); docs/sprint-evidence/sprint-0/baseline.txt present from plan mode (build/tsc exit 0, test:sim missing, verify_browser failing only phone radial).

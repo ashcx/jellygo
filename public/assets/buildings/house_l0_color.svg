@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns:xlink="http://www.w3.org/1999/xlink" ffdec:objectType="frame" height="190" width="190" viewBox="-95 -95 190 190">
+  <g transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)">
+    <use ffdec:characterId="1622" height="77.3" id="jelly" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="60.9" xlink:href="#sprite3" />
+    </g>
+  <defs>
+    <g id="sprite3">
+      <use ffdec:characterId="1598" height="54.1" id="fill" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="52.45" xlink:href="#sprite4" />
+      </g>
+    <g id="sprite4">
+      <use ffdec:characterId="1067" height="62.05" id="color" transform="matrix(0.8052, 0.0, 0.0, 0.805, 0.0, 0.0)" width="62.05" xlink:href="#sprite5" />
+      </g>
+    <g id="sprite5">
+      <use ffdec:characterId="630" height="35.0" transform="matrix(1.7743, 0.0, 0.0, 1.7743, 0.1, -0.1)" width="35.0" xlink:href="#shape4" />
+    </g>
+    <g id="shape4">
+      <path d="M12.3 12.4 Q7.25 17.55 -0.05 17.55 -7.35 17.55 -12.5 12.4 -17.55 7.35 -17.55 0.05 -17.55 -7.25 -12.5 -12.4 -7.35 -17.45 -0.05 -17.45 7.25 -17.45 12.3 -12.4 17.45 -7.25 17.45 0.05 17.45 7.35 12.3 12.4" fill="#ffffff" fill-rule="evenodd" stroke="none" />
+    </g>
+    </defs>
+</svg>

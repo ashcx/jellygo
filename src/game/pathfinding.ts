@@ -1,0 +1,152 @@
+import type { BuildingEntity, Point2D, WallSegment } from './types';
+
+/** Exact port of package_7/class_259.method_452 segment-segment intersection. */
+export function segmentsIntersect(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): boolean {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const cdx = dx - cx;
+  const cdy = dy - cy;
+  const denom = abx * cdy - cdx * aby;
+  if (denom === 0) {
+    return false;
+  }
+  const t = (-aby * (ax - cx) + abx * (ay - cy)) / denom;
+  const u = (cdx * (ay - cy) - cdy * (ax - cx)) / denom;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+export function dist2D(ax: number, ay: number, bx: number, by: number): number {
+  return Math.hypot(bx - ax, by - ay);
+}
+
+interface GraphNode {
+  id: string;
+  x: number;
+  y: number;
+  isBuilding: boolean;
+}
+
+/** Floyd-Warshall waypoint pathfinder matching package_11/class_170.as. */
+export class PathFinder {
+  private readonly walls: WallSegment[];
+  private readonly nodes: GraphNode[] = [];
+  private readonly nodeIndex = new Map<string, number>();
+  private readonly distMatrix: number[][] = [];
+  private readonly nextMatrix: number[][] = [];
+  public readonly hasWalls: boolean;
+
+  constructor(buildings: BuildingEntity[], waypoints: Point2D[], walls: WallSegment[]) {
+    this.walls = walls;
+    this.hasWalls = walls.length > 0;
+
+    for (const b of buildings) {
+      this.nodeIndex.set(b.id, this.nodes.length);
+      this.nodes.push({ id: b.id, x: b.x, y: b.y, isBuilding: true });
+    }
+    for (let i = 0; i < waypoints.length; i++) {
+      const wp = waypoints[i];
+      const id = `wp_${i}`;
+      this.nodeIndex.set(id, this.nodes.length);
+      this.nodes.push({ id, x: wp.x, y: wp.y, isBuilding: false });
+    }
+
+    if (this.hasWalls) {
+      this.buildGraph();
+    }
+  }
+
+  public isLineClear(ax: number, ay: number, bx: number, by: number): boolean {
+    if (!this.hasWalls) {
+      return true;
+    }
+    for (const w of this.walls) {
+      if (segmentsIntersect(ax, ay, bx, by, w.x1, w.y1, w.x2, w.y2)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private buildGraph(): void {
+    const n = this.nodes.length;
+    const INF = 1e9;
+    for (let i = 0; i < n; i++) {
+      this.distMatrix[i] = new Array<number>(n).fill(INF);
+      this.nextMatrix[i] = new Array<number>(n).fill(-1);
+      this.distMatrix[i][i] = 0;
+    }
+
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const a = this.nodes[i];
+        const b = this.nodes[j];
+        if (this.isLineClear(a.x, a.y, b.x, b.y)) {
+          const d = dist2D(a.x, a.y, b.x, b.y);
+          this.distMatrix[i][j] = d;
+          this.distMatrix[j][i] = d;
+          this.nextMatrix[i][j] = j;
+          this.nextMatrix[j][i] = i;
+        }
+      }
+    }
+
+    for (let k = 0; k < n; k++) {
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          const ik = this.distMatrix[i][k];
+          const kj = this.distMatrix[k][j];
+          if (ik + kj < this.distMatrix[i][j]) {
+            this.distMatrix[i][j] = ik + kj;
+            this.nextMatrix[i][j] = this.nextMatrix[i][k];
+          }
+        }
+      }
+    }
+  }
+
+  public getDistance(from: BuildingEntity, to: BuildingEntity): number {
+    if (!this.hasWalls) {
+      return dist2D(from.x, from.y, to.x, to.y);
+    }
+    const i = this.nodeIndex.get(from.id);
+    const j = this.nodeIndex.get(to.id);
+    if (i === undefined || j === undefined) {
+      return dist2D(from.x, from.y, to.x, to.y);
+    }
+    const d = this.distMatrix[i][j];
+    return d >= 1e8 ? dist2D(from.x, from.y, to.x, to.y) : d;
+  }
+
+  /** Returns intermediate path points (excluding source, including final destination). */
+  public getWaypoints(from: BuildingEntity, to: BuildingEntity): Point2D[] {
+    if (!this.hasWalls || this.isLineClear(from.x, from.y, to.x, to.y)) {
+      return [];
+    }
+    const i = this.nodeIndex.get(from.id);
+    const j = this.nodeIndex.get(to.id);
+    if (i === undefined || j === undefined || this.nextMatrix[i]?.[j] === -1) {
+      return [];
+    }
+    const result: Point2D[] = [];
+    let cur = i;
+    let guard = 0;
+    while (cur !== j && guard++ < this.nodes.length + 2) {
+      cur = this.nextMatrix[cur][j];
+      if (cur === -1 || cur === j) {
+        break;
+      }
+      const node = this.nodes[cur];
+      result.push({ x: node.x, y: node.y });
+    }
+    return result;
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "house": [
+    {
+      "level": 0,
+      "cost": 0,
+      "production": 0.3,
+      "speed": 50.0,
+      "defense": 1.0,
+      "capacity": 10
+    }
+  ],
+  "barracks": [
+    {
+      "level": 0,
+      "cost": 5,
+      "production": 0.4,
+      "speed": 50.0,
+      "defense": 1.0,
+      "capacity": 10
+    },
+    {
+      "level": 1,
+      "cost": 5,
+      "production": 0.8,
+      "speed": 50.0,
+      "defense": 1.0,
+      "capacity": 20
+    },
+    {
+      "level": 2,
+      "cost": 10,
+      "production": 1.2,
+      "speed": 50.0,
+      "defense": 1.0,
+      "capacity": 30
+    },
+    {
+      "level": 3,
+      "cost": 20,
+      "production": 1.6,
+      "speed": 50.0,
+      "defense": 1.0,
+      "capacity": 40
+    },
+    {
+      "level": 4,
+      "cost": 30,
+      "production": 2.0,
+      "speed": 50.0,
+      "defense": 1.0,
+      "capacity": 50
+    }
+  ],
+  "fort": [
+    {
+      "level": 0,
+      "cost": 10,
+      "production": 0.0,
+      "speed": 30.0,
+      "defense": 2.0,
+      "capacity": 20,
+      "firerate": 0.5
+    },
+    {
+      "level": 1,
+      "cost": 10,
+      "production": 0.0,
+      "speed": 30.0,
+      "defense": 2.5,
+      "capacity": 40,
+      "firerate": 0.85
+    },
+    {
+      "level": 2,
+      "cost": 15,
+      "production": 0.0,
+      "speed": 30.0,
+      "defense": 3.0,
+      "capacity": 60,
+      "firerate": 1.2
+    },
+    {
+      "level": 3,
+      "cost": 20,
+      "production": 0.0,
+      "speed": 30.0,
+      "defense": 3.5,
+      "capacity": 80,
+      "firerate": 1.6
+    },
+    {
+      "level": 4,
+      "cost": 25,
+      "production": 0.0,
+      "speed": 30.0,
+      "defense": 4.0,
+      "capacity": 100,
+      "firerate": 2.0
+    }
+  ],
+  "lab": [
+    {
+      "level": 0,
+      "cost": 10,
+      "production": 0.0,
+      "speed": 75.0,
+      "defense": 1.0,
+      "capacity": 50,
+      "weapon": {
+        "name": "freeze",
+        "cost": 25,
+        "charge": 15.0
+      }
+    },
+    {
+      "level": 1,
+      "cost": 15,
+      "production": 0.0,
+      "speed": 110.0,
+      "defense": 1.0,
+      "capacity": 100,
+      "weapon": {
+        "name": "infect",
+        "cost": 30,
+        "charge": 15.0
+      }
+    },
+    {
+      "level": 2,
+      "cost": 20,
+      "production": 0.0,
+      "speed": 150.0,
+      "defense": 1.0,
+      "capacity": 150,
+      "weapon": {
+        "name": "capture",
+        "cost": 50,
+        "charge": 15.0
+      }
+    }
+  ],
+  "boss": [
+    {
+      "level": 0,
+      "cost": 0,
+      "production": 10.0,
+      "speed": 30.0,
+      "defense": 2.0,
+      "capacity": 300
+    }
+  ]
+}

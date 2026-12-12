@@ -1,0 +1,30 @@
+{
+  "name": "Jelly Go!",
+  "short_name": "Jelly Go!",
+  "description": "Fast-paced underwater jelly strategy game — capture bases, upgrade barracks & forts, and fire lab weapons.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "theme_color": "#2b155e",
+  "background_color": "#060b1a",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

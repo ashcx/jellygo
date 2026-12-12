@@ -1,0 +1,706 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+const ROOT = '/home/user/jellygo';
+const ARTIFACT_DIR = '/home/user/.gemini/antigravity-cli/brain/cb06fb82-82a6-463e-ae67-dbdbe7e3d4a2';
+const SHOT_DIR = `${ARTIFACT_DIR}/scratch`;
+const PREVIEW_PORT = 4188;
+const CDP_PORT = 9229;
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function waitForHttp(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return res;
+    } catch {
+      // retry
+    }
+    await sleep(200);
+  }
+  throw new Error(`Timeout waiting for ${url}`);
+}
+
+class CDPClient {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = new Map();
+  }
+
+  async connect() {
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true });
+      this.ws.addEventListener('error', reject, { once: true });
+    });
+    this.ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.id !== undefined) {
+        const p = this.pending.get(msg.id);
+        if (p) {
+          this.pending.delete(msg.id);
+          if (msg.error) p.reject(new Error(msg.error.message));
+          else p.resolve(msg.result);
+        }
+      } else if (msg.method) {
+        const list = this.listeners.get(msg.method) || [];
+        for (const fn of list) fn(msg.params);
+      }
+    });
+  }
+
+  on(method, fn) {
+    if (!this.listeners.has(method)) this.listeners.set(method, []);
+    this.listeners.get(method).push(fn);
+  }
+
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async eval(expr) {
+    const res = await this.send('Runtime.evaluate', {
+      expression: expr,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (res.exceptionDetails) {
+      throw new Error(`Eval exception: ${JSON.stringify(res.exceptionDetails)}`);
+    }
+    return res.result?.value;
+  }
+
+  async setViewport(width, height, isMobile = false) {
+    await this.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: isMobile ? 2 : 1,
+      mobile: isMobile,
+    });
+    await this.send('Emulation.setTouchEmulationEnabled', {
+      enabled: isMobile,
+      maxTouchPoints: isMobile ? 5 : 1,
+    });
+    await this.eval('window.dispatchEvent(new Event("resize"))');
+    await sleep(200);
+  }
+
+  async screenshot(filePath) {
+    const { data } = await this.send('Page.captureScreenshot', { format: 'png' });
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, Buffer.from(data, 'base64'));
+  }
+
+  close() {
+    this.ws.close();
+  }
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
+}
+
+async function main() {
+  const preview = spawn(
+    path.join(ROOT, 'node_modules/.bin/vite'),
+    ['preview', '--host', '127.0.0.1', '--port', String(PREVIEW_PORT), '--strictPort'],
+    {
+      cwd: ROOT,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  preview.stderr.on('data', (d) => console.error('[vite stderr]', String(d).trim()));
+
+  let chrome;
+  const chromeProfile = '/tmp/jg_chrome_verify';
+  await fs.rm(chromeProfile, { recursive: true, force: true }).catch(() => {});
+
+  let client;
+  try {
+    await waitForHttp(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    chrome = spawn(
+      '/usr/bin/google-chrome',
+      [
+        '--headless=new',
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        `--remote-debugging-port=${CDP_PORT}`,
+        `--user-data-dir=${chromeProfile}`,
+        `http://127.0.0.1:${PREVIEW_PORT}/`,
+      ],
+      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    chrome.stderr.on('data', (d) => {
+      const s = String(d).trim();
+      if (s && !s.includes('DevTools listening')) console.error('[chrome]', s);
+    });
+    const targetsRes = await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json/list`);
+    const targets = await targetsRes.json();
+    const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
+    if (!pageTarget) throw new Error('No Chrome page target found');
+
+    client = new CDPClient(pageTarget.webSocketDebuggerUrl);
+    await client.connect();
+
+    await client.send('Page.enable');
+    await client.send('Runtime.enable');
+    await client.send('Network.enable');
+
+    const errors = [];
+    const failedUrls = [];
+
+    client.on('Runtime.exceptionThrown', (p) => {
+      errors.push(`Exception: ${p.exceptionDetails?.text || JSON.stringify(p)}`);
+    });
+    client.on('Runtime.consoleAPICalled', (p) => {
+      if (p.type === 'error') {
+        errors.push(`Console error: ${p.args.map((a) => a.value ?? a.description).join(' ')}`);
+      }
+    });
+    client.on('Network.responseReceived', (p) => {
+      if (p.response.status >= 400) {
+        failedUrls.push(`${p.response.status} ${p.response.url}`);
+      }
+    });
+
+    // Wait for boot & __jellygo
+    for (let i = 0; i < 40; i++) {
+      const ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
+      if (ready) break;
+      await sleep(250);
+    }
+    assert(await client.eval('Boolean(window.__jellygo)'), '__jellygo did not boot');
+
+    // 1. iPad Level 1 (1024x768)
+    await client.setViewport(1024, 768, true);
+    await client.eval('window.__jellygo.loadLevel("l1")');
+    await sleep(350);
+    await client.screenshot(path.join(SHOT_DIR, 'verify_ipad_l1.png'));
+
+    // Real pointer drag blue -> red on L1 (0ms 50% send) + quick follow-up tap for 100%
+    const l1Pts = await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const b = sim.buildings.find(x => x.owner === 'blue');
+      const red = sim.buildings.find(x => x.owner === 'red');
+      return {
+        bId: b.id, bN: b.n,
+        bp: r.worldToScreen(b.x, b.y),
+        rp: r.worldToScreen(red.x, red.y),
+      };
+    })()`);
+
+    const { afterDrag, afterDump } = await client.eval(`(() => {
+      const c = document.querySelector('#app canvas');
+      const s = window.__jellygo.getSim();
+      const d = (type, p, id=1) => c.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch',
+        clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerup' ? 0 : 1
+      }));
+      d('pointerdown', ${JSON.stringify(l1Pts.bp)}, 1);
+      d('pointermove', ${JSON.stringify(l1Pts.rp)}, 1);
+      d('pointerup', ${JSON.stringify(l1Pts.rp)}, 1);
+      const b = s.buildingMap.get(${JSON.stringify(l1Pts.bId)});
+      const snap1 = { units: s.units.length, unitN: s.units[0]?.n ?? 0, bN: b.n };
+
+      d('pointerdown', ${JSON.stringify(l1Pts.rp)}, 2);
+      d('pointerup', ${JSON.stringify(l1Pts.rp)}, 2);
+      const snap2 = { units: s.units.length, unitN: s.units[0]?.n ?? 0, bN: b.n };
+      return { afterDrag: snap1, afterDump: snap2 };
+    })()`);
+    assert(afterDrag.units === 1 && afterDrag.unitN === 10 && afterDrag.bN === 10, `L1 50% drag failed: ${JSON.stringify(afterDrag)}`);
+    assert(afterDump.bN === 0 && afterDump.unitN === 20, `L1 rapid 100% follow-up failed: ${JSON.stringify(afterDump)}`);
+    console.log('✓ L1 drag 50% + follow-up 100% dump verified:', afterDrag, '->', afterDump);
+
+    // 2. iPad Level 9 (1024x768) — Select All excludes Fort/Lab, A->B->C->B reinforce, empty-space keep, Lab charge/fire
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+
+    // Test Spacebar (Select All) excludes forts/labs!
+    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Space', key: ' ', windowsVirtualKeyCode: 32 });
+    const selAfterSpace = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const ids = window.__jellygo.getInput().selectedIds;
+      return ids.map(id => s.buildingMap.get(id).type);
+    })()`);
+    assert(selAfterSpace.length > 0 && selAfterSpace.every((t) => t === 'barracks' || t === 'house'), `Space selected non-producers: ${JSON.stringify(selAfterSpace)}`);
+    console.log('✓ L9 Space Select All verified (only barracks/house):', selAfterSpace);
+
+    // Clear selection, convert/use blue buildings for A->B->C->B chain-drag test
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      window.__jellygo.getInput().clearSelection();
+      // Ensure we have >= 3 blue buildings with troops for A->B->C->B test
+      const blues = s.buildings.filter(b => b.owner === 'blue');
+      for (const b of blues) b.n = 20;
+    })()`);
+
+    const chainPts = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const blues = s.buildings.filter(b => b.owner === 'blue' && b.type === 'barracks');
+      // If L9 starts with 1 barracks + fort + lab, capture 2 adjacent neutral/friendly for clean 3-barracks test
+      if (blues.length < 3) {
+        const extra = s.buildings.filter(b => b.owner !== 'blue' && b.type !== 'boss').slice(0, 3 - blues.length);
+        for (const e of extra) { e.owner = 'blue'; e.type = 'barracks'; e.n = 20; }
+      }
+      const b3 = s.buildings.filter(b => b.owner === 'blue' && b.type === 'barracks').slice(0, 3);
+      return {
+        ids: b3.map(x => x.id),
+        pts: b3.map(x => r.worldToScreen(x.x, x.y)),
+        empty: r.worldToScreen(400, 40),
+      };
+    })()`);
+
+    // A -> B -> C -> back to B -> release on B
+    await client.eval(`(() => {
+      const c = document.querySelector('#app canvas');
+      const [pA, pB, pC] = ${JSON.stringify(chainPts.pts)};
+      const d = (type, p) => c.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 3, pointerType: 'touch',
+        clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerup' ? 0 : 1
+      }));
+      d('pointerdown', pA);
+      d('pointermove', pB);
+      d('pointermove', pC);
+      d('pointermove', pB);
+      d('pointerup', pB);
+    })()`);
+    const chainRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const [idA, idB, idC] = ${JSON.stringify(chainPts.ids)};
+      return {
+        uTargets: s.units.map(u => ({ src: u.sourceId, tgt: u.targetId, n: u.n })),
+        nA: s.buildingMap.get(idA).n,
+        nB: s.buildingMap.get(idB).n,
+        nC: s.buildingMap.get(idC).n,
+      };
+    })()`);
+    const fromA = chainRes.uTargets.some((u) => u.src === chainPts.ids[0] && u.tgt === chainPts.ids[1]);
+    const fromC = chainRes.uTargets.some((u) => u.src === chainPts.ids[2] && u.tgt === chainPts.ids[1]);
+    const fromB = chainRes.uTargets.some((u) => u.src === chainPts.ids[1]);
+    assert(fromA && fromC && !fromB && chainRes.nB === 20, `A->B->C->B failed: ${JSON.stringify(chainRes)}`);
+    console.log('✓ A -> B -> C -> B reinforce verified (A & C sent to B, B untouched):', chainRes);
+
+    // Empty-space release after chaining A -> B keeps {A, B} selected
+    await client.eval(`(() => {
+      const c = document.querySelector('#app canvas');
+      const [pA, pB] = ${JSON.stringify(chainPts.pts)};
+      const emp = ${JSON.stringify(chainPts.empty)};
+      const d = (type, p) => c.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 4, pointerType: 'touch',
+        clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerup' ? 0 : 1
+      }));
+      d('pointerdown', pA);
+      d('pointermove', pB);
+      d('pointermove', emp);
+      d('pointerup', emp);
+    })()`);
+    const keptSel = await client.eval('window.__jellygo.getInput().selectedIds');
+    assert(keptSel.length === 2 && keptSel.includes(chainPts.ids[0]) && keptSel.includes(chainPts.ids[1]), `Empty release did not keep {A,B}: ${JSON.stringify(keptSel)}`);
+    console.log('✓ Empty-space release keeps {A, B} selected:', keptSel);
+
+    // Reload clean L9, charge Lab + open radial menu on Lab, capture screenshot
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(250);
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildings.find(b => b.owner === 'blue' && b.type === 'lab');
+      lab.n = 60;
+      s.startLabWeapon(lab, 'freeze');
+      window.__jellygo.stepSim(15.2); // fully loaded & glowing!
+      const r = window.__jellygo.getRenderer();
+      const pt = r.worldToScreen(lab.x, lab.y);
+      const c = document.querySelector('#app canvas');
+      c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'touch', clientX: pt.x, clientY: pt.y, button: 0, buttons: 1 }));
+      c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'touch', clientX: pt.x, clientY: pt.y, button: 0, buttons: 0 }));
+    })()`);
+    await sleep(250);
+    const l9Diag = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const inp = window.__jellygo.getInput();
+      const lab = s.buildings.find(b => b.id === 'l9_b8');
+      return {
+        status: s.status,
+        labOwner: lab?.owner, labN: lab?.n, labState: lab?.labState,
+        selectedIds: inp.selectedIds, radialTargetId: inp.radialTargetId,
+        radialCount: document.querySelectorAll('.jg-radial-btn').length,
+      };
+    })()`);
+    console.log('L9 radial diag:', l9Diag);
+    assert(l9Diag.labState === 'loaded', `Lab did not load after 15.2s: ${JSON.stringify(l9Diag)}`);
+    assert(l9Diag.radialCount >= 1, `Radial menu did not open (${JSON.stringify(l9Diag)})`);
+    await client.screenshot(path.join(SHOT_DIR, 'verify_ipad_l9_radial.png'));
+    console.log('✓ L9 Lab loaded & Radial Menu open verified:', l9Diag);
+
+    // Fire Freeze weapon from loaded Lab onto an enemy building
+    const freezeRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildings.find(b => b.owner === 'blue' && b.type === 'lab');
+      const foe = s.buildings.find(b => b.owner === 'red');
+      const spent = s.sendTroops(lab, foe, 1);
+      return { spent, foeOwner: foe.owner, foeFrozen: foe.frozen, labState: lab.labState };
+    })()`);
+    assert(freezeRes.spent === 25 && freezeRes.foeOwner === 'neutral' && freezeRes.foeFrozen === true && freezeRes.labState === 'idle', `Lab Freeze failed: ${JSON.stringify(freezeRes)}`);
+    console.log('✓ Lab Freeze fired & froze enemy:', freezeRes);
+
+    // 3. Test L10 House transformation
+    await client.eval('window.__jellygo.loadLevel("l10")');
+    await sleep(200);
+    const txRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const h = s.buildings.find(b => b.owner === 'blue' && b.type === 'house');
+      const ok = s.transformBuilding(h, 'barracks');
+      return { ok, newType: h.type, newN: h.n };
+    })()`);
+    assert(txRes.ok && txRes.newType === 'barracks' && txRes.newN === 5, `L10 transform failed: ${JSON.stringify(txRes)}`);
+    console.log('✓ L10 House transform verified:', txRes);
+
+    // 4. Test L8, L45 Laptop (1440x810), and L75 Phone Landscape (852x393)
+    await client.eval('window.__jellygo.loadLevel("l8")');
+    await sleep(200);
+
+    await client.setViewport(1440, 810, false);
+    await client.eval('window.__jellygo.loadLevel("l45")');
+    await sleep(300);
+    await client.eval('window.__jellygo.stepSim(6.5)');
+    const l45Units = await client.eval('window.__jellygo.getSim().units.length');
+    await sleep(200);
+    await client.screenshot(path.join(SHOT_DIR, 'verify_laptop_l45_boss.png'));
+    console.log('✓ L45 Boss Laptop (1440x810) active units after 6.5s:', l45Units);
+
+    await client.setViewport(852, 393, true);
+    await client.eval('window.__jellygo.loadLevel("l75")');
+    await sleep(300);
+    await client.eval('window.__jellygo.stepSim(6.5)');
+    const l75Units = await client.eval('window.__jellygo.getSim().units.length');
+    await sleep(200);
+    await client.screenshot(path.join(SHOT_DIR, 'verify_phone_l75_boss.png'));
+    console.log('✓ L75 Boss Phone Landscape (852x393) active units after 6.5s:', l75Units);
+
+    // 5. Verify Items 2-9 Feedback Fixes & Capture Polish Verification Screenshots
+    // 5a. Item 3 (Icon SVG colors: Infect=green, Capture=red) + Item 10 (PWA manifest, icon, sw)
+    const assetChecks = await client.eval(`(async () => {
+      const infectSvg = await (await fetch('./assets/sprites/icon_infect.svg')).text();
+      const captureSvg = await (await fetch('./assets/sprites/icon_capture.svg')).text();
+      const manifestRes = await fetch('./manifest.webmanifest');
+      const manifest = await manifestRes.json();
+      const iconRes = await fetch('./assets/icons/icon-192.png');
+      const swRes = await fetch('./sw.js');
+      return {
+        infectHasGreen: /#(00bf16|56f062|008305|00d9|0ecb|11ff|33ff)/i.test(infectSvg),
+        infectHasRed: /#(d40000|f05656|bf0000)/i.test(infectSvg),
+        captureHasRed: /#(d40000|f05656|bf0000|830000|a00000)/i.test(captureSvg),
+        captureHasGreen: /#(00bf16|56f062|008305)/i.test(captureSvg),
+        manifestOk: manifestRes.ok && manifest.short_name === 'Jelly Go!' && manifest.icons.length >= 2,
+        iconOk: iconRes.ok,
+        swOk: swRes.ok,
+      };
+    })()`);
+    assert(assetChecks.infectHasGreen && !assetChecks.infectHasRed, `Infect icon wrong colors: ${JSON.stringify(assetChecks)}`);
+    assert(assetChecks.captureHasRed && !assetChecks.captureHasGreen, `Capture icon wrong colors: ${JSON.stringify(assetChecks)}`);
+    assert(assetChecks.manifestOk && assetChecks.iconOk && assetChecks.swOk, `PWA assets check failed: ${JSON.stringify(assetChecks)}`);
+    console.log('✓ Lab SVG colors & PWA assets verified:', assetChecks);
+
+    // 5b. Items 5 & 6 (Simplified HUD, consistent top-right circles, greater edge margins)
+    await client.setViewport(852, 393, true);
+    await client.eval('window.__jellygo.loadLevel("l16")');
+    await sleep(300);
+    const hudCheck = await client.eval(`(() => {
+      const removed = {
+        sendPill: document.querySelector('.jg-send-pill'),
+        rightClear: document.querySelector('.jg-right-clear'),
+        sfxBtn: document.querySelector('.jg-sfx-btn'),
+        musicBtn: document.querySelector('.jg-music-btn'),
+      };
+      const topCircles = [...document.querySelectorAll('.jg-top-circle')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), rightDist: Math.round(window.innerWidth - r.right) };
+      });
+      const lvlRect = document.querySelector('.jg-level-pill').getBoundingClientRect();
+      return {
+        hasRemoved: Object.values(removed).some(Boolean),
+        topCircles,
+        lvlLeft: Math.round(lvlRect.left),
+        lvlTop: Math.round(lvlRect.top),
+      };
+    })()`);
+    assert(!hudCheck.hasRemoved, `Removed HUD buttons still present: ${JSON.stringify(hudCheck)}`);
+    assert(hudCheck.topCircles.length === 3, `Expected 3 top-right circles: ${JSON.stringify(hudCheck)}`);
+    for (const c of hudCheck.topCircles) {
+      assert(c.w === c.h && c.w >= 40, `Inconsistent top circle size: ${JSON.stringify(c)}`);
+      assert(c.top >= 14 && c.rightDist >= 14, `Insufficient top-right margin: ${JSON.stringify(c)}`);
+    }
+    assert(hudCheck.lvlLeft >= 14 && hudCheck.lvlTop >= 14, `Insufficient top-left margin: ${JSON.stringify(hudCheck)}`);
+    console.log('✓ Clean HUD & consistent button geometry verified:', hudCheck);
+
+    // 5c. Item 2 (Phone Radial Spacing on L9 Lab L2: Freeze + Infect green + Capture red) + Screenshot 1
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(250);
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildings.find(b => b.owner === 'blue' && b.type === 'lab');
+      lab.level = 2; // unlock Freeze + Infect + Capture (3 buttons with all 3 weapon colors)
+      lab.n = 80;
+      window.__jellygo.stepSim(0.05);
+      const r = window.__jellygo.getRenderer();
+      const pt = r.worldToScreen(lab.x, lab.y);
+      const c = document.querySelector('#app canvas');
+      c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 10, pointerType: 'touch', clientX: pt.x, clientY: pt.y, button: 0, buttons: 1 }));
+      c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 10, pointerType: 'touch', clientX: pt.x, clientY: pt.y, button: 0, buttons: 0 }));
+    })()`);
+    await sleep(250);
+    const phoneRadial = await client.eval(`(() => {
+      const rects = [...document.querySelectorAll('.jg-radial-btn')].map(el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, title: el.title };
+      });
+      let minGap = Infinity;
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const d = Math.hypot(rects[i].x - rects[j].x, rects[i].y - rects[j].y) - (rects[i].w + rects[j].w) / 2;
+          if (d < minGap) minGap = d;
+        }
+      }
+      return { count: rects.length, minSize: Math.min(...rects.map(r => r.w)), minGap: Math.round(minGap * 10) / 10, titles: rects.map(r => r.title) };
+    })()`);
+    assert(phoneRadial.count === 3 && phoneRadial.minSize >= 50 && phoneRadial.minGap >= 14, `Phone radial spacing too tight: ${JSON.stringify(phoneRadial)}`);
+    console.log('✓ Phone L9 Lab radial spacing verified:', phoneRadial);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_1_phone_lab_radial.png'));
+
+    // Also verify Radial Spacing on iPad (1024x768)
+    await client.setViewport(1024, 768, true);
+    await sleep(250);
+    const ipadRadial = await client.eval(`(() => {
+      const rects = [...document.querySelectorAll('.jg-radial-btn')].map(el => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width };
+      });
+      let minGap = Infinity;
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const d = Math.hypot(rects[i].x - rects[j].x, rects[i].y - rects[j].y) - (rects[i].w + rects[j].w) / 2;
+          if (d < minGap) minGap = d;
+        }
+      }
+      return { count: rects.length, minSize: Math.min(...rects.map(r => r.w)), minGap: Math.round(minGap * 10) / 10 };
+    })()`);
+    assert(ipadRadial.count === 3 && ipadRadial.minSize >= 58 && ipadRadial.minGap >= 14, `iPad radial spacing too tight: ${JSON.stringify(ipadRadial)}`);
+    console.log('✓ iPad L9 Lab radial spacing verified:', ipadRadial);
+
+    // 5d. Item 3 (Phone L16 Lab Charging Bar + Loaded Glow) + Screenshot 2
+    await client.setViewport(852, 393, true);
+    await client.eval('window.__jellygo.loadLevel("l16")');
+    await sleep(250);
+    const labChargeRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const topLab = s.buildings.find(b => b.type === 'lab');
+      const blueBar = s.buildings.find(b => b.id === 'l16_b3');
+      blueBar.type = 'lab'; blueBar.level = 2; blueBar.owner = 'blue'; blueBar.capacity = 40; blueBar.n = 75;
+      topLab.owner = 'blue'; topLab.level = 2; topLab.capacity = 40; topLab.n = 75;
+      const ok1 = s.startLabWeapon(topLab, 'infect');
+      window.__jellygo.stepSim(15.2); // topLab loaded green (still >= 50 troops!)
+      blueBar.n = 75;
+      const ok2 = s.startLabWeapon(blueBar, 'capture');
+      window.__jellygo.stepSim(6.5); // blueBar mid-charging red (~43% filled, n >= 60)
+      const r = window.__jellygo.getRenderer();
+      const topView = r.buildingViews.get(topLab.id);
+      const barView = r.buildingViews.get(blueBar.id);
+      return {
+        ok1, ok2,
+        topState: topLab.labState,
+        barState: blueBar.labState,
+        barFrac: Math.round((blueBar.labChargeElapsed / blueBar.labChargeDuration) * 100) / 100,
+        topGlowVis: topView.labGlowSprite.visible && topView.labCoreGlowSprite.visible,
+        barVis: barView.labBarContainer.visible,
+      };
+    })()`);
+    assert(labChargeRes.ok1 && labChargeRes.ok2 && labChargeRes.topState === 'loaded' && labChargeRes.barState === 'charging' && labChargeRes.topGlowVis && labChargeRes.barVis, `Lab charge/glow check failed: ${JSON.stringify(labChargeRes)}`);
+    console.log('✓ Lab glossy charging bar & loaded glow verified:', labChargeRes);
+    await sleep(250);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_2_phone_lab_charge_glow.png'));
+
+    // 5e. Item 4 (Grey/Neutral Fort Actively Shoots Missiles & Absorbs Shock on L15) + Screenshot 3
+    await client.eval('window.__jellygo.loadLevel("l15")');
+    await sleep(250);
+    const neutralFortRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const nf = s.buildings.find(b => b.owner === 'neutral' && b.type === 'fort');
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      const def = s.getEffectiveDefense(nf);
+      const startN = nf.n;
+      blue.n = 40;
+      s.sendTroops(blue, nf, 0.5); // sends 20 jellies into neutral L4 Fort
+      let sawNeutralMissile = false;
+      for (let i = 0; i < 240; i++) {
+        window.__jellygo.stepSim(1 / 30);
+        if (s.missiles.some(m => m.owner === 'neutral')) {
+          sawNeutralMissile = true;
+          // step 0.25s more so missile is visibly clear of building rim for screenshot
+          window.__jellygo.stepSim(0.25);
+          break;
+        }
+      }
+      const missilesAtShot = s.missiles.map(m => m.owner);
+      // Finish unit travel to verify shock absorption when survivors hit
+      for (let i = 0; i < 240; i++) {
+        if (s.units.every(u => u.owner !== 'blue')) break;
+        window.__jellygo.stepSim(1 / 30);
+      }
+      return { sawNeutralMissile, missilesAtShot, nfOwner: nf.owner, startN, def, endN: nf.n };
+    })()`);
+    assert(neutralFortRes.sawNeutralMissile && neutralFortRes.nfOwner === 'neutral' && neutralFortRes.endN >= neutralFortRes.startN - Math.floor(20 / neutralFortRes.def), `Neutral Fort check failed: ${JSON.stringify(neutralFortRes)}`);
+    console.log('✓ Neutral (Grey) Fort shooting & shock absorption verified:', neutralFortRes);
+
+    // Capture screenshot at exact moment a grey Fort missile is flying across L15
+    await client.eval('window.__jellygo.loadLevel("l15")');
+    await sleep(200);
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const nf = s.buildings.find(b => b.owner === 'neutral' && b.type === 'fort');
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      blue.n = 40;
+      s.sendTroops(blue, nf, 0.5);
+      for (let i = 0; i < 180; i++) {
+        window.__jellygo.stepSim(1 / 30);
+        if (s.missiles.some(m => m.owner === 'neutral')) {
+          window.__jellygo.stepSim(0.25);
+          break;
+        }
+      }
+    })()`);
+    await sleep(200);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_3_phone_neutral_fort.png'));
+
+    // 5f. Item 8 (Building Font Size Scaled with b.scale on L19) + Screenshot 4
+    await client.eval('window.__jellygo.loadLevel("l19")');
+    await sleep(300);
+    const scaleRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const sample = s.buildings.find(b => Math.abs(b.baseScale - 0.85) < 0.02) || s.buildings[0];
+      const view = r.buildingViews.get(sample.id);
+      return { baseScale: sample.baseScale, bScale: sample.scale, textScale: Number(view.countText.scale.x.toFixed(3)) };
+    })()`);
+    assert(Math.abs(scaleRes.textScale - scaleRes.bScale) < 0.01, `Building text scale mismatch: ${JSON.stringify(scaleRes)}`);
+    console.log('✓ Scaled building troop numbers verified (L19 scale=0.85):', scaleRes);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_4_phone_l19_scaled_text.png'));
+
+    // 5g. Item 9 (Power-Up Floating Above Building, Circular Countdown Ring & Per-Building Badges on L20) + Screenshots 5 & 6
+    await client.eval('window.__jellygo.loadLevel("l20")');
+    await sleep(250);
+    const bonusFloatRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      for (let i = 0; i < 140; i++) {
+        window.__jellygo.stepSim(0.5);
+        if (s.bonus && s.bonus.state === 'waiting_capture') break;
+      }
+      const b = s.bonus;
+      const host = s.buildingMap.get(b.targetBuildingId);
+      return { stat: b.stat, state: b.state, y: b.y, targetY: b.targetY, hostY: host.y, clearance: Math.round(host.y - b.targetY) };
+    })()`);
+    assert(bonusFloatRes.state === 'waiting_capture' && bonusFloatRes.clearance >= 40, `Power-up too close to/overlapping number or did not land: ${JSON.stringify(bonusFloatRes)}`);
+    console.log('✓ Power-up floats cleanly above building:', bonusFloatRes);
+    await sleep(200);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_5_phone_l20_bonus_float.png'));
+
+    const bonusActiveRes = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const host = s.buildingMap.get(s.bonus.targetBuildingId);
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      blue.n = 120;
+      s.sendTroops(blue, host, 1);
+      for (let i = 0; i < 40; i++) {
+        window.__jellygo.stepSim(0.25);
+        if (s.bonus.state === 'active') break;
+      }
+      const cdEl = document.querySelector('.jg-bonus-countdown');
+      const arc = document.querySelector('.jg-cd-arc');
+      const offset0 = parseFloat(arc.style.strokeDashoffset || '0');
+      window.__jellygo.stepSim(5.0);
+      const offset1 = parseFloat(arc.style.strokeDashoffset || '0');
+      const owner = s.bonus.activeOwner;
+      const ownerBadges = s.buildings.filter(b => b.owner === owner).map(b => r.buildingViews.get(b.id).bonusBadgeSprite.visible);
+      return {
+        bonusState: s.bonus.state,
+        activeOwner: owner,
+        cdVisible: !cdEl.classList.contains('hidden'),
+        offset0: Math.round(offset0 * 10) / 10,
+        offset1: Math.round(offset1 * 10) / 10,
+        allBadged: ownerBadges.length > 0 && ownerBadges.every(Boolean),
+      };
+    })()`);
+    assert(bonusActiveRes.cdVisible && bonusActiveRes.offset1 > bonusActiveRes.offset0 && bonusActiveRes.allBadged, `Active power-up UI failed: ${JSON.stringify(bonusActiveRes)}`);
+    console.log('✓ Circular countdown draining ring + per-building badges verified:', bonusActiveRes);
+    await sleep(200);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_6_phone_l20_bonus_active.png'));
+
+    // 5h. Item 6 (Pause / Settings Modal with SFX & Music toggles) + Screenshot 7
+    const pauseToggleRes = await client.eval(`(() => {
+      document.querySelector('.jg-pause-btn').click();
+      const sfxBtn = document.querySelector('[data-act="toggle-sfx"]');
+      const musicBtn = document.querySelector('[data-act="toggle-music"]');
+      const before = { sfx: sfxBtn.textContent.trim(), music: musicBtn.textContent.trim() };
+      sfxBtn.click();
+      const midSfx = document.querySelector('[data-act="toggle-sfx"]').textContent.trim();
+      document.querySelector('[data-act="toggle-sfx"]').click();
+      return { before, midSfx, afterSfx: document.querySelector('[data-act="toggle-sfx"]').textContent.trim() };
+    })()`);
+    assert(pauseToggleRes.before.sfx === 'SFX ON' && pauseToggleRes.midSfx === 'SFX OFF' && pauseToggleRes.afterSfx === 'SFX ON', `Pause audio toggle failed: ${JSON.stringify(pauseToggleRes)}`);
+    console.log('✓ Pause/Settings SFX & Music toggles verified:', pauseToggleRes);
+    await sleep(200);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_7_phone_pause_settings.png'));
+
+    // 5i. iPad Gameplay View + Screenshot 8
+    await client.setViewport(1024, 768, true);
+    await client.eval('window.__jellygo.loadLevel("l16")');
+    await sleep(250);
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const lab = s.buildings.find(b => b.type === 'lab');
+      lab.owner = 'blue'; lab.level = 2; lab.n = 60;
+      s.startLabWeapon(lab, 'capture');
+      window.__jellygo.stepSim(15.2);
+    })()`);
+    await sleep(250);
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_8_ipad_gameplay.png'));
+
+    // 5j. Item 10 (Portrait Orientation Guard on Phone 393x852) + Screenshot 9
+    await client.setViewport(393, 852, true);
+    await sleep(250);
+    const portraitVisible = await client.eval('getComputedStyle(document.querySelector(".jg-portrait-guard")).display !== "none"');
+    assert(portraitVisible, 'Portrait orientation guard did not display at 393x852 mobile portrait');
+    console.log('✓ Phone Portrait Orientation Guard verified');
+    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_9_phone_portrait_guard.png'));
+
+    assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
+    assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
+    console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');
+  } finally {
+    if (client) client.close();
+    if (chrome?.pid) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} }
+    try { process.kill(-preview.pid, 'SIGKILL'); } catch {}
+    await sleep(300);
+    await fs.rm(chromeProfile, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

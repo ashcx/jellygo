@@ -1,0 +1,310 @@
+import { Application } from 'pixi.js';
+import buildingsRaw from './data/buildings.json';
+import levelsRaw from './data/levels.json';
+import { AIManager } from './game/ai';
+import { SoundManager } from './game/audio';
+import { GameSimulation } from './game/simulation';
+import type { BuildingEntity, BuildingsConfigMap, LevelData, WeaponType } from './game/types';
+import { AssetRegistry } from './render/textures';
+import { WorldRenderer } from './render/worldRenderer';
+import { HudController } from './ui/hud';
+import { InputController } from './ui/inputController';
+import './ui/styles.css';
+
+const buildingsConfig = buildingsRaw as BuildingsConfigMap;
+const levels = levelsRaw as LevelData[];
+
+async function boot(): Promise<void> {
+  const mount = document.getElementById('app');
+  if (!mount) throw new Error('#app mount missing');
+
+  // Ensure exact Flash embedded fonts (KomikaDisplay + JellyCalibriBold + JellyCalibriReg) are ready before PixiJS Text rasterization
+  await Promise.allSettled([
+    document.fonts.load('700 22px "JellyCalibriBold"'),
+    document.fonts.load('400 11px "JellyCalibriReg"'),
+    document.fonts.load('400 24px "KomikaDisplay"'),
+  ]);
+
+  const app = new Application();
+  await app.init({
+    resizeTo: window,
+    backgroundColor: 0x060b1a,
+    antialias: true,
+    preference: 'webgl',
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    autoDensity: true,
+  });
+  mount.appendChild(app.canvas);
+
+  const assets = new AssetRegistry();
+  await assets.preloadCore();
+
+  const renderer = new WorldRenderer(assets);
+  app.stage.addChild(renderer.stageRoot);
+
+  const audio = new SoundManager();
+
+  let sim!: GameSimulation;
+  let ai!: AIManager;
+  let paused = false;
+  let speed = 1;
+  let playerHat = '';
+
+  let hud!: HudController;
+  const input = new InputController(app.canvas, renderer, {
+    onSelectionChanged: (_selectedIds, radialTarget, peekTarget) => {
+      if (input.lastInputMode === 'touch') {
+        hud?.updateTouchPeek(peekTarget, radialTarget);
+      }
+      if (sim) hud?.updateFrame(sim.getSnapshot());
+    },
+    onHoverChanged: (hovered) => {
+      hud?.updateTooltip(hovered);
+    },
+    onInputModeChanged: (mode) => {
+      hud?.updateHint(mode);
+    },
+    onTogglePause: () => togglePause(),
+    onQuickRestart: () => void loadLevel(sim.level.id),
+    onToggleSpeed: () => toggleSpeed(),
+    onUpgradeSelected: () => {
+      if (input.selectedIds.length === 1) {
+        const b = sim.buildingMap.get(input.selectedIds[0]);
+        if (b) handleUpgrade(b);
+      }
+    },
+    onTapPulse: (x, y, color) => {
+      renderer.spawnTouchPulse(x, y, color);
+    },
+    onUserGesture: () => audio.unlock(),
+  });
+
+  hud = new HudController(mount, levels, renderer, input, {
+    onSelectLevel: (lid) => void loadLevel(lid),
+    onSelectHat: (hat) => setPlayerHat(hat),
+    onRestart: () => void loadLevel(sim.level.id),
+    onTogglePause: () => togglePause(),
+    onToggleSpeed: () => toggleSpeed(),
+    onToggleSfx: () => {
+      audio.setSfxEnabled(!audio.sfxEnabled);
+      hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
+    },
+    onToggleMusic: () => {
+      audio.setMusicEnabled(!audio.musicEnabled);
+      hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
+    },
+    onSelectAll: () => input.selectAllProducers(),
+    onUpgradeBuilding: (b) => handleUpgrade(b),
+    onTransformBuilding: (b, t) => handleTransform(b, t),
+    onLabWeapon: (b, w) => handleLabWeapon(b, w),
+    onButtonSound: () => audio.play('btn_down', 0.4),
+  });
+
+  hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
+  hud.setCurrentHat(playerHat);
+
+  function setPlayerHat(hat: string): void {
+    playerHat = hat;
+    hud.setCurrentHat(hat);
+    if (sim) {
+      sim.setPlayerHat(hat);
+    }
+  }
+
+  function togglePause(): void {
+    paused = !paused;
+    hud.setPaused(paused);
+  }
+
+  function toggleSpeed(): void {
+    speed = speed === 1 ? 2 : 1;
+    hud.setSpeed(speed);
+  }
+
+  function handleUpgrade(b: BuildingEntity): void {
+    if (!sim.upgradeBuilding(b)) {
+      audio.play('error', 0.5);
+    } else {
+      input.clearSelection();
+    }
+  }
+
+  function handleTransform(b: BuildingEntity, target: 'barracks' | 'fort' | 'lab'): void {
+    if (!sim.transformBuilding(b, target)) {
+      audio.play('error', 0.5);
+    } else {
+      input.clearSelection();
+    }
+  }
+
+  function handleLabWeapon(b: BuildingEntity, weapon: WeaponType): void {
+    if (b.labState !== 'idle' && b.labWeapon === weapon) {
+      sim.unloadLabWeapon(b);
+      return;
+    }
+    if (!sim.startLabWeapon(b, weapon)) {
+      audio.play('error', 0.5);
+    } else {
+      input.clearSelection();
+    }
+  }
+
+  async function loadLevel(levelId: string): Promise<void> {
+    const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
+    paused = false;
+    audio.resetLevelAudio();
+    sim = new GameSimulation(lvl, buildingsConfig, playerHat);
+    ai = new AIManager(sim);
+    await renderer.attachSimulation(sim);
+    renderer.resize(window.innerWidth, window.innerHeight);
+    input.setSimulation(sim);
+    hud.attachSimulation(sim);
+    hud.setPaused(false);
+    hud.setSpeed(speed);
+  }
+
+  const onResize = () => {
+    renderer.resize(window.innerWidth, window.innerHeight);
+  };
+  window.addEventListener('resize', onResize);
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialParam = urlParams.get('level');
+  await loadLevel(initialParam && levels.some((l) => l.id === initialParam) ? initialParam : 'l1');
+
+  // Optional live FPS / JS frame-time telemetry (?fps=1 or window.__jellygo.getPerfStats())
+  const PERF_WINDOW = 120;
+  const frameDeltas: number[] = [];
+  const jsTimes: number[] = [];
+  let lastRafNow = performance.now();
+  let fpsEl: HTMLDivElement | null = null;
+  if (urlParams.get('fps') === '1') {
+    fpsEl = document.createElement('div');
+    fpsEl.className = 'jg-fps-pill';
+    fpsEl.textContent = '-- FPS';
+    mount.appendChild(fpsEl);
+  }
+
+  function getPerfStats() {
+    const gl =
+      (app.canvas.getContext('webgl2') as WebGL2RenderingContext | null) ??
+      (app.canvas.getContext('webgl') as WebGLRenderingContext | null);
+    let glRenderer = 'unknown';
+    if (gl) {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      glRenderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    }
+    const fSorted = [...frameDeltas].sort((a, b) => a - b);
+    const jSorted = [...jsTimes].sort((a, b) => a - b);
+    const avgFrameMs =
+      frameDeltas.length > 0 ? frameDeltas.reduce((a, b) => a + b, 0) / frameDeltas.length : 16.67;
+    const p95FrameMs =
+      fSorted.length > 0 ? fSorted[Math.min(fSorted.length - 1, Math.floor(fSorted.length * 0.95))] : avgFrameMs;
+    const avgJsMs = jsTimes.length > 0 ? jsTimes.reduce((a, b) => a + b, 0) / jsTimes.length : 0;
+    const p95JsMs =
+      jSorted.length > 0 ? jSorted[Math.min(jSorted.length - 1, Math.floor(jSorted.length * 0.95))] : avgJsMs;
+    const maxJsMs = jSorted.length > 0 ? jSorted[jSorted.length - 1] : 0;
+
+    return {
+      samples: frameDeltas.length,
+      avgFps: Number((1000 / Math.max(0.1, avgFrameMs)).toFixed(1)),
+      p05Fps: Number((1000 / Math.max(0.1, p95FrameMs)).toFixed(1)),
+      tickerFps: Number(app.ticker.FPS.toFixed(1)),
+      avgFrameMs: Number(avgFrameMs.toFixed(2)),
+      p95FrameMs: Number(p95FrameMs.toFixed(2)),
+      avgJsMs: Number(avgJsMs.toFixed(2)),
+      p95JsMs: Number(p95JsMs.toFixed(2)),
+      maxJsMs: Number(maxJsMs.toFixed(2)),
+      buildings: sim?.buildings.length ?? 0,
+      units: sim?.units.length ?? 0,
+      missiles: sim?.missiles.length ?? 0,
+      dpr: app.renderer.resolution,
+      glRenderer,
+    };
+  }
+
+  let fpsUiAccum = 0;
+  app.ticker.add((ticker) => {
+    const tStart = performance.now();
+    const frameDtMs = tStart - lastRafNow;
+    lastRafNow = tStart;
+
+    const rawDt = Math.min(ticker.deltaMS / 1000, 0.05);
+    if (!paused && sim.status === 'playing') {
+      const steps = speed;
+      for (let s = 0; s < steps; s++) {
+        sim.update(rawDt);
+        ai.update(rawDt);
+      }
+      if (sim.events.length > 0) {
+        for (const ev of sim.events) {
+          audio.handleSimEvent(ev);
+        }
+        renderer.processEvents(sim.events);
+        sim.events.length = 0;
+      }
+    }
+    renderer.update(rawDt, input.getPreviewState());
+    hud.updateFrame(sim.getSnapshot());
+
+    const jsElapsedMs = performance.now() - tStart;
+    if (frameDtMs > 0 && frameDtMs < 1000) {
+      frameDeltas.push(frameDtMs);
+      if (frameDeltas.length > PERF_WINDOW) frameDeltas.shift();
+    }
+    jsTimes.push(jsElapsedMs);
+    if (jsTimes.length > PERF_WINDOW) jsTimes.shift();
+
+    if (fpsEl) {
+      fpsUiAccum += frameDtMs;
+      if (fpsUiAccum >= 250) {
+        fpsUiAccum = 0;
+        const st = getPerfStats();
+        fpsEl.textContent = `${st.avgFps} FPS · ${st.avgJsMs}ms JS`;
+      }
+    }
+  });
+
+  // Clean debug/automation handle for headless browser tests
+  (window as unknown as Record<string, unknown>).__jellygo = {
+    loadLevel,
+    setPlayerHat,
+    getSim: () => sim,
+    getInput: () => input,
+    getRenderer: () => renderer,
+    getPerfStats,
+    resetPerfStats: () => {
+      frameDeltas.length = 0;
+      jsTimes.length = 0;
+      lastRafNow = performance.now();
+    },
+    stepSim: (seconds: number) => {
+      const dt = 1 / 60;
+      const n = Math.round(seconds / dt);
+      const preview = input.getPreviewState();
+      let renderAccum = 0;
+      for (let i = 0; i < n; i++) {
+        sim.update(dt);
+        ai.update(dt);
+        if (sim.events.length > 0) {
+          renderer.processEvents(sim.events);
+          sim.events.length = 0;
+        }
+        renderAccum += dt;
+        if (renderAccum >= dt * 4 || i === n - 1) {
+          renderer.update(renderAccum, preview);
+          renderAccum = 0;
+        }
+      }
+      hud.updateFrame(sim.getSnapshot());
+    },
+  };
+}
+
+void boot();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}

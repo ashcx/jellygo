@@ -1,0 +1,102 @@
+---
+sprint: 1
+name: sim-parity
+status: not-started
+tier: L
+detail: full
+depends_on: [0]
+pr: ""
+---
+
+# Sprint 1 — Core simulation, pathfinding, scoring, and bonus parity
+
+## Goal
+
+Core gameplay matches Flash AS3 (`class_51/52/53/125/166/169/170`) on all 75 levels:
+no stalled units, exact kill/score accounting, lab fire events in the right order,
+tutorial upgrade lockouts honored, busy-building locks enforced, and power-up timing
+identical to the original. The modern input layer is untouched.
+
+## Entry criteria
+
+- [ ] Sprint 0 verified on its local branch; `npm run test:sim -- --baseline` passes and lists the Sprint 1 defects.
+- [ ] Spike report `sprint-0/spike-busy-widths.md` present; any `unmeasured` rows have a recorded fallback decision in `Todo/attention.md`.
+- [ ] Baseline routing/kill probes re-run and saved to `docs/sprint-evidence/sprint-1/baseline.txt`.
+
+## Depends on
+
+Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
+
+## Tasks
+
+- [ ] **S1-T1 — Waypoint building shortcut and graph `distanceRemaining`** (route: bug-fix, strongest)
+  - Files: `src/game/pathfinding.ts`, `src/game/simulation.ts`, `src/game/types.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: freeze `WaypointNode {id, x, y, isBuilding}`; `getWaypoints` returns nodes (building nodes keep building ids). Shortcut rule from AS3 `class_51.method_359`: advances only when the 0.1s repath timer (`class_169.const_137`) has elapsed **and** (`wp0.isBuilding || distSq(wp0) < 900`), still requiring LOS to the next point; on advance set `distanceRemaining = graphDistance(wp0,target) + dist(unit,wp0)` via new `getDistanceByNodeId`. Graph builds whenever walls exist (nodes = buildings + waypoints, as today).
+  - Accept: **Given** the 466 directed probe pairs (strongest blue building → every other building, per wall level; Σ(buildings−1) over the 36 wall levels), **when** blue sends 200 troops with AI off, **then** 0 pairs fail to arrive within 25s (baseline: 32 failures, `l22/l54` 10/12 each). Full all-pairs routing is covered by the exit swarm lane, not this count.
+  - Verify: `npm run test:sim` → routing suite reports `466/466 arrived` for the defined probe pairs; live check `loadLevel('l22')` in browser, send across the wall, unit arrives (screenshot in evidence).
+  - Evidence: `docs/sprint-evidence/sprint-1/t1.txt`, `docs/sprint-evidence/sprint-1/l22-routing.png`
+- [ ] **S1-T2 — Exact kill credit and score rounding** (route: bug-fix, strongest)
+  - Files: `src/game/simulation.ts`, `scripts/test_sim_ai.mjs` (may write); `decompiled/.../class_53.as`, `class_46.as` (read only)
+  - Shape: `enemiesKilled` credited only when blue is attacker (`min(target.n, floor? unit-by-unit per AS3 uint cast)`) or blue defender, per `class_53.method_338`; Lab freeze/capture credit target `n` (`onWeaponUsed`); AI-vs-AI and AI-vs-neutral credit 0. Score: `t = Math.round(elapsed)`, `score = trunc(raw * mult)` with existing exact par/×0.7 tables (verified equal to `class_47`). Fort-kill credit (`enemiesKilledFort`) verified against `method_339` and kept only if identical.
+  - Accept: **Given** a synthetic scripted fight (red sends into green and into a neutral; blue never involved, no blue building ever attacked), **when** arrivals resolve, **then** `enemiesKilled === 0` (baseline port credits these); **given** red attacks blue and loses defenders, **then** blue is credited exactly per `method_338` second branch; **given** a scripted blue lab freeze on `l9`, **then** `enemiesKilled` increases by exactly the target's `n`. (`l40` passive-blue is a symptom probe only — AS3 legitimately credits blue defenders, so it is not an assertion.)
+  - Verify: `npm run test:sim` → kill/score suite green, including the `l1 t=20.9` rounding case expecting 20 (baseline port: 21).
+  - Evidence: `docs/sprint-evidence/sprint-1/t2.txt`
+- [ ] **S1-T3 — Lab unload order, `l1/l2/l8` lockout, `canTransformNow`** (route: bug-fix)
+  - Files: `src/game/simulation.ts`, `src/render/worldRenderer.ts`, `src/ui/hud.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: in `sendTroops` lab branch, unload silently *before* deducting cost so `setBuildingCount` cannot emit `weapon_unloaded`; emit order becomes `weapon_fired` only. `getUpgradeCost` returns 10000 on `l1/l2/l8` for every type (AS3 `class_52.getUpgradeCost`). Add `canTransformNow(b)` defined *through* `getUpgradeCost` exactly like AS3 `canBeUpgradedNow` (`n >= getUpgradeCost(targetType,0)` for some transform target), so the `l1/l2/l8` 10000 lockout inherits to transforms automatically; use it for the upgrade arrow (renderer), `upgradable_on`, and radial enablement. Refresh `wasUpgradable` on capture (AS3 `method_301`).
+  - Accept: **Given** a loaded lab with `n=30` firing freeze (cost 25) on `l9`, **when** events flush, **then** events are exactly `[weapon_fired]`; **given** `l8` blue lab `n=50`, **then** `canUpgrade === false` and no radial upgrade button is enabled; **given** an `l8` house with `n>=5` (synthetic owner flip in test), **then** `canTransformNow === false` (lockout inherits); **given** an `l10` house with `n=2`, **then** no upgrade arrow and no `upgradable_on`.
+  - Verify: `npm run test:sim` → lab/lockout suite green; live `l8` screenshot shows no enabled upgrade on the 50-troop lab.
+  - Evidence: `docs/sprint-evidence/sprint-1/t3.txt`, `docs/sprint-evidence/sprint-1/l8-lockout.png`
+- [ ] **S1-T4 — Busy-building lock from measured durations** (route: feature)
+  - Files: `src/game/types.ts`, `src/game/simulation.ts`, `src/render/worldRenderer.ts`, `src/ui/hud.ts`, `src/ui/inputController.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: add `busyTimer` to `BuildingEntity` (seconds remaining, durations from Sprint 0 spike); set on upgrade, transform, and non-neutral capture. Gate exactly the AS3 outgoing paths: `sendTroops`, `mergeOrSendRemaining`, `upgradeBuilding`, `transformBuilding`, `startLabWeapon`, `canUpgrade`/`canTransformNow` (arrow), and selection-add in `inputController.ts`. Receiving reinforcements, fort shooting, production, and decay keep working while busy. Renderer hides the upgrade arrow while busy. Also freeze `'decay'` in `SimEvent` here (owner: Sprint 1): `updateDecay` emits `{type:'decay', buildingId, x, y, amount}` per building per decay tick; Sprint 2 consumes it for particles.
+  - Accept: **Given** a building upgraded at t=0, **when** send/upgrade/transform/lab-start are attempted at t=duration−ε, **then** all return 0/false; at t=duration they succeed; an enemy unit arriving during the lock still captures normally.
+  - Verify: `npm run test:sim` → busy suite green at exact boundary ticks for all three trigger kinds.
+  - Evidence: `docs/sprint-evidence/sprint-1/t4.txt`
+- [ ] **S1-T5 — Bursting units and fort targeting** (route: bug-fix)
+  - Files: `src/game/types.ts`, `src/game/simulation.ts`, `src/render/worldRenderer.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: add `'bursting'` to `UnitEntity.phase`: missile-killed units enter it for `5/35`s shrinking to 0.2×, untargetable by forts/missiles, never resolving arrival. Fort targeting per intended AS3 `class_166.method_327`: among in-range (`< FORT_RANGE`, strict) non-arriving enemies, heading-to-fort units first picked by minimum `distanceRemaining`, else closest by `distSq` (`findClosestTo`). Record the literal-AS3 divergence (returns last element) in the sprint Log.
+  - Accept: **Given** a fort with two heading units at different `distanceRemaining`, **when** it fires, **then** the missile targets the minimum-`distanceRemaining` unit; **given** a missile kill, **then** the unit bursts, shrinks, and deals 0 damage on arrival.
+  - Verify: `npm run test:sim` → fort/burst suite green; live `l15` capture shows a bursting shrink mid-flight.
+  - Evidence: `docs/sprint-evidence/sprint-1/t5.txt`, `docs/sprint-evidence/sprint-1/fort-burst.png`
+- [ ] **S1-T6 — Bonus timing: tutorial suppression, one-shot spawn, landing phase** (route: bug-fix)
+  - Files: `src/game/types.ts`, `src/game/simulation.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: freeze `BonusEntity` landing fields (`fallElapsed/fallDuration`, state `'landing'`). Rules from AS3 `class_126`: spawn attempt once at `bonusSpawnAt` (set to Infinity after the attempt, success or not); never on levels with `tutorialCid`; fall from y=−50 with Quad-out ease over `|targetY+50|/60`s; then 1.0s landing (bubbles fade) before ownership check/arming so a capture during landing receives the bonus. **Dropped:** plan's old `age>60` zeroing — AS3 `burst()` does not zero `n`; current offscreen-age removal stays, noted in Log.
+  - Accept: **Given** `l2` (tutorial, neutrals present) run 70s, **then** no bonus exists; **given** `l9` with all neutrals removed before spawn, **then** no bonus spawns at 65s and none appears when a neutral is later created by freeze; **given** capture of the bonus host 0.5s into landing, **then** the new owner activates it at 1.0s.
+  - Verify: `npm run test:sim` → bonus suite green; live `l20` drop capture shows the orb in landing before activation.
+  - Evidence: `docs/sprint-evidence/sprint-1/t6.txt`, `docs/sprint-evidence/sprint-1/l20-landing.png`
+- [ ] **S1-T7 — Measured avoidance half-widths** (route: bug-fix)
+  - Files: `src/game/simulation.ts`, `scripts/test_sim_ai.mjs` (may write); `docs/sprint-evidence/sprint-0/spike-busy-widths.md` (read only)
+  - Shape: replace the `54/28/30 × scale` approximation in `getBuildingVisualRadius` callers/`applyBuildingAvoidance` with measured per type+level widths from the spike (scaled by `baseScale`), preserving the AS3 repulsion formula (`50 * rUnit * rBldg / dSq` + perpendicular term).
+  - Accept: **Given** a unit routed past a boss (`l75`) and a high-level fort, **when** it flies for 30s, **then** it neither overlaps the building sprite nor stalls — asserted by a dedicated `l75` avoidance case in `test_sim_ai.mjs` (l75 has no walls, so it is not part of the T1 wall-pair suite) plus the live capture.
+  - Verify: `npm run test:sim` → avoidance cases green; live `l75` capture shows clean boss pass-by.
+  - Evidence: `docs/sprint-evidence/sprint-1/t7.txt`, `docs/sprint-evidence/sprint-1/l75-avoidance.png`
+
+## Exit criteria
+
+- [ ] Every task ticked with evidence, and the Log has an entry for each.
+- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute until a remote exists), recorded in `docs/sprint-evidence/sprint-1/checks.txt`.
+- [ ] Real surface driven: `l22` routing, `l8` lockout, `l20` bonus landing, `l75` boss avoidance captures inspected at desktop + phone sizes.
+- [ ] Contracts preserved: Sprint 0 `Rng` defaults unchanged; frozen Sprint 1 shapes recorded in `Todo/orchestration-plan.md` Contracts table before Sprint 2 starts.
+- [ ] deslop and no-comments passed on the diff.
+- [ ] Interrogate completed (Terra correctness + Luna journeys), `docs/sprint-evidence/sprint-1/interrogate.md` saved with a verdict.
+- [ ] Swarm live lanes passed at the code-ready head (wall-pair fuzz across all 36 wall levels; simultaneous capture+lab-fire race; 2× speed stepping parity vs 1×).
+- [ ] PR: none opened (local-only). Local branch `sprint-1-sim-parity` verified, URL field stays empty, recorded here and in `TODO.md` as the PR stand-in.
+
+## Out of scope
+
+AI behavior (Sprint 3), input gestures and audio/FX presentation (Sprint 2 consumes the `'decay'` event frozen in S1-T4), save/progression (Sprint 4).
+
+## References
+
+AS3: `class_51.as` (`method_359` shortcut, `method_468/474` forts, `method_482/459` busy gates), `class_52.as` (10000 lockout, `canBeUpgradedNow`), `class_53.as` (`method_338`, `onWeaponUsed`), `class_46.as` (`calculateScore`), `class_125.as` (`var_201` busy), `class_126.as` (bonus fall/landing), `class_166.as` (`method_327/408/444`), `class_169.as` (burst `5` frames→`0.2`). Sprint 0 spike report. Baseline probes: routing 32/466, `l40` kills 86.
+
+## Log
+
+### 2026-12-13 — Planning
+
+Tier L: changes shared sim contracts (`WaypointNode`, `busyTimer`, unit/bonus phases) consumed by Sprints 2–6. Baseline numbers above come from headless probes run during plan review (esbuild-bundled sim, 1/60 steps).
+
+### 2026-12-13 — Plan interrogate
+
+Interrogate fixes applied at planning: 466-pair probe defined (strongest-blue per wall level); repath 0.1s gate added to T1; T2 acceptance uses synthetic fights (l40 passive-blue demoted to symptom, AS3 credits blue defenders); T3 canTransformNow defined through getUpgradeCost so lockout inherits; T4 owns 'decay' event freeze+emit and inputController busy gate; test_sim_ai.mjs authorized in every S1 task; T7 l75 case is a dedicated sim case, not the wall suite.

@@ -1,0 +1,992 @@
+.jg-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  color: #ffffff;
+  z-index: 10;
+}
+
+.jg-hud .hidden {
+  display: none !important;
+}
+
+/* Original Jelly Go! Purple-Indigo Glossy Bevel Chrome */
+.jg-flash-pill,
+.jg-top-circle,
+.jg-thumb-circle,
+.jg-audio-toggle,
+.jg-modal {
+  pointer-events: auto;
+  background: linear-gradient(180deg, rgba(96, 61, 168, 0.94) 0%, rgba(58, 32, 118, 0.96) 55%, rgba(43, 21, 94, 0.98) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.34),
+    0 4px 12px rgba(6, 5, 24, 0.55);
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.jg-top-left {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jg-level-pill {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.jg-level-pill:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.jg-level-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.jg-top-right {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jg-top-circle {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.jg-top-circle svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.jg-top-circle:hover {
+  filter: brightness(1.14);
+  transform: translateY(-1px);
+}
+
+.jg-top-circle:active {
+  transform: scale(0.94);
+}
+
+.jg-top-circle.active {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  border-color: #ffffff;
+}
+
+/* Original-style Circular Power-Up Countdown Dial (top-right below HUD buttons) */
+.jg-bonus-countdown {
+  position: fixed;
+  top: calc(max(16px, env(safe-area-inset-top)) + 56px);
+  right: max(18px, env(safe-area-inset-right));
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(35, 18, 78, 0.72) 0%, rgba(16, 8, 42, 0.56) 100%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jg-cd-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  display: block;
+}
+
+.jg-cd-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 4.5;
+}
+
+.jg-cd-arc {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgba(255, 235, 145, 0.9));
+  transition: stroke-dashoffset 0.1s linear;
+}
+
+.jg-cd-icon {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.75));
+}
+
+.jg-cd-owner {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+/* Ergonomic Bottom Thumb Controls styled in Original Jelly Go! Purple-Blue */
+.jg-left-thumb {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.jg-right-thumb {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.jg-thumb-circle {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.jg-thumb-circle:active {
+  transform: scale(0.92);
+}
+
+.jg-thumb-circle img {
+  width: 27px;
+  height: 27px;
+  pointer-events: none;
+}
+
+.jg-thumb-circle.ready {
+  border-color: #ffd200;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.38),
+    0 0 14px rgba(255, 210, 0, 0.72);
+}
+
+.jg-thumb-circle.disabled {
+  opacity: 0.45;
+}
+
+/* Original Glossy JellyBar_mc Bottom Power Bar */
+.jg-bottom-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(440px, 54vw);
+  aspect-ratio: 429.55 / 18.25;
+  pointer-events: none;
+}
+
+.jg-power-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.jg-power-bar {
+  position: absolute;
+  left: 1.4%;
+  right: 1.4%;
+  top: 16%;
+  bottom: 16%;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: rgba(15, 10, 35, 0.78);
+}
+
+.jg-power-seg {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'JellyCalibriBold', 'KomikaDisplay', Calibri, sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  transition: width 0.22s ease;
+  overflow: hidden;
+}
+
+.jg-power-seg span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.jg-power-seg.jg-power-win {
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.8px;
+}
+
+.jg-bar-gloss {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+
+/* Radial Action Menu */
+.jg-radial-layer {
+  position: fixed;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.jg-radial-btn {
+  pointer-events: auto;
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.jg-radial-btn:hover:not(.disabled) {
+  transform: scale(1.1);
+  filter: brightness(1.15);
+}
+
+.jg-radial-btn.active {
+  filter: drop-shadow(0 0 5px rgba(255, 210, 0, 0.95));
+}
+
+.jg-radial-btn.disabled {
+  opacity: 0.78;
+  filter: grayscale(1) brightness(0.88);
+}
+
+.jg-radial-btn img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* Original SWF price_mc: small charcoal circle with gold rim & white bold Calibri number */
+.jg-radial-badge {
+  position: absolute;
+  width: 46%;
+  height: 46%;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #6d6d6d 55%, #434343 100%);
+  border: 1.5px solid #ffc400;
+  color: #ffffff;
+  font-family: 'JellyCalibriBold', Calibri, sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.jg-radial-badge.badge-tl {
+  top: -10%;
+  left: -12%;
+}
+
+.jg-radial-badge.badge-tc {
+  top: -22%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.jg-radial-badge.badge-tr {
+  top: -10%;
+  right: -12%;
+}
+
+/* Original Hover Info_mc Stat Card */
+.jg-tooltip {
+  position: fixed;
+  transform: translateX(-50%);
+  transform-origin: top center;
+  pointer-events: none;
+}
+
+.jg-info-card {
+  position: relative;
+  width: 114px;
+  height: 63px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.jg-info-card img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.jg-info-val {
+  position: absolute;
+  font-family: 'JellyCalibriReg', Calibri, sans-serif;
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 1;
+  color: #ffffff;
+  text-align: center;
+  text-shadow: none;
+}
+
+.jg-info-val.prod {
+  left: 25%;
+  top: 10.5%;
+  width: 24%;
+}
+
+.jg-info-val.cap {
+  left: 71%;
+  top: 10.5%;
+  width: 26%;
+}
+
+.jg-info-val.def {
+  left: 25%;
+  top: 56.5%;
+  width: 24%;
+}
+
+.jg-info-val.spd {
+  left: 71%;
+  top: 56.5%;
+  width: 26%;
+}
+
+/* Modal Backdrop */
+.jg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 4, 22, 0.52);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+/* 1:1 Original Flash Menu Cards (VictoryMenu_mc, DefeatMenu_mc, PauseMenu_mc) */
+.jg-flash-card {
+  position: relative;
+  container-type: inline-size;
+  filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.65));
+}
+
+.jg-flash-card .jg-panel-bg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.jg-swf-btn {
+  position: absolute;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.jg-swf-btn:hover {
+  transform: scale(1.04);
+  filter: brightness(1.1);
+}
+
+.jg-swf-btn:active {
+  transform: scale(0.96);
+}
+
+.jg-swf-btn img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* VictoryMenu_mc (322.05 x 287.95 exact aspect) */
+.jg-victory-card {
+  aspect-ratio: 322.05 / 287.95;
+  width: min(460px, 90vw, calc(88vh * 322.05 / 287.95));
+}
+
+.jg-v-stat,
+.jg-v-score {
+  position: absolute;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-weight: 400;
+  font-size: 5.7cqw;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+}
+
+.jg-v-stat {
+  color: #ffd200;
+}
+
+.jg-v-left {
+  left: 36.2%;
+  top: 25.3%;
+}
+
+.jg-v-upgrades {
+  left: 78.5%;
+  top: 25.3%;
+}
+
+.jg-v-killed {
+  left: 36.2%;
+  top: 46.1%;
+}
+
+.jg-v-time {
+  left: 78.5%;
+  top: 46.1%;
+}
+
+.jg-v-score {
+  left: 56.5%;
+  top: 60.8%;
+  color: #ffffff;
+}
+
+.jg-v-stars {
+  position: absolute;
+  left: 70.8%;
+  top: 59.8%;
+  width: 21.1%;
+  height: 7.4%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2%;
+  pointer-events: none;
+}
+
+.jg-v-star {
+  width: 31%;
+  height: auto;
+  display: block;
+}
+
+.jg-v-star.dim {
+  filter: brightness(0.22) saturate(0.2);
+  opacity: 0.45;
+}
+
+.jg-victory-card .jg-swf-btn {
+  width: 43.9%;
+  height: 11.77%;
+}
+
+.jg-v-hats {
+  left: 3.96%;
+  top: 69.27%;
+}
+
+.jg-v-next {
+  left: 49.29%;
+  top: 69.27%;
+}
+
+.jg-v-replay {
+  left: 3.96%;
+  top: 82.11%;
+}
+
+.jg-v-levels {
+  left: 49.29%;
+  top: 82.11%;
+}
+
+/* DefeatMenu_mc (184.2 x 230.2 exact aspect) */
+.jg-defeat-card {
+  aspect-ratio: 184.2 / 230.2;
+  width: min(290px, 86vw, calc(86vh * 184.2 / 230.2));
+}
+
+.jg-defeat-card .jg-swf-btn {
+  left: 11.5%;
+  width: 77%;
+  height: 14.7%;
+}
+
+.jg-d-restart {
+  top: 34%;
+}
+
+.jg-d-levels {
+  top: 58%;
+}
+
+/* PauseMenu_mc (198.7 x 239.25 exact aspect) with integrated SFX & Music Settings */
+.jg-pause-card {
+  aspect-ratio: 198.7 / 239.25;
+  width: min(310px, 86vw, calc(86vh * 198.7 / 239.25));
+}
+
+.jg-pause-card .jg-swf-btn {
+  left: 14%;
+  width: 72%;
+  height: 13.5%;
+}
+
+.jg-p-resume {
+  top: 15%;
+}
+
+.jg-p-restart {
+  top: 31%;
+}
+
+.jg-p-levels {
+  top: 47%;
+}
+
+.jg-p-audio-row {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 67.5%;
+  height: 18%;
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.28);
+  padding-top: 4%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8%;
+}
+
+.jg-audio-toggle {
+  flex: 1;
+  height: 100%;
+  border-radius: 12px;
+  padding: 0 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 4.5cqw;
+  line-height: 1;
+  transition: transform 0.12s ease, filter 0.14s ease, opacity 0.14s ease;
+}
+
+.jg-audio-toggle svg {
+  width: 6.2cqw;
+  height: 6.2cqw;
+  flex-shrink: 0;
+}
+
+.jg-audio-toggle.active {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  border-color: #ffffff;
+}
+
+.jg-audio-toggle.muted {
+  opacity: 0.55;
+  filter: grayscale(0.45);
+}
+
+.jg-audio-toggle:active {
+  transform: scale(0.95);
+}
+
+/* Purple Level Select & Hats Modals */
+.jg-modal {
+  width: min(440px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+
+.jg-modal.jg-modal-wide {
+  width: min(680px, 94vw);
+}
+
+.jg-modal h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #ffd200;
+  letter-spacing: 0.4px;
+}
+
+.jg-modal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.jg-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.jg-tab {
+  background: rgba(34, 15, 76, 0.72);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  color: #e2d9f3;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.jg-tab.active {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.jg-close-btn {
+  background: rgba(34, 15, 76, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  color: #ffffff;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+}
+
+.jg-level-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 8px;
+}
+
+.jg-lvl-card {
+  height: 58px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(84, 52, 152, 0.85), rgba(45, 22, 98, 0.92));
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.jg-lvl-card:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+}
+
+.jg-lvl-card.current {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  border-color: #ffffff;
+}
+
+.jg-lvl-card .num {
+  font-size: 17px;
+}
+
+.jg-lvl-card .tag {
+  font-size: 9px;
+  color: #ffd200;
+  letter-spacing: 0.4px;
+}
+
+.jg-lvl-card .stars {
+  font-size: 10px;
+  color: #ffd200;
+  letter-spacing: 1px;
+  line-height: 1;
+}
+
+.jg-hat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.jg-hat-card {
+  height: 74px;
+  padding: 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(84, 52, 152, 0.85), rgba(45, 22, 98, 0.92));
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 11px;
+}
+
+.jg-hat-card.current {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  border-color: #ffd200;
+}
+
+.jg-hat-card img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.jg-hat-card .no-hat {
+  font-size: 22px;
+  line-height: 42px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.jg-fps-pill {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(20, 10, 48, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  color: #ffd200;
+  font-family: 'JellyCalibriBold', monospace;
+  font-size: 11px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Touch iPad ergonomic sizing */
+@media (pointer: coarse) and (min-height: 451px) {
+  .jg-thumb-circle {
+    width: 62px;
+    height: 62px;
+    font-size: 11px;
+  }
+  .jg-thumb-circle img {
+    width: 29px;
+    height: 29px;
+  }
+}
+
+/* Compact Phone Landscape ergonomic sizing */
+@media (max-height: 450px) {
+  .jg-top-left {
+    top: max(14px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+    gap: 10px;
+  }
+  .jg-top-right {
+    top: max(14px, env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+    gap: 10px;
+  }
+  .jg-level-pill {
+    height: 42px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+  .jg-top-circle {
+    width: 42px;
+    height: 42px;
+    font-size: 14px;
+  }
+  .jg-bonus-countdown {
+    top: calc(max(14px, env(safe-area-inset-top)) + 52px);
+    right: max(16px, env(safe-area-inset-right));
+    width: 50px;
+    height: 50px;
+  }
+  .jg-cd-icon {
+    width: 22px;
+    height: 22px;
+  }
+  .jg-left-thumb {
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .jg-right-thumb {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .jg-thumb-circle {
+    width: 58px;
+    height: 58px;
+    font-size: 11px;
+  }
+  .jg-radial-badge {
+    min-width: 16px;
+    min-height: 16px;
+    font-size: 10px;
+  }
+  .jg-bottom-bar {
+    bottom: 8px;
+    width: min(360px, 48vw);
+  }
+  .jg-modal {
+    padding: 12px 16px;
+  }
+}
+
+/* Mobile Portrait Orientation Guard (prompt phone users cleanly to rotate to landscape) */
+.jg-portrait-guard {
+  display: none;
+}
+
+@media (orientation: portrait) and (max-width: 680px) {
+  .jg-portrait-guard:not(.dismissed) {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: radial-gradient(circle at 50% 35%, rgba(64, 34, 132, 0.96), rgba(10, 6, 28, 0.98));
+    backdrop-filter: blur(6px);
+  }
+}
+
+.jg-pg-card {
+  width: min(320px, 88vw);
+  padding: 26px 22px;
+  border-radius: 20px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(96, 61, 168, 0.94) 0%, rgba(43, 21, 94, 0.98) 100%);
+  border: 2.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.32),
+    0 14px 36px rgba(0, 0, 0, 0.65);
+}
+
+.jg-pg-icon {
+  width: 78px;
+  height: 78px;
+  margin: 0 auto 10px;
+  display: block;
+  animation: jg-rotate-hint 2.2s ease-in-out infinite;
+}
+
+@keyframes jg-rotate-hint {
+  0%, 20% {
+    transform: rotate(0deg);
+  }
+  55%, 80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.jg-pg-card h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  color: #ffd200;
+}
+
+.jg-pg-card p {
+  margin: 0 0 18px;
+  font-family: 'JellyCalibriReg', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.jg-pg-dismiss {
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(30, 14, 68, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.85);
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 13px;
+  cursor: pointer;
+}

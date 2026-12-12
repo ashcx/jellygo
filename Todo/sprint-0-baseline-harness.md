@@ -1,0 +1,105 @@
+---
+sprint: 0
+name: baseline-harness
+status: in-progress
+tier: L
+detail: full
+depends_on: []
+pr: ""
+---
+
+# Sprint 0 — Repo, seeded test harness, green baseline
+
+## Goal
+
+The repo is a local git repo on `main`, simulation/AI code runs under a seeded deterministic
+test harness, the browser suite runs repo-locally and passes, and disputed AS3 constants
+(busy durations, building half-widths) are measured before any contract freezes on them.
+
+## Entry criteria
+
+- [x] User decision 5 confirmed in `Todo/attention.md`: local-only git, PRs deferred.
+- [x] Baseline recorded: `docs/sprint-evidence/sprint-0/baseline.txt` shows build/tsc exit 0,
+      `test:sim` missing, `verify_browser.mjs` failing only the phone radial assertion.
+
+## Depends on
+
+Nothing.
+
+## Tasks
+
+- [x] **S0-T1 — Initialize local git with clean baseline** (route: feature)
+  - Files: `.gitignore` (may write); `reference_videos/`, `original_flash_game/*.swf` (must stay untracked)
+  - Shape: branch `main` + baseline commit of everything the build needs: `src/`, `public/`, `scripts/`, `index.html`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `TODO.md`, `Todo/`, `docs/sprint-evidence/sprint-0/`. `.gitignore` gains `reference_videos/` and `original_flash_game/` (today it only has `node_modules/ dist/ decompiled/ .DS_Store`); `reference_videos/` (269 MB) and the SWF stay untracked.
+  - Accept: **Given** the initialized repo, **when** `git status` runs, **then** the tree is clean and `git ls-files | grep -c reference_videos` is 0.
+  - Verify: `git log --oneline -1 && git status --porcelain | wc -l` → one commit, `0`.
+  - Evidence: `docs/sprint-evidence/sprint-0/t1.txt`
+- [ ] **S0-T2 — Deterministic headless sim/AI test runner with regression probes** (route: feature)
+  - Files: `scripts/test_sim_ai.mjs`, `package.json` (may write)
+  - Shape: esbuild-bundle `src/game/*.ts` at runtime (existing dev dependency chain via vite), mulberry32 seeder, fixed 1/60 steps, zero network/DOM. Two modes: `--baseline` asserts *current* behavior and encodes the Sprint 1 defects as a documented expected-fail list with probe numbers from the review ("466 pairs" below means strongest-blue → every-other-building per wall level, Σ(buildings−1) over the 36 wall levels: routing 32/466, `l40` passive-blue kills 86, lab-fire event order, `l1/l2/l8` lockout, tutorial bonus, score rounding); `--seed-check` stubs global `Math.random` to throw, runs seeded sim+AI 60s on `l40` twice, and asserts byte-identical snapshots (expected to FAIL until S0-T3's injection lands; S0-T3 ticking requires a re-run of both modes green).
+  - Accept: **Given** `npm run test:sim`, **when** it runs offline, **then** it finishes in under 5s, exits 0 in `--baseline` mode listing each known defect with its measured value, and exits 1 without `--baseline` while Sprint 1 defects remain.
+  - Verify: `npm run test:sim -- --baseline` → exit 0 and output contains `l22`, `enemiesKilled`, `weapon_unloaded`. (`--seed-check` at this point is expected to fail and is recorded as such; it must pass before S0-T3 ticks.)
+  - Evidence: `docs/sprint-evidence/sprint-0/t2.txt`
+- [ ] **S0-T3 — Inject seeded RNG through sim and AI** (route: refactoring)
+  - Files: `src/game/types.ts`, `src/game/simulation.ts`, `src/game/ai.ts` (may write)
+  - Shape: `export type Rng = () => number` in `types.ts`; optional constructor params `rng: Rng = Math.random` on `GameSimulation` and `AIManager`; every `Math.random()` in those two files routes through it (jiggle phase, bonus spawn/type, bot intervals/picks). Renderer `Math.random()` stays unseeded and out of scope.
+  - Accept: **Given** one global stub replacing `Math.random` with a throwing function, **when** sim+AI run 60s on `l40`, **then** no throw occurs and two runs with the same seed produce byte-identical `getSnapshot()` JSON.
+  - Verify: `npm run test:sim -- --seed-check` → `seed-check ok`; `npm run test:sim -- --baseline` still exit 0.
+  - Evidence: `docs/sprint-evidence/sprint-0/t3.txt`
+- [ ] **S0-T4 — Repo-local browser verification baseline** (route: refactoring)
+  - Files: `scripts/verify_browser.mjs` (may write)
+  - Shape: replace hardcoded artifact/shots dir under `~/.gemini/...` with `docs/sprint-evidence/` (env override `JG_EVIDENCE_DIR`), keep ports 4188/9229, keep cleanup of preview+Chrome on failure, keep all modern-input assertions (user decision 1).
+  - Accept: **Given** a run from a clean checkout, **when** `node scripts/verify_browser.mjs` executes, **then** screenshots land under `docs/sprint-evidence/sprint-0/` inside the repo and no process matching `[v]ite preview|[j]g_chrome_` survives the run.
+  - Verify: `node scripts/verify_browser.mjs; echo exit=$?; pgrep -fa '[v]ite preview|[j]g_chrome_' || true` → the radial assert from baseline may still fail until T5; after T5 exit 0 and no leftover processes.
+  - Evidence: `docs/sprint-evidence/sprint-0/t4.txt`
+- [ ] **S0-T5 — Fix phone radial touch size/spacing** (route: bug-fix)
+  - Files: `src/ui/hud.ts`, `src/ui/styles.css` (may write); `scripts/verify_browser.mjs` (read only)
+  - Shape: `computeActionLayout` scales slot offsets with button size so at the minimum panel scale the three lab slots keep ≥50px buttons and ≥14px gaps on 852×393 (current: 34px / 10.3px). Inline button px must not undercut the CSS 44px floor.
+  - Accept: **Given** phone landscape 852×393 with a loaded lab radial open (3 buttons), **when** rects are measured, **then** `minSize >= 50` and `minGap >= 14` and the full browser suite exits 0.
+  - Verify: `node scripts/verify_browser.mjs` → exit 0, output contains `Phone radial spacing too tight` zero times and ends with the portrait-guard check.
+  - Evidence: `docs/sprint-evidence/sprint-0/t5.txt`, `docs/sprint-evidence/sprint-0/radial-phone.png`
+- [ ] **S0-T6 — Measure busy durations and building half-widths from the SWF (spike)** (route: investigation)
+  - Files: `docs/sprint-evidence/sprint-0/spike-busy-widths.md` (may write); `decompiled/` (read only)
+  - Shape: report per building type+level: busy clip `totalFrames/35` for upgrade/transform (`class_125.var_201` states) and capture/fight; `jelly.width*0.5` at scale 1 per type+level for avoidance. Method: ffdec export frame counts or SWF tag parse, cross-checked against `building_visuals.json` shell bounds. No production code changes; Sprint 1 freezes constants from this report.
+  - Accept: **Given** the spike report, **when** Sprint 1 reads it, **then** every `busyTimer` duration and half-width has a measured value with its SWF source (character id / frame label), or an explicit `unmeasured` row with the tried methods and exact failures.
+  - Verify: `for k in house_l0 barracks_l0 barracks_l1 barracks_l2 barracks_l3 barracks_l4 fort_l0 fort_l1 fort_l2 fort_l3 fort_l4 lab_l0 lab_l1 lab_l2 boss_l0; do grep -q $k docs/sprint-evidence/sprint-0/spike-busy-widths.md || echo MISSING $k; done; grep -c totalFrames docs/sprint-evidence/sprint-0/spike-busy-widths.md` → no `MISSING` lines (all 15 type+level keys present) and totalFrames count ≥ 15.
+  - Evidence: `docs/sprint-evidence/sprint-0/spike-busy-widths.md`
+- [ ] **S0-T7 — Boot loading indicator** (route: feature)
+  - Files: `src/main.ts`, `src/ui/styles.css`, `index.html`, `scripts/verify_browser.mjs` (may write)
+  - Shape: progress overlay shown before `preloadCore()` resolves (assets loaded so far / total), removed on first frame; deep-link and normal boots both covered; no change to asset loading order. Driver change in this task: capture one screenshot ~200ms after navigation (before `__jellygo` readiness) to `boot-loading.png`, keeping the existing boot wait unchanged.
+  - Accept: **Given** a cold load on throttled CPU, **when** the page opens, **then** a visible loading bar (not a blank canvas) shows progress and disappears once the first level renders, with 0 console errors.
+  - Verify: `node scripts/verify_browser.mjs` → exit 0 and screenshot `docs/sprint-evidence/sprint-0/boot-loading.png` captured mid-preload shows the bar.
+  - Evidence: `docs/sprint-evidence/sprint-0/t7.txt`
+
+## Exit criteria
+
+- [ ] Every task ticked with evidence, and the Log has an entry for each.
+- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim -- --baseline`, `node scripts/verify_browser.mjs` → all exit 0, exact results in `docs/sprint-evidence/sprint-0/checks.txt`. This local CI substitutes for hosted CI until a remote exists.
+- [ ] Real surface driven: browser suite post-T5 green at desktop/iPad/phone sizes, captures saved.
+- [ ] Contracts preserved: `Rng` injection defaults to `Math.random` (behavior unchanged without a seed); modern input gestures untouched (decision 1).
+- [ ] deslop and no-comments passed on the diff.
+- [ ] Interrogate completed on the full Sprint 0 diff, `docs/sprint-evidence/sprint-0/interrogate.md` saved with a verdict.
+- [ ] Swarm live lanes passed at the code-ready head (sim fuzz: seeded 120s runs on `l40/l70` with zero NaN coordinates; input spam: rapid level reloads during preload).
+- [ ] PR: none opened (local-only per Permissions, user decision 5). Local branch `sprint-0-baseline-harness` verified and recorded here and in `TODO.md` as the PR stand-in.
+
+## Out of scope
+
+Any gameplay behavior change (Sprint 1), input-model change (decision 1 forbids), asset pipeline changes beyond the loading indicator, hosted CI/remote setup.
+
+## References
+
+`docs/sprint-evidence/sprint-0/baseline.txt`; AS3 `class_125.as` (busy `var_201`, `method_164/203`), `class_51.as` (`method_471` avoidance uses `jelly.width*0.5`); review probes in `TODO.md` git history (first committed version of this file).
+
+## Log
+
+### 2026-12-13 — Planning
+
+Plan-mode baseline recorded in `docs/sprint-evidence/sprint-0/baseline.txt`: build/tsc exit 0, `test:sim` missing as predicted, `verify_browser.mjs` fails only the phone radial assert (11 prior checks pass). Tier L: freezes the `Rng` contract and changes user-facing HUD geometry.
+
+### 2026-12-13 — Plan interrogate
+
+Interrogate fixes applied at planning: T1 commit list completed + gitignore for reference_videos/SWF; runner/RNG tasks reordered (T2 runner owns --seed-check mode, T3 injection makes it pass); T6 verify now asserts all 15 keys; T7 owns its driver capture hook.
+
+### 2026-12-13 — S0-T1 done
+
+Baseline commit on `main` (261 files plus evidence after amend) with `.gitignore` gaining `reference_videos/` and `original_flash_game/` (plus `__pycache__/` and `.audit/` locally ignored for clean porcelain), local repo git identity `jellygo-dev` set because none was configured. Verify: `git log --oneline -1 && git status --porcelain | wc -l` → subject line + `0`; `git ls-files | grep -c reference_videos` → `0`. Evidence: `docs/sprint-evidence/sprint-0/t1.txt`. Next: S0-T2.

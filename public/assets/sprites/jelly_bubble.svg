@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns:xlink="http://www.w3.org/1999/xlink" ffdec:objectType="frame" height="22.95" width="23" viewBox="0 0 23 22.95">
+  <g transform="matrix(1.0, 0.0, 0.0, 1.0, 11.5, 11.45)">
+    <use ffdec:characterId="2599" height="22.95" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="23.0" xlink:href="#shape0" />
+  </g>
+  <defs>
+    <g id="shape0">
+      <path d="M11.5 0.0 Q11.5 4.75 8.15 8.1 4.75 11.5 0.0 11.5 -4.7 11.5 -8.1 8.1 -11.5 4.75 -11.5 0.0 -11.5 -4.75 -8.1 -8.1 -4.7 -11.45 0.0 -11.45 4.75 -11.45 8.15 -8.1 11.5 -4.75 11.5 0.0" fill="url(#gradient0)" fill-rule="evenodd" stroke="none" />
+      <path d="M8.15 -8.1 Q11.5 -4.75 11.5 0.0 11.5 4.75 8.15 8.1 4.75 11.5 0.0 11.5 -4.7 11.5 -8.1 8.1 -11.5 4.75 -11.5 0.0 -11.5 -4.75 -8.1 -8.1 -4.7 -11.45 0.0 -11.45 4.75 -11.45 8.15 -8.1" fill="url(#gradient1)" fill-rule="evenodd" stroke="none" />
+      <path d="M-4.9 -4.95 Q-2.35 -7.45 1.2 -7.45 4.75 -7.45 7.25 -4.95 9.75 -2.45 9.75 1.1 9.75 4.65 7.25 7.2 4.75 9.7 1.2 9.7 -2.35 9.7 -4.9 7.2 -7.4 4.65 -7.4 1.1 -7.4 -2.45 -4.9 -4.95" fill="url(#gradient2)" fill-rule="evenodd" stroke="none" />
+    </g>
+    <radialGradient cx="0" cy="0" gradientTransform="matrix(0.0159, 0.0, 0.0, 0.0159, 0.0, 0.0)" gradientUnits="userSpaceOnUse" id="gradient0" r="819.2" spreadMethod="pad">
+      <stop offset="0.7333333333333333" stop-color="#ffffff" stop-opacity="0.0" />
+      <stop offset="1.0" stop-color="#ffffff" stop-opacity="0.3019608" />
+    </radialGradient>
+    <radialGradient cx="0" cy="0" gradientTransform="matrix(0.0113, 0.0088, -0.0099, 0.0127, -7.15, -5.15)" gradientUnits="userSpaceOnUse" id="gradient1" r="819.2" spreadMethod="pad">
+      <stop offset="0.0" stop-color="#ffffff" stop-opacity="0.3019608" />
+      <stop offset="0.6862745098039216" stop-color="#ffffff" stop-opacity="0.0" />
+    </radialGradient>
+    <radialGradient cx="0" cy="0" gradientTransform="matrix(0.0117, 0.0, 0.0, 0.0117, 4.95, 4.45)" gradientUnits="userSpaceOnUse" id="gradient2" r="819.2" spreadMethod="pad">
+      <stop offset="0.23529411764705882" stop-color="#ffffff" stop-opacity="0.2" />
+      <stop offset="1.0" stop-color="#ffffff" stop-opacity="0.0" />
+    </radialGradient>
+  </defs>
+</svg>
