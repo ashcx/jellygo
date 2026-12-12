@@ -1,5 +1,5 @@
 import type { GameSimulation } from '../game/simulation';
-import type { BuildingEntity, Point2D } from '../game/types';
+import type { BuildingEntity, Point2D, SimEvent } from '../game/types';
 import type { AimPreviewState, WorldRenderer } from '../render/worldRenderer';
 
 export type InputMode = 'mouse' | 'touch';
@@ -18,6 +18,33 @@ export interface InputCallbacks {
   onUpgradeSelected: () => void;
   onTapPulse: (x: number, y: number, color: number) => void;
   onUserGesture: () => void;
+  onInvalidDispatch: () => void;
+}
+
+export interface SelectionStateSnapshot {
+  selectedIds: string[];
+  radialTargetId: string | null;
+  peekTargetId: string | null;
+}
+
+export function pruneSelectionState(
+  state: SelectionStateSnapshot,
+  buildings: ReadonlyMap<string, BuildingEntity>,
+  isBusy: (b: BuildingEntity) => boolean,
+  capturedIds: ReadonlySet<string>,
+): SelectionStateSnapshot {
+  const staleSelection = (id: string): boolean => {
+    const b = buildings.get(id);
+    return !b || b.owner !== 'blue' || isBusy(b) || capturedIds.has(id);
+  };
+  const selectedIds = state.selectedIds.filter((id) => !staleSelection(id));
+  const radialTargetId =
+    state.radialTargetId && !staleSelection(state.radialTargetId) ? state.radialTargetId : null;
+  const peekTargetId =
+    state.peekTargetId && buildings.has(state.peekTargetId) && !capturedIds.has(state.peekTargetId)
+      ? state.peekTargetId
+      : null;
+  return { selectedIds, radialTargetId, peekTargetId };
 }
 
 export class InputController {
@@ -86,6 +113,29 @@ export class InputController {
     this.lastAttack = null;
     this.callbacks.onSelectionChanged([], null, null);
     this.callbacks.onHoverChanged(null);
+  }
+
+  public pruneStaleSelection(events: SimEvent[] = []): void {
+    if (!this.sim) return;
+    const capturedIds = new Set(
+      events.filter((e) => e.type === 'captured' && e.buildingId).map((e) => e.buildingId!),
+    );
+    const next = pruneSelectionState(
+      { selectedIds: this.selectedIds, radialTargetId: this.radialTargetId, peekTargetId: this.peekTargetId },
+      this.sim.buildingMap,
+      (b) => this.sim.isBusy(b),
+      capturedIds,
+    );
+    const changed =
+      next.selectedIds.length !== this.selectedIds.length ||
+      next.radialTargetId !== this.radialTargetId ||
+      next.peekTargetId !== this.peekTargetId;
+    if (!changed) return;
+    this.selectedIds = next.selectedIds;
+    this.radialTargetId = next.radialTargetId;
+    this.peekTargetId = next.peekTargetId;
+    const radial = this.radialTargetId ? (this.sim.buildingMap.get(this.radialTargetId) ?? null) : null;
+    this.callbacks.onSelectionChanged([...this.selectedIds], radial, this.getPeekTarget());
   }
 
   public clearSelection(): void {
@@ -439,6 +489,11 @@ export class InputController {
       } else if (this.sim.sendTroops(src, target, frac) > 0) {
         actuallySentFrom.push(sid);
       }
+    }
+
+    if (actuallySentFrom.length === 0 && sourceIds.some((id) => id !== target.id)) {
+      this.callbacks.onInvalidDispatch();
+      return;
     }
 
     if (actuallySentFrom.length > 0) {
