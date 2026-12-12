@@ -24,9 +24,12 @@ export interface HudCallbacks {
   onTransformBuilding: (b: BuildingEntity, target: 'barracks' | 'fort' | 'lab') => void;
   onLabWeapon: (b: BuildingEntity, weapon: WeaponType) => void;
   onButtonSound: () => void;
+  onRestartConfirmOpen: () => void;
+  onRestartConfirmClosed: () => void;
+  onRestartConfirmed: () => void;
 }
 
-export type HudModal = 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat';
+export type HudModal = 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat' | 'restart';
 
 /**
  * Fixed action-button slots in building-local units, from the SWF panels that the original
@@ -103,6 +106,8 @@ export class HudController {
   private bonusCdIcon!: HTMLImageElement;
   private bonusCdOwner!: HTMLElement;
   private portraitGuardEl!: HTMLElement;
+  private restartBtnEl!: HTMLButtonElement;
+  private restartPopEl!: HTMLElement;
 
   private lastRadialKey = '';
   private lastPowerKey = '';
@@ -210,6 +215,14 @@ export class HudController {
         </div>
       </div>
 
+      <div class="jg-restart-pop hidden" role="dialog" aria-label="Restart level">
+        <p>Restart level?</p>
+        <div class="jg-restart-pop-btns">
+          <button class="jg-rp-yes">Yes</button>
+          <button class="jg-rp-no">No</button>
+        </div>
+      </div>
+
       <div class="jg-radial-layer"></div>
       <div class="jg-tooltip hidden"></div>
       <div class="jg-modal-backdrop hidden"></div>
@@ -241,6 +254,8 @@ export class HudController {
     this.bonusCdIcon = this.root.querySelector('.jg-cd-icon')!;
     this.bonusCdOwner = this.root.querySelector('.jg-cd-owner')!;
     this.portraitGuardEl = this.root.querySelector('.jg-portrait-guard')!;
+    this.restartBtnEl = this.root.querySelector('.jg-restart-btn')!;
+    this.restartPopEl = this.root.querySelector('.jg-restart-pop')!;
 
     this.portraitGuardEl.querySelector('.jg-pg-dismiss')!.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -256,9 +271,19 @@ export class HudController {
       this.cb.onButtonSound();
       this.cb.onToggleSpeed();
     });
-    this.root.querySelector('.jg-restart-btn')!.addEventListener('click', () => {
+    this.restartBtnEl.addEventListener('click', () => {
       this.cb.onButtonSound();
-      this.cb.onRestart();
+      this.openRestartConfirm();
+    });
+    this.restartPopEl.querySelector('.jg-rp-yes')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.closeRestartConfirm(true);
+    });
+    this.restartPopEl.querySelector('.jg-rp-no')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.closeRestartConfirm(false);
     });
     this.root.querySelector('.jg-pause-btn')!.addEventListener('click', () => {
       this.cb.onButtonSound();
@@ -280,9 +305,38 @@ export class HudController {
     });
   }
 
+  private onRestartOutside = (e: PointerEvent): void => {
+    const t = e.target as Node | null;
+    if (t && !this.restartPopEl.contains(t) && !this.restartBtnEl.contains(t)) {
+      this.closeRestartConfirm(false);
+    }
+  };
+
+  public openRestartConfirm(): void {
+    if (this.modalOpen !== 'none') return;
+    this.modalOpen = 'restart';
+    this.restartPopEl.classList.remove('hidden');
+    document.addEventListener('pointerdown', this.onRestartOutside, true);
+    this.cb.onRestartConfirmOpen();
+  }
+
+  public closeRestartConfirm(confirmed: boolean): void {
+    if (this.modalOpen !== 'restart') return;
+    this.modalOpen = 'none';
+    this.restartPopEl.classList.add('hidden');
+    document.removeEventListener('pointerdown', this.onRestartOutside, true);
+    if (confirmed) {
+      this.cb.onRestartConfirmed();
+    } else {
+      this.cb.onRestartConfirmClosed();
+    }
+  }
+
   public attachSimulation(sim: GameSimulation): void {
     this.sim = sim;
     this.modalOpen = 'none';
+    this.restartPopEl.classList.add('hidden');
+    document.removeEventListener('pointerdown', this.onRestartOutside, true);
     this.resultShown = false;
     this.modalBackdrop.classList.add('hidden');
     this.lastRadialKey = '';
@@ -331,6 +385,9 @@ export class HudController {
         return true;
       case 'hats':
         this.finishHats();
+        return true;
+      case 'restart':
+        this.closeRestartConfirm(false);
         return true;
       default:
         return false;

@@ -1,0 +1,9 @@
+S2-T4 restart Yes/No confirm (button and R key)
+
+Commands: npx tsc --noEmit (0); npm run build (ok);
+JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs (exit 0)
+Design: quick-restart button and R key open a compact popover anchored under the restart button (HudModal 'restart'); sim pauses while open (main `paused` + `restartConfirmOpen`, HUD pause modal not opened); Yes reloads the level, No/Escape/outside pointerdown dismiss without restarting. Pause-menu, victory replay, and defeat restart buttons remain immediate (they are already explicit menu choices; AS3 wires the confirm only to quick_restart_btn).
+Deliberate test change (user decision 2): no restart scenario existed in the driver before; the new S2-T4 block is the first restart coverage and asserts the confirm flow instead of an immediate reload.
+✓ S2-T4 restart confirm flow (desktop, entered via R): Escape/No cancel with sim paused, Yes reloads fresh
+✓ S2-T4 restart confirm flow (phone, entered via button): Escape/No cancel with sim paused, Yes reloads fresh
+Paused proof: sim.elapsedTime identical across 350ms while open; No leaves elapsed and sim identity unchanged; Yes yields a new sim object with elapsed < 2. restart-confirm.png inspected: popover clear of the bottom power bar, text unclipped.

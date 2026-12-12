@@ -57,6 +57,7 @@ async function boot(): Promise<void> {
   let sim!: GameSimulation;
   let ai!: AIManager;
   let paused = false;
+  let restartConfirmOpen = false;
   let speed = 1;
   let playerHat = '';
 
@@ -75,7 +76,7 @@ async function boot(): Promise<void> {
       hud?.updateHint(mode);
     },
     onTogglePause: () => togglePause(),
-    onQuickRestart: () => void loadLevel(sim.level.id),
+    onQuickRestart: () => hud.openRestartConfirm(),
     onToggleSpeed: () => toggleSpeed(),
     onUpgradeSelected: () => {
       if (input.selectedIds.length === 1) {
@@ -96,6 +97,20 @@ async function boot(): Promise<void> {
     onSelectLevel: (lid) => void loadLevel(lid),
     onSelectHat: (hat) => setPlayerHat(hat),
     onRestart: () => void loadLevel(sim.level.id),
+    onRestartConfirmOpen: () => {
+      restartConfirmOpen = true;
+      paused = true;
+      hud.setPaused(true);
+    },
+    onRestartConfirmClosed: () => {
+      restartConfirmOpen = false;
+      paused = false;
+      hud.setPaused(false);
+    },
+    onRestartConfirmed: () => {
+      restartConfirmOpen = false;
+      void loadLevel(sim.level.id);
+    },
     onTogglePause: () => togglePause(),
     onToggleSpeed: () => toggleSpeed(),
     onToggleSfx: () => {
@@ -125,6 +140,7 @@ async function boot(): Promise<void> {
   }
 
   function togglePause(): void {
+    if (restartConfirmOpen) return;
     paused = !paused;
     hud.setPaused(paused);
   }
@@ -165,6 +181,7 @@ async function boot(): Promise<void> {
   async function loadLevel(levelId: string): Promise<void> {
     const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
     paused = false;
+    restartConfirmOpen = false;
     audio.resetLevelAudio();
     sim = new GameSimulation(lvl, buildingsConfig, playerHat);
     ai = new AIManager(sim);

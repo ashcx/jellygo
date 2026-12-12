@@ -48,7 +48,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
   - Accept: **Given** the level-select modal open, **when** `R`, `Space`, `U`, `F` are pressed, **then** no restart, selection, upgrade, or speed change occurs; **when** `Escape` is pressed, **then** the modal closes and gameplay resumes unpaused-behind-modal-free.
   - Verify: `node scripts/verify_browser.mjs` → hotkey-guard scenario across pause/levels/victory modals green.
   - Evidence: `docs/sprint-evidence/sprint-2/t3.txt`
-- [ ] **S2-T4 — Restart Yes/No confirm (button and R key)** (route: feature)
+- [x] **S2-T4 — Restart Yes/No confirm (button and R key)** (route: feature)
   - Files: `src/ui/hud.ts`, `src/ui/styles.css`, `src/ui/inputController.ts`, `src/main.ts`, `scripts/verify_browser.mjs` (may write)
   - Shape: compact popover anchored to the quick-restart button (AS3 `class_112` semantics): `R` or button opens it, sim pauses while open, Yes restarts the level, No/`Escape`/outside click dismisses without restarting. No restart scenario exists in the driver today (only a comment) — add one, then update any restart flows to pass through the confirm explicitly (decision 2, deliberate test change recorded in Log).
   - Accept: **Given** mid-game `l16`, **when** restart is triggered, **then** a Yes/No appears and the sim is paused; **when** No is chosen, **then** elapsed time and troop counts are unchanged; **when** Yes is chosen, **then** the level reloads fresh.
@@ -101,6 +101,9 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — S2-T4 restart confirm
+Status: done. Quick-restart button and R open the anchored Yes/No popover with the sim paused; Yes reloads, No/Escape/outside dismisses. Pause-menu/victory/defeat restart stays immediate (explicit menu choices; AS3 confirm is wired to quick_restart_btn only). Deliberate driver change per decision 2: the new S2-T4 block is the first restart scenario (none existed). Verify: browser exit 0 at desktop (R entry) and phone (button entry); `restart-confirm.png` inspected, popover clear of the power bar. Evidence: `docs/sprint-evidence/sprint-2/t4.txt`. Next: S2-T5.
 
 ### 2026-12-13 — S2-T3 modal hotkey guards
 Status: done. `HudController` owns modal state (`HudModal`, `isModalOpen`, `closeTopModal`); key handling ignores R/Space/U/F/P while any modal is open and Escape closes only the top modal (pause resume, levels/hats back, victory/defeat no-op). Verify: browser exit 0, guards proven behind levels, pause, and victory modals including post-Escape U/F reaching handlers. Evidence: `docs/sprint-evidence/sprint-2/t3.txt`. Next: S2-T4.
