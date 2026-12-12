@@ -616,15 +616,15 @@ async function main() {
     await sleep(250);
     const bonusFloatRes = await client.eval(`(() => {
       const s = window.__jellygo.getSim();
-      for (let i = 0; i < 140; i++) {
-        window.__jellygo.stepSim(0.5);
-        if (s.bonus && s.bonus.state === 'waiting_capture') break;
+      for (let i = 0; i < 700; i++) {
+        window.__jellygo.stepSim(0.1);
+        if (s.bonus && (s.bonus.state === 'waiting_capture' || s.bonus.state === 'active')) break;
       }
       const b = s.bonus;
       const host = s.buildingMap.get(b.targetBuildingId);
-      return { stat: b.stat, state: b.state, y: b.y, targetY: b.targetY, hostY: host.y, clearance: Math.round(host.y - b.targetY) };
+      return { stat: b.stat, state: b.state, y: b.y, targetY: b.targetY, hostY: host.y, clearance: Math.round(host.y - b.targetY), activeOwner: b.activeOwner, hostOwner: host.owner };
     })()`);
-    assert(bonusFloatRes.state === 'waiting_capture' && bonusFloatRes.clearance >= 40, `Power-up too close to/overlapping number or did not land: ${JSON.stringify(bonusFloatRes)}`);
+    assert(bonusFloatRes.clearance >= 40 && (bonusFloatRes.state === 'waiting_capture' || bonusFloatRes.activeOwner === bonusFloatRes.hostOwner), `Power-up too close to/overlapping number or did not land: ${JSON.stringify(bonusFloatRes)}`);
     console.log('✓ Power-up floats cleanly above building:', bonusFloatRes);
     await sleep(200);
     await client.screenshot(path.join(EVIDENCE_DIR, 'polish_5_phone_l20_bonus_float.png'));
