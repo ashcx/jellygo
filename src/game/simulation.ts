@@ -190,6 +190,9 @@ export class GameSimulation {
   }
 
   public getUpgradeCost(type: BuildingType, targetLevel: number): number {
+    if (this.level.id === 'l1' || this.level.id === 'l2' || this.level.id === 'l8') {
+      return 10000;
+    }
     const cfg = this.buildingsConfig[type].find((c) => c.level === targetLevel);
     return cfg ? cfg.cost : Number.MAX_SAFE_INTEGER;
   }
@@ -210,6 +213,13 @@ export class GameSimulation {
 
   public canTransform(b: BuildingEntity): boolean {
     return b.type === 'house' && b.owner !== 'neutral';
+  }
+
+  public canTransformNow(b: BuildingEntity): boolean {
+    if (b.type === 'house') {
+      return (['barracks', 'fort', 'lab'] as const).some((t) => b.n >= this.getUpgradeCost(t, 0));
+    }
+    return b.n >= this.getUpgradeCost(b.type, b.level + 1);
   }
 
   public getWeaponSpec(weapon: WeaponType) {
@@ -269,17 +279,18 @@ export class GameSimulation {
       return false;
     }
     const cfg = this.getConfig(targetType, 0);
-    if (b.n < cfg.cost) {
+    const cost = this.getUpgradeCost(targetType, 0);
+    if (b.n < cost) {
       return false;
     }
     b.type = targetType;
     b.level = 0;
-    this.setBuildingCount(b, b.n - cfg.cost);
+    this.setBuildingCount(b, b.n - cost);
     this.applyConfig(b, cfg);
     b.jiggleAmp = 0.24;
     if (b.owner === 'blue') {
       this.upgrades += 1;
-      this.upgradesCost += cfg.cost;
+      this.upgradesCost += cost;
     }
     this.events.push({ type: 'transform', x: b.x, y: b.y, owner: b.owner, buildingId: b.id });
     return true;
@@ -335,8 +346,8 @@ export class GameSimulation {
       }
       const weapon = source.labWeapon;
       const cost = source.labWeaponCost;
-      this.setBuildingCount(source, source.n - cost);
       this.unloadLabWeapon(source, false);
+      this.setBuildingCount(source, source.n - cost);
       this.fireLabWeapon(source, target, weapon);
       return cost;
     }
@@ -823,6 +834,7 @@ export class GameSimulation {
     if (newOwner !== 'neutral') {
       this.events.push({ type: 'captured', x: b.x, y: b.y, owner: newOwner, buildingId: b.id });
     }
+    this.refreshUpgradable(b);
   }
 
   private spawnBonus(): void {
@@ -912,7 +924,11 @@ export class GameSimulation {
       this.unloadLabWeapon(b);
     }
     this.updateBuildingScale(b);
-    const upgradable = b.owner === 'blue' && (this.canUpgrade(b) || this.canTransform(b));
+    this.refreshUpgradable(b);
+  }
+
+  private refreshUpgradable(b: BuildingEntity): void {
+    const upgradable = b.owner === 'blue' && this.canTransformNow(b);
     if (upgradable && !b.wasUpgradable && this.elapsedTime > 0.1) {
       this.events.push({ type: 'upgradable_on', x: b.x, y: b.y, buildingId: b.id });
     }

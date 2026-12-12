@@ -660,7 +660,7 @@ export class WorldRenderer {
       view.shadowSprite.scale.set(vis.shadowScale * b.scale);
 
       // Upgradable arrow at exact Flash offset (scaled cleanly by b.scale)
-      const canUp = b.owner === 'blue' && (this.sim.canUpgrade(b) || this.sim.canTransform(b));
+      const canUp = b.owner === 'blue' && this.sim.canTransformNow(b);
       view.upgradeArrow.visible = canUp;
       if (canUp) {
         view.upgradeArrow.x = vis.upgX * b.scale;
