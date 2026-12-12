@@ -313,7 +313,13 @@ async function boot(): Promise<void> {
   };
 }
 
-void boot();
+void boot().catch((err) => {
+  console.error('Jelly Go boot failed', err);
+  const title = document.querySelector('#jg-boot-loading .jg-boot-title');
+  if (title) title.textContent = 'Failed to load Jelly Go!';
+  const pct = document.getElementById('jg-boot-pct');
+  if (pct) pct.textContent = 'Load failed — please reload';
+});
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
