@@ -27,6 +27,7 @@ export interface SelectionStateSnapshot {
   selectedIds: string[];
   radialTargetId: string | null;
   peekTargetId: string | null;
+  chainIds: string[];
 }
 
 export function pruneSelectionState(
@@ -46,7 +47,8 @@ export function pruneSelectionState(
     state.peekTargetId && buildings.has(state.peekTargetId) && !capturedIds.has(state.peekTargetId)
       ? state.peekTargetId
       : null;
-  return { selectedIds, radialTargetId, peekTargetId };
+  const chainIds = state.chainIds.filter((id) => !staleSelection(id));
+  return { selectedIds, radialTargetId, peekTargetId, chainIds };
 }
 
 export class InputController {
@@ -123,19 +125,27 @@ export class InputController {
       events.filter((e) => e.type === 'captured' && e.buildingId).map((e) => e.buildingId!),
     );
     const next = pruneSelectionState(
-      { selectedIds: this.selectedIds, radialTargetId: this.radialTargetId, peekTargetId: this.peekTargetId },
+      {
+        selectedIds: this.selectedIds,
+        radialTargetId: this.radialTargetId,
+        peekTargetId: this.peekTargetId,
+        chainIds: this.chainIds,
+      },
       this.sim.buildingMap,
       (b) => this.sim.isBusy(b),
       capturedIds,
     );
-    const changed =
+    const selectionChanged =
       next.selectedIds.length !== this.selectedIds.length ||
       next.radialTargetId !== this.radialTargetId ||
       next.peekTargetId !== this.peekTargetId;
-    if (!changed) return;
+    const chainChanged = next.chainIds.length !== this.chainIds.length;
+    if (!selectionChanged && !chainChanged) return;
     this.selectedIds = next.selectedIds;
     this.radialTargetId = next.radialTargetId;
     this.peekTargetId = next.peekTargetId;
+    this.chainIds = next.chainIds;
+    if (!selectionChanged) return;
     const radial = this.radialTargetId ? (this.sim.buildingMap.get(this.radialTargetId) ?? null) : null;
     this.callbacks.onSelectionChanged([...this.selectedIds], radial, this.getPeekTarget());
   }

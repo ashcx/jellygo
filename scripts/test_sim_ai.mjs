@@ -626,7 +626,7 @@ function staleSelectionProbe(G) {
   const blue = sim.buildings.find((b) => b.owner === 'blue');
   const foe = sim.buildings.find((b) => b.owner !== 'blue');
   const isBusy = (b) => sim.isBusy(b);
-  const state = () => ({ selectedIds: [blue.id], radialTargetId: blue.id, peekTargetId: foe.id });
+  const state = () => ({ selectedIds: [blue.id], radialTargetId: blue.id, peekTargetId: foe.id, chainIds: [blue.id] });
   const fresh = G.pruneSelectionState(state(), sim.buildingMap, isBusy, new Set());
   const prevOwner = blue.owner;
   blue.owner = 'red';
@@ -640,9 +640,9 @@ function staleSelectionProbe(G) {
   const peekCaptured = G.pruneSelectionState(state(), sim.buildingMap, isBusy, new Set([foe.id]));
   foe.owner = foePrev;
   return {
-    freshKept: fresh.selectedIds.length === 1 && fresh.radialTargetId === blue.id && fresh.peekTargetId === foe.id,
-    capturedPruned: captured.selectedIds.length === 0 && captured.radialTargetId === null && captured.peekTargetId === foe.id,
-    busyPruned: busy.selectedIds.length === 0 && busy.radialTargetId === null,
+    freshKept: fresh.selectedIds.length === 1 && fresh.radialTargetId === blue.id && fresh.peekTargetId === foe.id && fresh.chainIds.length === 1 && fresh.chainIds[0] === blue.id,
+    capturedPruned: captured.selectedIds.length === 0 && captured.radialTargetId === null && captured.peekTargetId === foe.id && captured.chainIds.length === 0,
+    busyPruned: busy.selectedIds.length === 0 && busy.radialTargetId === null && busy.chainIds.length === 0,
     peekCapturedPruned: peekCaptured.peekTargetId === null && peekCaptured.selectedIds.length === 1,
   };
 }
@@ -836,7 +836,7 @@ async function main() {
     if (avoidance.fort.sent <= 0 || !avoidance.fort.arrived) failures.push(`avoidance fort=${JSON.stringify(avoidance.fort)} expected arrival within 30s`);
     if (!(avoidance.fort.minDist > avoidance.fort.obstacleRadius * 0.8)) failures.push(`avoidance fort minDist=${avoidance.fort.minDist} expected > ${avoidance.fort.obstacleRadius * 0.8} (no sprite overlap)`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
-    if (!staleSelection.freshKept || !staleSelection.capturedPruned || !staleSelection.busyPruned || !staleSelection.peekCapturedPruned) failures.push(`staleSelection=${JSON.stringify(staleSelection)} expected fresh kept, captured/busy pruned, peek-on-captured pruned (S2-T2)`);
+    if (!staleSelection.freshKept || !staleSelection.capturedPruned || !staleSelection.busyPruned || !staleSelection.peekCapturedPruned) failures.push(`staleSelection=${JSON.stringify(staleSelection)} expected fresh kept (incl. chain), captured/busy pruned (incl. chain), peek-on-captured pruned (S2-T2)`);
     if (friendlyHit.friendlySent <= 0 || friendlyHit.friendlyGain !== friendlyHit.friendlySent || friendlyHit.friendlyHits !== 0) failures.push(`friendlyHit=${JSON.stringify(friendlyHit)} expected reinforcement gain=sent with 0 hit events (S2-T6)`);
     if (!(friendlyHit.enemyHits >= 1)) failures.push(`friendlyHit control=${JSON.stringify(friendlyHit)} expected enemy arrival to emit hit events (S2-T6 probe control)`);
   }
