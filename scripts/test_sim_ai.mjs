@@ -531,6 +531,49 @@ function tutorialBonusProbe(G) {
   return { levelId: level.id, tutorialCid: level.tutorialCid ?? null, created, bonusState: sim.bonus ? sim.bonus.state : null, bonusStat: sim.bonus ? sim.bonus.stat : null };
 }
 
+function bonusTimingProbe(G) {
+  const out = {};
+  {
+    const { sim } = makeSim(G, 'l20', 7001);
+    for (const b of sim.buildings) {
+      if (b.owner === 'neutral') b.owner = 'red';
+    }
+    step(sim, null, 65, true);
+    const createdAt65 = sim.events.filter((e) => e.type === 'bonus_created').length;
+    const bonusAt65 = sim.bonus ? sim.bonus.state : null;
+    const host = sim.buildings.find((b) => b.owner === 'red');
+    host.owner = 'neutral';
+    step(sim, null, 5, true);
+    const createdTotal = sim.events.filter((e) => e.type === 'bonus_created').length;
+    out.oneShot = { createdAt65, bonusAt65, createdTotal, bonusAfter: sim.bonus ? sim.bonus.state : null };
+  }
+  {
+    const { sim } = makeSim(G, 'l20', 7002);
+    let fallSeen = null;
+    for (let i = 0; i < Math.round(70 / DT); i++) {
+      sim.update(DT);
+      if (sim.events.length > 0) sim.events.length = 0;
+      if (sim.bonus && sim.bonus.state === 'falling' && !fallSeen) {
+        fallSeen = { fallDuration: sim.bonus.fallDuration, expected: Math.abs(sim.bonus.targetY + 50) / 60, y: sim.bonus.y };
+      }
+      if (sim.bonus && sim.bonus.state === 'landing') break;
+    }
+    const host = sim.bonus ? sim.buildingMap.get(sim.bonus.targetBuildingId) : null;
+    let stateAfterFlip = null;
+    let stateAfterHalf = null;
+    if (host && sim.bonus) {
+      if (typeof sim.captureBuilding === 'function') sim.captureBuilding(host, 'green', '');
+      else host.owner = 'green';
+      stateAfterFlip = sim.bonus.state;
+      step(sim, null, 0.5);
+      stateAfterHalf = sim.bonus.state;
+      step(sim, null, 0.6);
+    }
+    out.landingCapture = { fallSeen, hostOwnerAfterFlip: host?.owner ?? null, stateAfterFlip, stateAfterHalf, finalState: sim.bonus?.state ?? null, activeOwner: sim.bonus?.activeOwner ?? null };
+  }
+  return out;
+}
+
 function scoreProbe(G) {
   const { sim } = makeSim(G, 'l1', BASELINE_SEEDS.score);
   const blue = sim.buildings.find((b) => b.owner === 'blue');
@@ -618,6 +661,8 @@ async function main() {
   console.log(`fortBurst ${JSON.stringify(fortBurst)}`);
   const bonus = tutorialBonusProbe(G);
   console.log(`tutorialBonus ${JSON.stringify(bonus)}`);
+  const bonusTiming = bonusTimingProbe(G);
+  console.log(`bonusTiming ${JSON.stringify(bonusTiming)}`);
   const score = scoreProbe(G);
   console.log(`scoreRounding elapsed=${score.elapsedTime} flooredT=${score.flooredT} score=${score.score} expectedAs3=${score.expectedAs3}`);
   const passive = l40PassiveProbe(G);
@@ -632,7 +677,7 @@ async function main() {
       if (!row.found) failures.push(`lockout ${row.levelId} no blue upgradable building`);
       else if (row.upgradeCost !== 10000 || row.canUpgrade) failures.push(`lockout ${row.levelId} cost=${row.upgradeCost} canUpgrade=${row.canUpgrade} expected 10000/false (S1-T3 fixed)`);
     }
-    if (!(bonus.created > 0 && bonus.bonusState)) failures.push(`tutorialBonus baseline expected bonus on l2 got ${JSON.stringify(bonus)}`);
+    if (bonus.created > 0 || bonus.bonusState) failures.push(`tutorialBonus l2 expected none got ${JSON.stringify(bonus)} (S1-T6 fixed)`);
     if (score.score !== 19) failures.push(`scoreRounding score=${score.score} expected 19 AS3 (S1-T2 fixed)`);
     // l40 passive-blue is a symptom probe only (see S1-T2): no baseline assertion; synthetic probes above are authoritative.
   } else {
@@ -666,12 +711,16 @@ async function main() {
     if (!fortBurst.burst.burstingSeen || !fortBurst.burst.burstEventSeen || !fortBurst.burst.unitGone) failures.push(`fortBurst burst=${JSON.stringify(fortBurst.burst)} expected bursting seen and unit gone`);
     if (fortBurst.burst.fortNFinal !== 50) failures.push(`fortBurst burst fortN=${fortBurst.burst.fortNFinal} expected 50 (0 damage)`);
     if (bonus.created > 0 || bonus.bonusState) failures.push(`tutorialBonus l2 expected none got ${JSON.stringify(bonus)}`);
+    if (bonusTiming.oneShot.createdTotal !== 0 || bonusTiming.oneShot.bonusAfter !== null) failures.push(`bonusTiming oneShot=${JSON.stringify(bonusTiming.oneShot)} expected no bonus ever`);
+    if (!bonusTiming.landingCapture.fallSeen || Math.abs(bonusTiming.landingCapture.fallSeen.fallDuration - bonusTiming.landingCapture.fallSeen.expected) > 1e-9) failures.push(`bonusTiming fall=${JSON.stringify(bonusTiming.landingCapture.fallSeen)} expected fallDuration=|targetY+50|/60`);
+    if (bonusTiming.landingCapture.stateAfterHalf !== 'landing') failures.push(`bonusTiming landing=${JSON.stringify(bonusTiming.landingCapture)} expected still landing at +0.5s`);
+    if (bonusTiming.landingCapture.finalState !== 'active' || bonusTiming.landingCapture.activeOwner !== 'green') failures.push(`bonusTiming landing=${JSON.stringify(bonusTiming.landingCapture)} expected active/green at +1.1s`);
     if (score.score !== score.expectedAs3) failures.push(`scoreRounding score=${score.score} expected ${score.expectedAs3}`);
   }
 
   if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);
   if (modeBaseline) {
-    console.log('baseline known-defects (expected-fail list for Sprint 1): tutorial bonus');
+    console.log('baseline known-defects (expected-fail list for Sprint 1): none');
   }
   if (failures.length > 0) {
     for (const f of failures) console.log(`FAIL ${f}`);

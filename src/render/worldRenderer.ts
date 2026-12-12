@@ -886,7 +886,7 @@ export class WorldRenderer {
 
     // 5. Bonus orb (centered high above building top with clean warm glow & bob)
     const bonus = this.sim.bonus;
-    if (bonus && (bonus.state === 'falling' || bonus.state === 'waiting_capture')) {
+    if (bonus && (bonus.state === 'falling' || bonus.state === 'landing' || bonus.state === 'waiting_capture')) {
       if (!this.bonusSprite) {
         this.bonusGlowSprite = new Sprite(this.assets.glowTex);
         this.bonusGlowSprite.anchor.set(0.5);

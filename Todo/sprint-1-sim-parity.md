@@ -59,7 +59,7 @@ Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
   - Accept: **Given** a fort with two heading units at different `distanceRemaining`, **when** it fires, **then** the missile targets the minimum-`distanceRemaining` unit; **given** a missile kill, **then** the unit bursts, shrinks, and deals 0 damage on arrival.
   - Verify: `npm run test:sim` → fort/burst suite green; live `l15` capture shows a bursting shrink mid-flight.
   - Evidence: `docs/sprint-evidence/sprint-1/t5.txt`, `docs/sprint-evidence/sprint-1/fort-burst.png`
-- [ ] **S1-T6 — Bonus timing: tutorial suppression, one-shot spawn, landing phase** (route: bug-fix)
+- [x] **S1-T6 — Bonus timing: tutorial suppression, one-shot spawn, landing phase** (route: bug-fix)
   - Files: `src/game/types.ts`, `src/game/simulation.ts`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: freeze `BonusEntity` landing fields (`fallElapsed/fallDuration`, state `'landing'`). Rules from AS3 `class_126`: spawn attempt once at `bonusSpawnAt` (set to Infinity after the attempt, success or not); never on levels with `tutorialCid`; fall from y=−50 with Quad-out ease over `|targetY+50|/60`s; then 1.0s landing (bubbles fade) before ownership check/arming so a capture during landing receives the bonus. **Dropped:** plan's old `age>60` zeroing — AS3 `burst()` does not zero `n`; current offscreen-age removal stays, noted in Log.
   - Accept: **Given** `l2` (tutorial, neutrals present) run 70s, **then** no bonus exists; **given** `l9` with all neutrals removed before spawn, **then** no bonus spawns at 65s and none appears when a neutral is later created by freeze; **given** capture of the bonus host 0.5s into landing, **then** the new owner activates it at 1.0s.
@@ -122,3 +122,7 @@ Status: done. `busyTimer` frozen (upgrade/transform 20/35s, capture 18/35s, boss
 ### 2026-12-13 — S1-T5 done
 
 Status: done. Missile-killed units enter `'bursting'` for 5/35s shrinking to 0.2×, untargetable, never resolving arrival; fort targeting picks heading units by minimum `distanceRemaining`, else closest by `distSq`, strict `<159` range. Literal-AS3 `method_327` returns the last iterated unit despite computing the minimum — intended behavior implemented and recorded in t5.txt. Verify: fort probe picks min-distanceRemaining heading unit and closest non-heading unit; burst deals 0 damage. Browser `fort-burst.png` (l15). Evidence: `docs/sprint-evidence/sprint-1/t5.txt`. Baseline list unchanged. Next: S1-T6.
+
+### 2026-12-13 — S1-T6 done
+
+Status: done. Bonus spawn is a single attempt suppressed on tutorial levels; fall uses Quad-out ease over `|targetY+50|/60`s; 1.0s landing phase precedes ownership check/arming, so captures during landing receive the bonus at completion. Verify: l2 tutorial run has no bonus; l20 one-shot probe (plan text's l9 is itself tutorial cid 1030) never spawns after neutrals removed/created; landing capture activates green at +1.1s. Browser `l20-landing.png`. Evidence: `docs/sprint-evidence/sprint-1/t6.txt`. Baseline list now empty; full strict `test:sim` green for the first time. Next: S1-T7.
