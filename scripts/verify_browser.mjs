@@ -180,7 +180,7 @@ async function main() {
       }
     });
 
-    await client.send('Page.navigate', { url: `http://127.0.0.1:${PREVIEW_PORT}/` });
+    await client.send('Page.reload', { ignoreCache: true });
     await sleep(200);
     await client.screenshot(path.join(EVIDENCE_DIR, 'boot-loading.png'));
 
