@@ -25,3 +25,32 @@ Deslop/no-comments:
   with Math.random stubbed to throw). Spawning the pstack comment-sicko subagent for an
   independent pass was attempted and blocked by the runtime subagent depth limit (1);
   recorded here as reduced coverage for the coordinator gate.
+Fix round (gate findings) at head after e81ab06:
+  1. Voronoi freeze: AIManager computes the partition once lazily and freezes it for the
+     life of the AIManager (AS3 class_178 cache=true). Voronoi probe asserts the partition
+     is unchanged after leader recoloring plus elapsed advance and still matches level-start
+     owners (frozenAfterRecolor=true, matchesLevelStartAfterRecolor=true,
+     recolorWouldChange=true); the probe exits 1 on the prior tick-window code.
+     SmartBot (l21/l53) and DefenseBot (l26/l36) soak numbers are byte-identical to the
+     pre-fix run, so t4.txt/t5.txt needed no number change and no assertion was weakened.
+     Other changed outcomes, recorded in soak-summary.txt: l70 maxUnits 23 -> 21;
+     winnability l12 80.3 -> 124.8 (cumulative@9101), l13 328.1/cumulative@9101 ->
+     268.2/fullwave@9101, l14 259.6 -> 167.8 (cumulative@9101), l16 260.1 -> 345.3
+     (fullwave@999), l18 343/expandfirst@31337 -> 349.3/cumulative@4242, l19 124.7 -> 115.7
+     (cumulative@9101); all still victory within par*3, failures=[].
+  2. t2.txt method_78 evidence corrected: AS3 returns _loc8_ at class_173:361. Code unchanged.
+  3. Browser 5g bonus-float race: under Sprint 1 landing semantics, if AI captures the host
+     during fall+landing the bonus goes straight to active and the waiting_capture window
+     is missed at 0.5s sampling (observed 1 of 3 runs pre-fix). The 5g loop now steps 0.1s,
+     breaks on waiting_capture OR active, and asserts clearance>=40 and
+     (state==='waiting_capture' || activeOwner===host.owner).
+  Verify at fix-round head: npx tsc --noEmit -> exit 0; npm run build -> exit 0;
+  npm run test:sim -> exit 0 (test:sim ok);
+  JG_EVIDENCE_DIR=/tmp/opencode/s3_verify_fix node scripts/verify_browser.mjs:
+    attempt 1 -> exit 1, CDP flake "Not attached to an active page" before scenario code;
+    attempt 2 (the single allowed CDP-flake retry) -> passed 5g (waiting_capture,
+    clearance 49) then exit 1 on the pre-existing S2-T5 victory-fade timing flake recorded
+    above (line 1119 assertion, musicVolume still 0.35 after 20x150ms poll);
+    attempt 3, rerun for that documented pre-existing flake -> exit 0,
+    "ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS", 5g again
+    waiting_capture with clearance 49, activeOwner null, hostOwner neutral.

@@ -17,3 +17,11 @@ Decisions:
   - buildingStrength follows AS3 class_171 line 38 literally: neutral base is raw n, then multiplied by defense like every building (neutral fort L4 n=50 -> 200). Brief shorthand "neutral: raw n" read as the pre-multiplication base.
   - Voronoi invalidation: AIManager cache keyed by color, stamped with sim.elapsedTime; first call in a new tick window recomputes the partition from current owners, later calls in the same window reuse it. AS3 class_178 with cache=true never invalidates per game; the per-tick rule is the sprint brief's "first call per tick-window" choice.
   - Per-bot homeTerritory (own + Voronoi neutrals, centrality-sorted) cached once per bot, mirroring AS3 method_149/var_225 snapshot.
+Fix-round correction (supersedes the Voronoi invalidation bullet above):
+  - AIManager.getClosestNeutralBuildings now computes once lazily on first call and freezes
+    for the life of the AIManager (per level load), matching AS3 class_178 with cache=true
+    (var_340 dictionary stored on first computation and never cleared). The earlier
+    per-tick elapsedTime repartition is removed. Per-bot homeTerritory snapshot is unchanged.
+    Voronoi probe now also asserts frozenAfterRecolor=true and
+    matchesLevelStartAfterRecolor=true after leader owners are rotated and elapsed time
+    advances (recolorWouldChange=true, so recomputation would differ).
