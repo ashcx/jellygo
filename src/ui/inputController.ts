@@ -254,6 +254,7 @@ export class InputController {
     if (!this.sim || this.sim.status !== 'playing' || e.button > 0) return;
     this.callbacks.onUserGesture();
     this.detectInputMode(e);
+    if (this.callbacks.isModalOpen()) return;
 
     this.activePointerId = e.pointerId;
     const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
@@ -359,6 +360,10 @@ export class InputController {
 
   private onPointerUp = (e: PointerEvent): void => {
     if (!this.sim || this.activePointerId === null || e.pointerId !== this.activePointerId) return;
+    if (this.callbacks.isModalOpen()) {
+      this.onPointerCancel(e);
+      return;
+    }
     const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
     this.pointerWorld = pt;
     const target = this.hitTestBuilding(pt);
