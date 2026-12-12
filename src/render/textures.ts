@@ -179,8 +179,15 @@ export class AssetRegistry {
     'bonus_badge_speed',
   ];
 
-  public async preloadCore(): Promise<void> {
+  public async preloadCore(onProgress?: (done: number, total: number) => void): Promise<void> {
     this.glowTex = createSoftGlowTexture(64);
+
+    let done = 0;
+    const total = this.spriteNames.length + this.hatNames.length + Object.keys(FACTION_CSS).length + this.buildingKeys.length;
+    const report = () => {
+      done++;
+      onProgress?.(done, total);
+    };
 
     // Preload base sprites & fallback overlays first
     const tasks: Promise<void>[] = [];
@@ -188,6 +195,7 @@ export class AssetRegistry {
       tasks.push(
         loadSvgTexture(`./assets/sprites/${s}.svg`, 3).then((t) => {
           this.sprites.set(s, t);
+          report();
         }),
       );
     }
@@ -196,6 +204,7 @@ export class AssetRegistry {
       tasks.push(
         loadSvgTexture(`./assets/hats/${h}.svg`, 3).then((t) => {
           this.hats.set(h, t);
+          report();
         }),
       );
     }
@@ -208,6 +217,7 @@ export class AssetRegistry {
         loadSvgTexture(url, 3).then((t) => {
           this.missiles.set(owner, t);
           URL.revokeObjectURL(url);
+          report();
         }),
       );
     }
@@ -230,6 +240,7 @@ export class AssetRegistry {
             : Promise.resolve(this.sprites.get('overlay_slime')!),
         ]).then(([colorCanvas, glowCanvas, shell, ice, slime]) => {
           this.buildings.set(key, { key, colorCanvas, glowCanvas, shell, ice, slime });
+          report();
         }),
       );
     }

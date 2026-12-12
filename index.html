@@ -37,6 +37,40 @@
         font-style: normal;
         font-display: block;
       }
+      #jg-boot-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #060b1a;
+        color: #ffffff;
+        font-family: 'KomikaDisplay', system-ui, sans-serif;
+      }
+      #jg-boot-loading .jg-boot-title {
+        font-size: 28px;
+        letter-spacing: 1px;
+      }
+      #jg-boot-loading .jg-boot-track {
+        width: 240px;
+        height: 14px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.18);
+        overflow: hidden;
+      }
+      #jg-boot-loading #jg-boot-bar-fill {
+        height: 100%;
+        width: 0%;
+        background: #37c978;
+        transition: width 0.15s ease;
+      }
+      #jg-boot-loading #jg-boot-pct {
+        font-size: 14px;
+        opacity: 0.85;
+      }
       html,
       body,
       #app {
@@ -54,6 +88,11 @@
     </style>
   </head>
   <body>
+    <div id="jg-boot-loading">
+      <div class="jg-boot-title">Jelly Go!</div>
+      <div class="jg-boot-track"><div id="jg-boot-bar-fill"></div></div>
+      <div id="jg-boot-pct">0%</div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

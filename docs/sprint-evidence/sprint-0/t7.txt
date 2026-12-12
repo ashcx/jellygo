@@ -1,0 +1,158 @@
+S0-T7 evidence
+Change: index.html inline #jg-boot-loading overlay (paints before JS) + src/main.ts progress wiring and removal on first ticker frame + driver Page.navigate + 200ms boot-loading.png capture (existing boot wait unchanged). Deviation: src/render/textures.ts gained an optional preloadCore(onProgress) callback (file not in the T7 may-write list) because real loaded/total progress is otherwise unavailable to main.ts; asset loading order unchanged and callback is optional.
+== npx tsc --noEmit ==
+tsc_exit=0
+== node scripts/verify_browser.mjs ==
+[chrome] [571920:571943:1213/031147.415244:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [571920:571943:1213/031147.419180:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[571920:571943:1213/031147.419228:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [571920:571943:1213/031147.436601:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [571920:571920:1213/031147.505810:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[571920:571943:1213/031147.506087:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[571920:571920:1213/031147.506404:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[571920:571920:1213/031147.506429:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[571920:571943:1213/031147.506446:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [571920:571920:1213/031147.506959:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [571920:571920:1213/031147.563953:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [571920:571920:1213/031147.567224:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [571920:571943:1213/031147.568800:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [571920:571920:1213/031147.582010:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[chrome] [571920:571920:1213/031147.583004:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[571920:571943:1213/031147.583080:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [571920:571920:1213/031147.590928:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[571920:571943:1213/031147.590987:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [571920:571920:1213/031147.610204:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [571920:571945:1213/031150.888982:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+[chrome] Created TensorFlow Lite XNNPACK delegate for CPU.
+✓ L1 drag 50% + follow-up 100% dump verified: { units: 1, unitN: 10, bN: 10 } -> { units: 1, unitN: 20, bN: 0 }
+[chrome] ALSA lib confmisc.c:855:(parse_card)
+[chrome] cannot find card '0'
+[chrome] ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[572586:572586:1213/031209.501549:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: default,No such file or directory
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[572586:572586:1213/031209.501688:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: plug:default,No such file or directory
+✓ L9 Space Select All verified (only barracks/house): [ 'barracks' ]
+✓ A -> B -> C -> B reinforce verified (A & C sent to B, B untouched): {
+  uTargets: [
+    { src: 'l9_b1', tgt: 'l9_b2', n: 10 },
+    { src: 'l9_b3', tgt: 'l9_b2', n: 10 }
+  ],
+  nA: 10,
+  nB: 20,
+  nC: 10
+}
+✓ Empty-space release keeps {A, B} selected: [ 'l9_b1', 'l9_b2' ]
+L9 radial diag: {
+  status: 'playing',
+  labOwner: 'blue',
+  labN: 50,
+  labState: 'loaded',
+  selectedIds: [ 'l9_b8' ],
+  radialTargetId: 'l9_b8',
+  radialCount: 2
+}
+✓ L9 Lab loaded & Radial Menu open verified: {
+  status: 'playing',
+  labOwner: 'blue',
+  labN: 50,
+  labState: 'loaded',
+  selectedIds: [ 'l9_b8' ],
+  radialTargetId: 'l9_b8',
+  radialCount: 2
+}
+✓ Lab Freeze fired & froze enemy: { spent: 25, foeOwner: 'neutral', foeFrozen: true, labState: 'idle' }
+✓ L10 House transform verified: { ok: true, newType: 'barracks', newN: 5 }
+[chrome] [571920:571945:1213/031221.581428:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+✓ L45 Boss Laptop (1440x810) active units after 6.5s: 1
+✓ L75 Boss Phone Landscape (852x393) active units after 6.5s: 1
+✓ Lab SVG colors & PWA assets verified: {
+  infectHasGreen: true,
+  infectHasRed: false,
+  captureHasRed: true,
+  captureHasGreen: false,
+  manifestOk: true,
+  iconOk: true,
+  swOk: true
+}
+✓ Clean HUD & consistent button geometry verified: {
+  hasRemoved: false,
+  topCircles: [
+    { w: 42, h: 42, top: 14, rightDist: 120 },
+    { w: 42, h: 42, top: 14, rightDist: 68 },
+    { w: 42, h: 42, top: 14, rightDist: 16 }
+  ],
+  lvlLeft: 16,
+  lvlTop: 14
+}
+✓ Phone L9 Lab radial spacing verified: {
+  count: 3,
+  minSize: 58,
+  minGap: 17.2,
+  titles: [
+    'Freeze Lab Weapon (25)',
+    'Infect Lab Weapon (30)',
+    'Capture Lab Weapon (50)'
+  ]
+}
+✓ iPad L9 Lab radial spacing verified: { count: 3, minSize: 58, minGap: 17.2 }
+✓ Lab glossy charging bar & loaded glow verified: {
+  ok1: true,
+  ok2: true,
+  topState: 'loaded',
+  barState: 'charging',
+  barFrac: 0.43,
+  topGlowVis: true,
+  barVis: true
+}
+✓ Neutral (Grey) Fort shooting & shock absorption verified: {
+  sawNeutralMissile: true,
+  missilesAtShot: [ 'neutral' ],
+  nfOwner: 'neutral',
+  startN: 15,
+  def: 4,
+  endN: 13
+}
+✓ Scaled building troop numbers verified (L19 scale=0.85): { baseScale: 0.85, bScale: 0.85, textScale: 0.85 }
+✓ Power-up floats cleanly above building: {
+  stat: 'defense',
+  state: 'waiting_capture',
+  y: 312.04999999999995,
+  targetY: 312.04999999999995,
+  hostY: 360.65,
+  clearance: 49
+}
+✓ Circular countdown draining ring + per-building badges verified: {
+  bonusState: 'active',
+  activeOwner: 'blue',
+  cdVisible: true,
+  offset0: 0.4,
+  offset1: 18.4,
+  allBadged: true
+}
+✓ Pause/Settings SFX & Music toggles verified: {
+  before: { sfx: 'SFX ON', music: 'MUSIC ON' },
+  midSfx: 'SFX OFF',
+  afterSfx: 'SFX ON'
+}
+✓ Phone Portrait Orientation Guard verified
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+exit=0
+== throttled deep-link probe (separate /tmp CDP script, CPU throttling rate 10, ?level=l3) ==
+pctSequence=0%,77%,100%
+overlayGoneAfterReady=true simLevel=l3 throttledShot=false
+probe_exit=0
+no leftover processes
+Screenshot inspection: boot-loading.png read - dark overlay, Jelly Go! title, empty bar track with 0% at ~200ms after navigation (pre-JS paint); suite run itself exits 0 with 0 console errors, and the throttled probe shows the fill advancing 0%->77%->100% before overlay removal on the deep-link boot.

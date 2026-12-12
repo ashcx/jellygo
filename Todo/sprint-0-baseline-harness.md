@@ -64,7 +64,7 @@ Nothing.
   - Accept: **Given** the spike report, **when** Sprint 1 reads it, **then** every `busyTimer` duration and half-width has a measured value with its SWF source (character id / frame label), or an explicit `unmeasured` row with the tried methods and exact failures.
   - Verify: `for k in house_l0 barracks_l0 barracks_l1 barracks_l2 barracks_l3 barracks_l4 fort_l0 fort_l1 fort_l2 fort_l3 fort_l4 lab_l0 lab_l1 lab_l2 boss_l0; do grep -q $k docs/sprint-evidence/sprint-0/spike-busy-widths.md || echo MISSING $k; done; grep -c totalFrames docs/sprint-evidence/sprint-0/spike-busy-widths.md` → no `MISSING` lines (all 15 type+level keys present) and totalFrames count ≥ 15.
   - Evidence: `docs/sprint-evidence/sprint-0/spike-busy-widths.md`
-- [ ] **S0-T7 — Boot loading indicator** (route: feature)
+- [x] **S0-T7 — Boot loading indicator** (route: feature)
   - Files: `src/main.ts`, `src/ui/styles.css`, `index.html`, `scripts/verify_browser.mjs` (may write)
   - Shape: progress overlay shown before `preloadCore()` resolves (assets loaded so far / total), removed on first frame; deep-link and normal boots both covered; no change to asset loading order. Driver change in this task: capture one screenshot ~200ms after navigation (before `__jellygo` readiness) to `boot-loading.png`, keeping the existing boot wait unchanged.
   - Accept: **Given** a cold load on throttled CPU, **when** the page opens, **then** a visible loading bar (not a blank canvas) shows progress and disappears once the first level renders, with 0 console errors.
@@ -123,3 +123,7 @@ Added `scripts/test_sim_ai.mjs` (esbuild bundle at runtime, mulberry32, 1/60 ste
 ### 2026-12-13 — S0-T6 done (spike, no production code)
 
 SWF tag parse of `JellyGo_original.swf` (frameRate 35.0) + FFDec frame-SVG jelly character joins: upgrade/transform jelly clips are 20 totalFrames (0.571s) wherever a label exists, fight clips 18 totalFrames (0.514s; boss 25/0.714s), shared capture sweep char 2578 is 25 totalFrames (0.714s) racing the fight listener. Half-widths measured per type+level (fill/body/full columns; body half-widths 25.45–68.92 across types). No `_upgrade` label exists for house/max-levels/boss (measured absence from the 135-label enumeration). Verify: all 15 keys present, `grep -c totalFrames` = 28, no MISSING lines. Evidence: `docs/sprint-evidence/sprint-0/spike-busy-widths.md`. Next: S0-T7.
+
+### 2026-12-13 — S0-T7 done
+
+Pre-JS boot overlay in `index.html` (inline CSS so it paints before the module loads), real progress wired in `main.ts` from an optional `preloadCore(onProgress)` callback in `textures.ts` (deviation from the may-write list, required for loaded/total; loading order unchanged), removed on the first ticker frame; deep-link boots share the same path. Driver navigates and captures `boot-loading.png` ~200ms later with the existing boot wait unchanged. Verify: `node scripts/verify_browser.mjs` → exit 0 with 0 console errors, `boot-loading.png` read/inspected (bar visible pre-JS), throttled (10x) deep-link probe: pct 0%→77%→100%, overlay gone after ready on `?level=l3`. Evidence: `docs/sprint-evidence/sprint-0/t7.txt`, `boot-loading.png`. Next: sprint exit checks.
