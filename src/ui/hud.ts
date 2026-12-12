@@ -43,6 +43,7 @@ const SLOT_OFFSETS: Record<ActionSlot, { x: number; y: number }> = {
 const BUTTON_DIAMETER_UNITS = 36;
 /** Smallest panel scale, so buttons stay touchable on phones. */
 const MIN_PANEL_SCALE = 0.95;
+const MIN_RADIAL_BUTTON_PX = 58;
 /** Info_mc spans y 24.85..58.8 below the building origin. */
 const INFO_CARD_TOP_UNITS = 26;
 
@@ -341,12 +342,16 @@ export class HudController {
     const vh = window.innerHeight;
     const screen = this.renderer.worldToScreen(b.x, b.y);
     const k = this.panelScale(b);
-    const btnSize = Math.round(BUTTON_DIAMETER_UNITS * Math.max(MIN_PANEL_SCALE, this.renderer.worldScale));
+    const btnSize = Math.max(
+      MIN_RADIAL_BUTTON_PX,
+      Math.round(BUTTON_DIAMETER_UNITS * Math.max(MIN_PANEL_SCALE, this.renderer.worldScale)),
+    );
+    const slotScale = Math.max(k, btnSize / BUTTON_DIAMETER_UNITS);
 
     const items = actions.map((act) => ({
       act,
-      absX: screen.x + SLOT_OFFSETS[act.slot].x * k,
-      absY: screen.y + SLOT_OFFSETS[act.slot].y * k,
+      absX: screen.x + SLOT_OFFSETS[act.slot].x * slotScale,
+      absY: screen.y + SLOT_OFFSETS[act.slot].y * slotScale,
     }));
 
     if (items.length > 0) {
