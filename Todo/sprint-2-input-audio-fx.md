@@ -42,7 +42,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
   - Accept: **Given** a selected blue barracks captured by red, **when** the next frame renders, **then** `selectedIds` is empty, no selection ring shows on the red building, and tapping a target sends nothing; **given** an invalid dispatch, **then** one `error` sound fires.
   - Verify: `npm run test:sim` → prune case green; `node scripts/verify_browser.mjs` → stale-selection scenario green.
   - Evidence: `docs/sprint-evidence/sprint-2/t2.txt`
-- [ ] **S2-T3 — Modal hotkey guards and consistent Escape** (route: bug-fix)
+- [x] **S2-T3 — Modal hotkey guards and consistent Escape** (route: bug-fix)
   - Files: `src/ui/inputController.ts`, `src/ui/hud.ts`, `src/main.ts`, `scripts/verify_browser.mjs` (may write)
   - Shape: single modal-state source of truth queried by key handling: while any modal (pause/levels/hats/victory/defeat/restart-confirm) is open, `R/Space/U/F` are ignored; `Escape` closes the top modal (pause resume, confirm cancel, levels/hats back) and never toggles pause behind another modal.
   - Accept: **Given** the level-select modal open, **when** `R`, `Space`, `U`, `F` are pressed, **then** no restart, selection, upgrade, or speed change occurs; **when** `Escape` is pressed, **then** the modal closes and gameplay resumes unpaused-behind-modal-free.
@@ -101,6 +101,9 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — S2-T3 modal hotkey guards
+Status: done. `HudController` owns modal state (`HudModal`, `isModalOpen`, `closeTopModal`); key handling ignores R/Space/U/F/P while any modal is open and Escape closes only the top modal (pause resume, levels/hats back, victory/defeat no-op). Verify: browser exit 0, guards proven behind levels, pause, and victory modals including post-Escape U/F reaching handlers. Evidence: `docs/sprint-evidence/sprint-2/t3.txt`. Next: S2-T4.
 
 ### 2026-12-13 — S2-T2 stale prune and error feedback
 Status: done. Pure `pruneSelectionState` (selected/radial pruned on non-blue, busy, or captured; peek pruned on captured) applied every ticker frame and in `stepSim` via `InputController.pruneStaleSelection(sim.events)`; `dispatchFromIds` with non-empty non-self sources sending 0 troops fires `onInvalidDispatch` → `error` sound (`SoundManager.playCounts` counts plays for the driver). Verify: `npm run test:sim` strict probe green (fresh kept, captured/busy/peek-captured pruned); browser exit 0 with capture-prune + ring-hidden + send-nothing + error-count +1 assertions. Driver hardening recorded in `t2.txt` (CDP target poll, aimDebug poll). Evidence: `docs/sprint-evidence/sprint-2/t2.txt`. Next: S2-T3.

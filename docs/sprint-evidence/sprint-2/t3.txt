@@ -1,0 +1,9 @@
+S2-T3 modal hotkey guards and consistent Escape
+
+Commands: npx tsc --noEmit (0); npm run build (ok);
+JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs (exit 0)
+Design: HudController is the single modal-state source (`getModalOpen`/`isModalOpen`/`closeTopModal`); InputController queries it on every keydown. Escape closes only the top modal (pause resume, levels back, hats back) and never toggles pause behind another modal; with no modal open Escape toggles pause as before. Victory/defeat Escape is a deliberate no-op (their buttons are the exit).
+New assertions:
+✓ S2-T3 R/Space/U/F ignored behind levels modal (same sim object, selection unchanged, no upgrade-handler error play, speed stays 1x); after Escape, U reaches the handler (error +1 on the max-level l9 barracks) and F toggles 2x.
+✓ S2-T3 pause modal guards hotkeys; Escape resumes.
+✓ S2-T3 victory modal guards hotkeys; Escape is a no-op there.

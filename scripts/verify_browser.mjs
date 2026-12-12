@@ -807,6 +807,97 @@ async function main() {
     assert(t2.errAfter === t2.errBefore + 1, `S2-T2 invalid dispatch error plays=${t2.errBefore}->${t2.errAfter} expected +1`);
     console.log('✓ S2-T2 stale selection pruned on capture; invalid dispatch plays one error:', t2);
 
+    // S2-T3: modal hotkey guards and consistent Escape across levels/pause/victory modals
+    await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const key = async (k, code, vk) => {
+      await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk });
+      await sleep(120);
+    };
+    const modalState = () => client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const inp = window.__jellygo.getInput();
+      const blue = s.buildings.find(b => b.owner === 'blue' && b.type === 'barracks') || s.buildings.find(b => b.owner === 'blue');
+      return {
+        backdropHidden: document.querySelector('.jg-modal-backdrop').classList.contains('hidden'),
+        speedText: document.querySelector('.jg-speed-btn').textContent.trim(),
+        blueId: blue.id, blueLevel: blue.level, blueN: blue.n,
+        selectedIds: [...inp.selectedIds],
+        sameSim: window.__simBefore === s,
+      };
+    })()`);
+    await client.eval(`(() => {
+      window.__simBefore = window.__jellygo.getSim();
+      document.querySelector('.jg-level-pill').click();
+    })()`);
+    await sleep(150);
+    let st = await modalState();
+    assert(st.backdropHidden === false, `S2-T3 levels modal did not open: ${JSON.stringify(st)}`);
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const blue = s.buildings.find(b => b.owner === 'blue' && b.type === 'barracks') || s.buildings.find(b => b.owner === 'blue');
+      blue.n = 200;
+      window.__jellygo.getInput().selectedIds = [blue.id];
+      window.__jellygo.getInput().clearSelection();
+      window.__jellygo.getInput().selectedIds = [blue.id];
+    })()`);
+    const errBeforeModalU = await client.eval(`window.__jellygo.getAudio().playCounts.get('error') ?? 0`);
+    await key('r', 'KeyR', 82);
+    await key(' ', 'Space', 32);
+    await key('u', 'KeyU', 85);
+    await key('f', 'KeyF', 70);
+    st = await modalState();
+    const errAfterModalU = await client.eval(`window.__jellygo.getAudio().playCounts.get('error') ?? 0`);
+    assert(st.sameSim === true, `S2-T3 R restarted behind levels modal: ${JSON.stringify(st)}`);
+    assert(st.selectedIds.length === 1, `S2-T3 Space changed selection behind levels modal: ${JSON.stringify(st)}`);
+    assert(errAfterModalU === errBeforeModalU, `S2-T3 U leaked behind levels modal (error plays ${errBeforeModalU}->${errAfterModalU})`);
+    assert(st.speedText === '1×', `S2-T3 F changed speed behind levels modal: ${JSON.stringify(st)}`);
+    console.log('✓ S2-T3 R/Space/U/F ignored behind levels modal:', st);
+    await key('Escape', 'Escape', 27);
+    st = await modalState();
+    assert(st.backdropHidden === true, `S2-T3 Escape did not close levels modal: ${JSON.stringify(st)}`);
+    await key('u', 'KeyU', 85);
+    const errAfterEscapeU = await client.eval(`window.__jellygo.getAudio().playCounts.get('error') ?? 0`);
+    assert(errAfterEscapeU === errAfterModalU + 1, `S2-T3 U after Escape should reach upgrade handler (max-level building errors): ${errAfterModalU}->${errAfterEscapeU}`);
+    await key('f', 'KeyF', 70);
+    st = await modalState();
+    assert(st.speedText === '2×', `S2-T3 F after Escape should toggle speed: ${JSON.stringify(st)}`);
+    await key('f', 'KeyF', 70);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(250);
+    await client.eval('window.__simBefore = window.__jellygo.getSim()');
+    await key('p', 'KeyP', 80);
+    st = await modalState();
+    assert(st.backdropHidden === false, `S2-T3 pause modal did not open on P: ${JSON.stringify(st)}`);
+    await key('r', 'KeyR', 82);
+    await key('f', 'KeyF', 70);
+    st = await modalState();
+    assert(st.sameSim === true && st.speedText === '1×', `S2-T3 hotkeys leaked behind pause modal: ${JSON.stringify(st)}`);
+    await key('Escape', 'Escape', 27);
+    st = await modalState();
+    assert(st.backdropHidden === true, `S2-T3 Escape did not resume from pause modal: ${JSON.stringify(st)}`);
+    console.log('✓ S2-T3 pause modal guards hotkeys; Escape resumes:', st);
+    await client.eval(`(() => {
+      window.__simBefore = window.__jellygo.getSim();
+      const s = window.__jellygo.getSim();
+      s.status = 'victory';
+      window.__jellygo.stepSim(1 / 60);
+    })()`);
+    await sleep(300);
+    st = await modalState();
+    assert(st.backdropHidden === false, `S2-T3 victory modal did not open: ${JSON.stringify(st)}`);
+    await key('r', 'KeyR', 82);
+    await key(' ', 'Space', 32);
+    await key('f', 'KeyF', 70);
+    await key('Escape', 'Escape', 27);
+    st = await modalState();
+    assert(st.sameSim === true && st.speedText === '1×', `S2-T3 hotkeys leaked behind victory modal: ${JSON.stringify(st)}`);
+    assert(st.backdropHidden === false, `S2-T3 Escape must not dismiss victory modal: ${JSON.stringify(st)}`);
+    console.log('✓ S2-T3 victory modal guards hotkeys; Escape is a no-op there:', st);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(250);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');
