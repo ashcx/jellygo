@@ -33,6 +33,8 @@ export const AI_START_DELAY = 1.3;
 export const REPATH_CHECK_INTERVAL = 0.1;
 export const WAYPOINT_REACH_SQ = 30 * 30;
 export const UNIT_MAX_AGE = 60;
+export const BONUS_FALL_SPEED = 60;
+export const BONUS_LANDING_SECONDS = 1.0;
 export const BURST_DURATION = 5 / 35;
 export const BUSY_UPGRADE_SECONDS = 20 / 35;
 export const BUSY_TRANSFORM_SECONDS = 20 / 35;
@@ -473,9 +475,12 @@ export class GameSimulation {
     }
     this.elapsedTime += dt;
 
-    // Bonus spawn
-    if (!this.bonus && this.elapsedTime >= this.bonusSpawnAt) {
-      this.spawnBonus();
+    // Bonus spawn: one attempt only, suppressed on tutorial levels
+    if (this.elapsedTime >= this.bonusSpawnAt) {
+      this.bonusSpawnAt = Infinity;
+      if (this.level.tutorialCid == null) {
+        this.spawnBonus();
+      }
     }
     this.updateBonus(dt);
 
@@ -882,6 +887,7 @@ export class GameSimulation {
 
     const heightAbove = (chosen.type === 'boss' ? 76 : chosen.type === 'lab' ? 58 : 54) * chosen.baseScale;
 
+    const targetY = Math.max(28, chosen.y - heightAbove);
     this.bonus = {
       stat: spec.stat,
       add: spec.add,
@@ -889,8 +895,11 @@ export class GameSimulation {
       targetBuildingId: chosen.id,
       x: chosen.x,
       y: -50,
-      targetY: Math.max(28, chosen.y - heightAbove),
+      targetY,
       state: 'falling',
+      fallElapsed: 0,
+      fallDuration: Math.abs(targetY + 50) / BONUS_FALL_SPEED,
+      landingElapsed: 0,
       activeOwner: null,
       remainingTime: spec.duration,
     };
@@ -902,9 +911,18 @@ export class GameSimulation {
       return;
     }
     if (this.bonus.state === 'falling') {
-      this.bonus.y += 60 * dt;
-      if (this.bonus.y >= this.bonus.targetY) {
+      this.bonus.fallElapsed += dt;
+      const p = this.bonus.fallDuration > 0 ? Math.min(1, this.bonus.fallElapsed / this.bonus.fallDuration) : 1;
+      const easeOut = 1 - (1 - p) * (1 - p);
+      this.bonus.y = -50 + (this.bonus.targetY + 50) * easeOut;
+      if (p >= 1) {
         this.bonus.y = this.bonus.targetY;
+        this.bonus.state = 'landing';
+        this.bonus.landingElapsed = 0;
+      }
+    } else if (this.bonus.state === 'landing') {
+      this.bonus.landingElapsed += dt;
+      if (this.bonus.landingElapsed >= BONUS_LANDING_SECONDS) {
         const b = this.buildingMap.get(this.bonus.targetBuildingId);
         this.events.push({ type: 'bonus_landed', x: this.bonus.x, y: this.bonus.y, stat: this.bonus.stat });
         if (b && b.owner !== 'neutral') {

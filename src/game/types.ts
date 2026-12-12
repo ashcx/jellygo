@@ -177,7 +177,10 @@ export interface BonusEntity {
   x: number;
   y: number;
   targetY: number;
-  state: 'falling' | 'waiting_capture' | 'active' | 'done';
+  state: 'falling' | 'landing' | 'waiting_capture' | 'active' | 'done';
+  fallElapsed: number;
+  fallDuration: number;
+  landingElapsed: number;
   activeOwner: FactionColor | null;
   remainingTime: number;
 }
