@@ -1,0 +1,69 @@
+Sprint 4 baseline (pre-change, base 8f016ff)
+date: 2026-12-12T22:36:51Z
+8f016ffd1d75102260b3e51b79fb79ce37c396ff
+
+--- legacy keys inventoried (grep) ---
+src/game/audio.ts:69:  public sfxEnabled = localStorage.getItem('jg_sfx') !== '0';
+src/game/audio.ts:70:  public musicEnabled = localStorage.getItem('jg_music') !== '0';
+src/game/audio.ts:229:    localStorage.setItem('jg_sfx', on ? '1' : '0');
+src/game/audio.ts:235:    localStorage.setItem('jg_music', on ? '1' : '0');
+src/ui/hud.ts:57:const STARS_STORAGE_KEY = 'jellygo_stars_v1';
+src/ui/hud.ts:144:      const raw = window.localStorage.getItem(STARS_STORAGE_KEY);
+src/ui/hud.ts:158:      window.localStorage.setItem(STARS_STORAGE_KEY, JSON.stringify(this.bestStars));
+
+--- hat persistence (grep) ---
+src/main.ts:62:  let playerHat = '';
+src/main.ts:101:    onSelectHat: (hat) => setPlayerHat(hat),
+src/main.ts:137:  hud.setCurrentHat(playerHat);
+src/main.ts:139:  function setPlayerHat(hat: string): void {
+src/main.ts:140:    playerHat = hat;
+src/main.ts:143:      sim.setPlayerHat(hat);
+src/main.ts:191:    sim = new GameSimulation(lvl, buildingsConfig, playerHat);
+src/main.ts:315:    setPlayerHat,
+
+--- no save module / achievements UI ---
+ls: cannot access 'src/game/save.ts': No such file or directory
+ls: cannot access 'src/game/achievements.ts': No such file or directory
+(none above = no achievements UI)
+
+--- level select is all-open slice/all tabs ---
+56:const FEATURED_SLICE = Array.from({ length: 20 }, (_, i) => `l${i + 1}`);
+94:  private showAllLevelsTab = false;
+842:      const featured = FEATURED_SLICE.map((id) => this.levels.find((l) => l.id === id)!).filter(Boolean);
+844:      const list = this.showAllLevelsTab ? all : featured;
+851:              <button class="jg-tab ${!this.showAllLevelsTab ? 'active' : ''}" data-tab="slice">Levels 1–20</button>
+852:              <button class="jg-tab ${this.showAllLevelsTab ? 'active' : ''}" data-tab="all">All 75 Levels</button>
+886:          this.showAllLevelsTab = (el as HTMLElement).dataset.tab === 'all';
+
+--- test:sim baseline ---
+buildingStrength {"cases":[{"name":"neutralFort","id":"l21_b9","actual":200,"expected":200},{"name":"redBarracksN10","id":"l21_b2","actual":16,"expected":16},{"name":"blackBarracksInfectedN3","id":"l21_b4","actual":9,"expected":9}],"allMatch":true}
+leadingLab l14 {"maxLevel":1,"freezeStarted":false,"labLevel":1}
+fallingLab l14 {"freezeStarted":true,"labLevel":0}
+reinforcePop l21 {"sourceId":"l21_b2","labId":"l21_b1","fortId":"l21_b3","firstLabSpawnAt":14.70000000000031,"burstTargets":["l21_b1"],"burstOnlyLab":true}
+soak l14/180 status=playing elapsed=180 nan=0 labMax={"green":2} labL2At={"green":108.61666666666179} captureFired=false captureAt=null ownedLabs={"green":[2,0]} events={"upgrade":19,"upgradable_on":1,"shoot":36,"hit":10,"captured":6,"bonus_created":1,"bonus_landed":1,"decay":35,"weapon_started":1,"weapon_loaded":1,"weapon_fired":1,"fort_shoot":67,"missile_hit":58,"jelly_burst":4}
+soak l27/120 status=playing elapsed=120 nan=0 houseToLab=["l27_b11:red"] conversions=["l27_b1->red/barracks","l27_b4->red/barracks","l27_b11->red/lab"] labMax={"red":2}
+soak l34/120 status=playing elapsed=120 nan=0 labMax={"black":2} captureFired=false ownedLabs={"black":[2]} conversions=[]
+soak l21/120 status=playing elapsed=120 nan=0 builtLabs={"black":1,"red":1} builtForts={"black":0,"red":0} ownedLabs={"black":[2],"red":[0]} ownedForts={"black":[],"red":[]} l0Violations=[] conversions=["l21_b3->red/barracks","l21_b5->black/lab","l21_b7->red/lab","l21_b8->black/barracks","l21_b11->red/barracks","l21_b12->black/barracks"]
+soak l53/120 status=playing elapsed=120 nan=0 builtLabs={"black":1,"red":1} builtForts={"black":0,"red":0} l0Violations=[]
+soak l26/120 status=playing elapsed=120 nan=0 conversions=["l26_b5->green/fort","l26_b6->green/barracks","l26_b7->green/barracks","l26_b8->red/barracks","l26_b9->red/lab"] ownedLabs={"green":[],"red":[2]} events={"upgrade":21,"upgradable_on":1,"shoot":76,"fort_shoot":85,"hit":13,"captured":6,"transform":5,"missile_hit":41,"bonus_created":1,"bonus_landed":1,"decay":6,"weapon_started":1,"weapon_loaded":1,"weapon_fired":1} maxGap={"green":22.233333333332073,"red":11.716666666666}
+soak l36/120 status=playing elapsed=120 nan=0 conversions=["l36_b7->green/fort","l36_b8->green/barracks","l36_b9->green/barracks","l36_b10->red/lab","l36_b11->red/barracks","l36_b12->black/barracks","l36_b13->black/barracks"] events={"decay":21,"upgradable_on":1,"upgrade":30,"shoot":80,"hit":13,"captured":7,"fort_shoot":78,"missile_hit":60,"jelly_burst":12,"transform":7,"bonus_created":1,"bonus_landed":1,"weapon_started":3,"weapon_loaded":2,"weapon_fired":2}
+centrality l36 houseRanks={"l36_b11":0,"l36_b10":1,"l36_b6":2,"l36_b7":3,"l36_b9":4,"l36_b12":5,"l36_b8":6,"l36_b13":7}
+easyFire l9 {"designatedId":"l9_b3","designatedType":"barracks","firstFired":{"buildingId":"l9_b3","weapon":"freeze","owner":"red","t":34.64999999999932}}
+bossSole l45 {"count":9,"times":[2.1,3,10.4,18.2,25.5,33.3,40.7,48.1,55.9],"keptFortId":null}
+bossAccompanied l45 {"count":1,"times":[2.1],"keptFortId":"l45_b6"}
+storyCharge {"charges":{"freeze":1,"infect":1,"capture":1},"started":true,"stateAfter":"loaded","storyDemoDefault":false}
+storyWaves {"blueSpawnTimes":[2.3,2.3,2.3,2.3,2.3],"count":5}
+soak l9/120 status=playing elapsed=120 nan=0 stalled=0 maxUnits=3 maxMissiles=2 events={"shoot":21,"hit":7,"captured":3,"upgrade":2,"fort_shoot":31,"missile_hit":25,"jelly_burst":5,"weapon_started":1,"weapon_loaded":1}
+soak l22/120 status=playing elapsed=120 nan=0 stalled=0 maxUnits=5 labMax={"green":2}
+soak l40/120 status=playing elapsed=120 nan=0 stalled=0 maxUnits=10 maxMissiles=6
+soak l45/120 status=defeat elapsed=108.1 nan=0 stalled=0 bossIdle=1 labMax={"red":2}
+soak l54/120 status=defeat elapsed=105.5 nan=0 stalled=0 labMax={"green":2} captureFired=true
+soak l70/120 status=playing elapsed=120 nan=0 stalled=0 maxUnits=21
+soak l75/120 status=defeat elapsed=64.5 nan=0 stalled=0 bossIdle=1 labMax={"black":2}
+allLevels30 run=76/76 failures=[]
+winnability l1-l20 failures=[] results=l1:victory@6.2/60(cumulative@9101) l2:victory@28.7/90(cumulative@9101) l3:victory@94.5/162(cumulative@9101) l4:victory@88.9/144(cumulative@9101) l5:victory@68.2/135(cumulative@9101) l6:victory@179.5/198(cumulative@9101) l7:victory@188.7/198(cumulative@999) l8:victory@30.5/138(cumulative@9101) l9:victory@284.5/318(cumulative@9101) l10:victory@89.7/210(cumulative@9101) l11:victory@88.3/198(cumulative@9101) l12:victory@124.8/189(cumulative@9101) l13:victory@268.2/441(fullwave@9101) l14:victory@167.8/420(cumulative@9101) l15:victory@167.6/252(fullwave@9101) l16:victory@345.3/360(fullwave@999) l17:victory@64.2/222(cumulative@9101) l18:victory@349.3/390(cumulative@4242) l19:victory@115.7/216(cumulative@9101) l20:victory@198.3/405(cumulative@9101)
+soak l42/120 status=playing elapsed=120 nan=0 labMax={"red":2,"green":2,"black":1} labL2At={"red":58.34999999999797,"green":69.89999999999732} maxGap={"green":18.016666666665643,"red":10.66666666666606,"black":18.49999999999895} gapViolations=[] houseToLab=[]
+l40 passive-blue symptom enemiesKilled=0 status=playing elapsed=60 (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)
+elapsedMs=4265
+test:sim ok
+exit:0

@@ -1,0 +1,28 @@
+  rangeWidth: 318
+}
+✓ S2-T7 newly transformed fort grows elastically to full range: { ok: true, refW: 318, w0: 3, w1: 318 }
+✓ S2-T7 decay events spawn gravity droplets: { gravityParticles: 3 }
+✓ S2-T7 freeze lab beam distinct (shards): [ 'freeze' ]
+✓ S2-T7 infect lab beam distinct (ooze): [ 'infect' ]
+✓ S2-T7 black fort missile renders body+gloss: { saw: true, children: 2, bodyVisible: true, glossVisible: true }
+✓ S4-T1 migration, v2 write, hat reload persistence verified: {
+  bestStars: { l1: 3, l9: 2 },
+  topScores: {},
+  sandboxUnlock: true,
+  sfxEnabled: false,
+  legacyStars: '{"l1":3,"l9":2}',
+  legacySfx: '0'
+} { hat: 'king', blueHats: [ 'king' ] }
+[chrome] [705560:705583:1213/064142.559034:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+✓ S4-T1 corrupt save boots to defaults with counted error: {
+  sandboxUnlock: true,
+  hat: '',
+  bestStars: { l1: 3, l9: 2 },
+  errors: 1
+}
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+commands:
+- npx tsc --noEmit -> exit 0
+- npm run test:sim -> saveStore suite green (see log line in verify run), test:sim ok
+- npm run build -> exit 0
+- JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-4 node scripts/verify_browser.mjs -> ALL CHECKS PASSED 0 console errors (first attempt hit a one-off CDP "Not attached to an active page" on Page.reload; immediate rerun passed full suite)

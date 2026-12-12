@@ -20,9 +20,9 @@ unless the player opts into gating. Earned stars/achievements are always tracked
 
 ## Entry criteria
 
-- [ ] Sprints 1–2 verified at stack head (exact sim counters available; achievement/dialog/restar​t sounds extracted).
-- [ ] Legacy keys inventoried: `jellygo_stars_v1` (hud), `jg_sfx`, `jg_music` (audio); hat currently unpersisted.
-- [ ] Baseline recorded: `docs/sprint-evidence/sprint-4/baseline.txt` (fresh-profile boot: hat lost on reload, all levels open, no achievements UI).
+- [x] Sprints 1–2 verified at stack head (exact sim counters available; achievement/dialog/restar​t sounds extracted).
+- [x] Legacy keys inventoried: `jellygo_stars_v1` (hud), `jg_sfx`, `jg_music` (audio); hat currently unpersisted.
+- [x] Baseline recorded: `docs/sprint-evidence/sprint-4/baseline.txt` (fresh-profile boot: hat lost on reload, all levels open, no achievements UI).
 
 ## Depends on
 
@@ -30,7 +30,7 @@ Sprint 1 (accurate counters), Sprint 2 (sounds). Sprint 3 AI (for winnability ti
 
 ## Tasks
 
-- [ ] **S4-T1 — `save.ts`: versioned store, migration, sandbox flag, hat persistence** (route: feature)
+- [x] **S4-T1 — `save.ts`: versioned store, migration, sandbox flag, hat persistence** (route: feature)
   - Files: `src/game/save.ts` (new), `src/game/types.ts`, `src/main.ts`, `src/ui/hud.ts`, `src/game/audio.ts` (may write); `scripts/test_sim_ai.mjs` (may write)
   - Shape: freeze `SaveStateV2 {version:2, topScores:Record<string,number>, bestStars:Record<string,number>, lifetime: LifetimeStats, achievements:string[], hat:string, newHats:boolean, sandboxUnlock:true, skipped:string[], storySeen:boolean}` in this task before consumers. Pure store module with injected storage adapter (`{getItem,setItem}`; default localStorage) so node tests run it DOM-free. Migration: `jellygo_stars_v1`→bestStars (topScores derived only where stars exist: store stars, score stays 0 until beaten — do not fabricate scores), `jg_sfx/jg_music` read through same adapter at boot then written into v2 on next save (legacy keys left intact). Corrupt JSON / throwing storage → defaults, `onError` callback counted, never throws. `resetProgress()` clears to defaults (keeps audio prefs). Persistence triggers: hat change, level end (victory/defeat recorded by T2 wiring), achievement unlock, sandbox toggle, skip use/refund. Hat from save applied at boot (fixes reload loss).
   - Accept: **Given** legacy `jellygo_stars_v1={l1:3,l9:2}` and `jg_sfx=0`, **when** the store loads, **then** bestStars carried over, sfx disabled, sandboxUnlock===true, and a subsequent save writes parseable v2; **given** corrupt `jellygo_save_v2='{broken'`, **when** boot runs, **then** defaults load with 0 uncaught errors; **given** hat set to `king` then page reload, **then** blue buildings wear king.
@@ -91,3 +91,8 @@ AS3: `class_27.as` (save fields, `method_197/228/165/247/name_10`, topScores), `
 ### 2026-12-13 — Expansion to full detail (coordinator)
 
 Expanded from outline at sprint entry, grounded in current `hud.ts` (stars-only storage, all-open level modal, ungated hats) and Sprint 1–2 counters/sounds. Tier L: first persisted schema + migration in the program.
+
+### 2026-12-13 — S4-T1 done
+
+Added `src/game/save.ts` (pure `SaveStore` over injected `{getItem,setItem}` adapter; `jellygo_save_v2`, legacy migration, corrupt/quota counted via `onError`/`errorCount`, never throws) and froze `SaveStateV2` in `src/game/types.ts` (brief shape plus `sfx`/`music`, required so legacy audio prefs land in v2 per the task text; recorded in orchestration Contracts). `sandboxUnlock` defaults true; toggling touches only that flag. Top scores are never fabricated from migrated stars (score stays absent until beaten). Wired hat persistence at boot (blue buildings wear saved hat), audio prefs through the store (legacy keys left intact, no longer written), single level-end recording in main (victory/defeat), and `window.__jellygo.getSave()`.
+Verify: `npx tsc --noEmit` exit 0; `npm run test:sim` save suite green (`test:sim ok`); `npm run build` exit 0; `JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-4 node scripts/verify_browser.mjs` ALL CHECKS PASSED (migration, v2 write, hat reload, corrupt boot; one flaky CDP reload-detach on first attempt, clean rerun). Evidence: `docs/sprint-evidence/sprint-4/t1.txt`, `baseline.txt` recorded pre-change.

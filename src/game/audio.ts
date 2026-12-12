@@ -52,6 +52,21 @@ export type MusicTrack = 1 | 2 | 3 | 'story';
 
 const MUSIC_BASE_VOLUME = 0.35;
 
+export interface SoundManagerOptions {
+  sfxEnabled?: boolean;
+  musicEnabled?: boolean;
+  onSfxChange?: (on: boolean) => void;
+  onMusicChange?: (on: boolean) => void;
+}
+
+function legacyPref(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== '0';
+  } catch {
+    return true;
+  }
+}
+
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private buffers = new Map<string, AudioBuffer>();
@@ -66,8 +81,17 @@ export class SoundManager {
   private lastPlayAt = new Map<string, number>();
   private unlocked = false;
 
-  public sfxEnabled = localStorage.getItem('jg_sfx') !== '0';
-  public musicEnabled = localStorage.getItem('jg_music') !== '0';
+  public sfxEnabled: boolean;
+  public musicEnabled: boolean;
+  private readonly onSfxChange?: (on: boolean) => void;
+  private readonly onMusicChange?: (on: boolean) => void;
+
+  constructor(options: SoundManagerOptions = {}) {
+    this.sfxEnabled = options.sfxEnabled ?? legacyPref('jg_sfx');
+    this.musicEnabled = options.musicEnabled ?? legacyPref('jg_music');
+    this.onSfxChange = options.onSfxChange;
+    this.onMusicChange = options.onMusicChange;
+  }
 
   public unlock(): void {
     if (this.unlocked) return;
@@ -226,13 +250,13 @@ export class SoundManager {
 
   public setSfxEnabled(on: boolean): void {
     this.sfxEnabled = on;
-    localStorage.setItem('jg_sfx', on ? '1' : '0');
+    this.onSfxChange?.(on);
     if (!on) this.stopChargingLoop();
   }
 
   public setMusicEnabled(on: boolean): void {
     this.musicEnabled = on;
-    localStorage.setItem('jg_music', on ? '1' : '0');
+    this.onMusicChange?.(on);
     if (on) this.startMusic(this.musicTrack);
     else this.stopMusic();
   }

@@ -47,6 +47,7 @@ when the user configures a remote.
 | Derived charging-audio state (no counter drift) | Sprint 2 | Sprint 6 |
 | Collection helpers (`buildingStrength`, centrality sort, Voronoi territories) in `pathfinding.ts` | Sprint 3 | Sprint 3 bots, Sprint 5 story |
 | `SaveStateV2` schema incl. `sandboxUnlock` default `true`, migration from `jellygo_stars_v1`/`jg_sfx`/`jg_music` | Sprint 4 | Sprint 5 |
+| `SaveStateV2` frozen fields (S4-T1): `version:2, topScores, bestStars, lifetime (class_46 fields), achievements[], hat, newHats, sandboxUnlock (default true), skipped[], storySeen, sfx, music` under key `jellygo_save_v2`; legacy keys migrated, never deleted | Sprint 4 T1 | S4-T3..T6, Sprint 5 |
 | Tutorial step data format (`tutorials.json` from SWF extraction spike) | Sprint 5 | Sprint 5 controller |
 
 ## Sprint graph

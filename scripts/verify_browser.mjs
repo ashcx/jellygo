@@ -1336,6 +1336,70 @@ async function main() {
     await sleep(150);
     await client.screenshot(path.join(SHOT_DIR, 'missile-gloss-black.png'));
 
+    // Sprint 4 (save-progression) scenarios. Evidence dir is JG_EVIDENCE_DIR (sprint-4).
+    async function reloadAndWait() {
+      await client.send('Page.reload', { ignoreCache: true });
+      await sleep(200);
+      for (let i = 0; i < 40; i++) {
+        if (await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())')) break;
+        await sleep(250);
+      }
+      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSave)'), 'S4 reload: __jellygo.getSave missing');
+    }
+
+    // S4-T1 migration + corrupt save + hat reload persistence
+    await client.setViewport(1024, 768, false);
+    await client.eval(`(() => {
+      localStorage.clear();
+      localStorage.setItem('jellygo_stars_v1', JSON.stringify({ l1: 3, l9: 2 }));
+      localStorage.setItem('jg_sfx', '0');
+    })()`);
+    await reloadAndWait();
+    const s4mig = await client.eval(`(() => {
+      const s = window.__jellygo.getSave().state;
+      return {
+        bestStars: s.bestStars,
+        topScores: s.topScores,
+        sandboxUnlock: s.sandboxUnlock,
+        sfxEnabled: window.__jellygo.getAudio().sfxEnabled,
+        legacyStars: localStorage.getItem('jellygo_stars_v1'),
+        legacySfx: localStorage.getItem('jg_sfx'),
+      };
+    })()`);
+    assert(
+      s4mig.bestStars.l1 === 3 && s4mig.bestStars.l9 === 2 &&
+      Object.keys(s4mig.topScores).length === 0 &&
+      s4mig.sandboxUnlock === true && s4mig.sfxEnabled === false &&
+      s4mig.legacyStars === JSON.stringify({ l1: 3, l9: 2 }) && s4mig.legacySfx === '0',
+      `S4-T1 migration wrong: ${JSON.stringify(s4mig)}`);
+    await client.eval(`window.__jellygo.setPlayerHat('king')`);
+    const s4written = await client.eval(`JSON.parse(localStorage.getItem('jellygo_save_v2'))`);
+    assert(s4written.version === 2 && s4written.bestStars.l1 === 3 && s4written.hat === 'king' && s4written.sandboxUnlock === true,
+      `S4-T1 v2 write wrong: ${JSON.stringify(s4written)}`);
+    await reloadAndWait();
+    const s4hat = await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      const blues = sim.buildings.filter((b) => b.owner === 'blue');
+      return {
+        hat: window.__jellygo.getSave().state.hat,
+        blueHats: [...new Set(blues.map((b) => b.hat))],
+      };
+    })()`);
+    assert(s4hat.hat === 'king' && s4hat.blueHats.length === 1 && s4hat.blueHats[0] === 'king',
+      `S4-T1 hat lost on reload: ${JSON.stringify(s4hat)}`);
+    console.log('✓ S4-T1 migration, v2 write, hat reload persistence verified:', s4mig, s4hat);
+    await client.eval(`localStorage.setItem('jellygo_save_v2', '{broken')`);
+    await reloadAndWait();
+    const s4corrupt = await client.eval(`(() => {
+      const s = window.__jellygo.getSave().state;
+      return { sandboxUnlock: s.sandboxUnlock, hat: s.hat, bestStars: s.bestStars, errors: window.__jellygo.getSave().errorCount };
+    })()`);
+    assert(s4corrupt.sandboxUnlock === true && s4corrupt.hat === '' && s4corrupt.bestStars.l1 === 3 && s4corrupt.errors >= 1,
+      `S4-T1 corrupt boot wrong: ${JSON.stringify(s4corrupt)}`);
+    console.log('✓ S4-T1 corrupt save boots to defaults with counted error:', s4corrupt);
+    await client.eval(`(() => { localStorage.clear(); })()`);
+    await reloadAndWait();
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');

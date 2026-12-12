@@ -1,0 +1,366 @@
+import type { LifetimeStats, SaveStateV2 } from './types';
+
+export interface StorageAdapter {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+}
+
+export const SAVE_KEY_V2 = 'jellygo_save_v2';
+export const LEGACY_STARS_KEY = 'jellygo_stars_v1';
+export const LEGACY_SFX_KEY = 'jg_sfx';
+export const LEGACY_MUSIC_KEY = 'jg_music';
+export const MAX_LEVEL = 75;
+export const MAX_SKIP_TOKENS = 5;
+
+const LIFETIME_FIELDS: Array<keyof LifetimeStats> = [
+  'created_barracks',
+  'created_forts',
+  'created_labs',
+  'upgrades',
+  'upgrades_cost',
+  'jellies_survived',
+  'jellies_produced',
+  'jellies_killed',
+  'jellies_killed_fort',
+  'lab_captures',
+  'lab_freezes',
+  'lab_infects',
+  'bonuses',
+  'captured_neutral',
+  'captured_total',
+  'maxed_barracks',
+  'maxed_forts',
+  'maxed_labs',
+  'moves',
+  'time',
+  'score',
+  'stars',
+];
+
+export function defaultLifetime(): LifetimeStats {
+  return {
+    created_barracks: 0,
+    created_forts: 0,
+    created_labs: 0,
+    upgrades: 0,
+    upgrades_cost: 0,
+    jellies_survived: 0,
+    jellies_produced: 0,
+    jellies_killed: 0,
+    jellies_killed_fort: 0,
+    lab_captures: 0,
+    lab_freezes: 0,
+    lab_infects: 0,
+    bonuses: 0,
+    captured_neutral: 0,
+    captured_total: 0,
+    maxed_barracks: 0,
+    maxed_forts: 0,
+    maxed_labs: 0,
+    moves: 0,
+    time: 0,
+    score: 0,
+    stars: 0,
+  };
+}
+
+export function defaultSaveState(): SaveStateV2 {
+  return {
+    version: 2,
+    topScores: {},
+    bestStars: {},
+    lifetime: defaultLifetime(),
+    achievements: [],
+    hat: '',
+    newHats: false,
+    sandboxUnlock: true,
+    skipped: [],
+    storySeen: false,
+    sfx: true,
+    music: true,
+  };
+}
+
+function num(value: unknown, fallback = 0): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : fallback;
+}
+
+function sanitizeRecord(value: unknown): Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const n = num(v, 0);
+    if (n > 0) out[k] = n;
+  }
+  return out;
+}
+
+function sanitizeStars(value: unknown): Record<string, number> {
+  const rec = sanitizeRecord(value);
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rec)) out[k] = Math.min(3, v);
+  return out;
+}
+
+function sanitizeStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const v of value) {
+    if (typeof v === 'string' && v && !seen.has(v)) {
+      seen.add(v);
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+export function levelNumber(levelId: string): number {
+  return Number.parseInt(levelId.slice(1), 10);
+}
+
+function isCampaignLevelId(levelId: string): boolean {
+  return levelId === 'l1' || levelId === 'b1' || (/^l\d+$/.test(levelId) && levelNumber(levelId) <= MAX_LEVEL);
+}
+
+export interface SaveStoreOptions {
+  storage?: StorageAdapter;
+  onError?: (error: unknown) => void;
+}
+
+const browserStorage: StorageAdapter = {
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+};
+
+export class SaveStore {
+  public state: SaveStateV2 = defaultSaveState();
+  public errorCount = 0;
+  private readonly storage: StorageAdapter;
+  private readonly onError?: (error: unknown) => void;
+
+  constructor(options: SaveStoreOptions = {}) {
+    this.storage = options.storage ?? browserStorage;
+    this.onError = options.onError;
+    this.load();
+  }
+
+  private reportError(error: unknown): void {
+    this.errorCount += 1;
+    this.onError?.(error);
+  }
+
+  private safeGet(key: string): string | null {
+    try {
+      return this.storage.getItem(key);
+    } catch (error) {
+      this.reportError(error);
+      return null;
+    }
+  }
+
+  private load(): void {
+    const raw = this.safeGet(SAVE_KEY_V2);
+    if (raw !== null) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object' && parsed.version === 2) {
+          this.state = this.sanitize(parsed);
+          return;
+        }
+        this.reportError(new Error('unsupported save version'));
+      } catch (error) {
+        this.reportError(error);
+      }
+    }
+    this.state = defaultSaveState();
+    this.migrateLegacy();
+  }
+
+  private sanitize(parsed: Record<string, unknown>): SaveStateV2 {
+    const lifetime = defaultLifetime();
+    const rawLifetime = parsed.lifetime;
+    if (rawLifetime && typeof rawLifetime === 'object') {
+      const src = rawLifetime as Record<string, unknown>;
+      for (const field of LIFETIME_FIELDS) lifetime[field] = num(src[field], 0);
+    }
+    return {
+      version: 2,
+      topScores: sanitizeRecord(parsed.topScores),
+      bestStars: sanitizeStars(parsed.bestStars),
+      lifetime,
+      achievements: sanitizeStrings(parsed.achievements),
+      hat: typeof parsed.hat === 'string' ? parsed.hat : '',
+      newHats: parsed.newHats === true,
+      sandboxUnlock: parsed.sandboxUnlock !== false,
+      skipped: sanitizeStrings(parsed.skipped).filter((id) => /^l\d+$/.test(id)),
+      storySeen: parsed.storySeen === true,
+      sfx: parsed.sfx !== false,
+      music: parsed.music !== false,
+    };
+  }
+
+  private migrateLegacy(): void {
+    const starsRaw = this.safeGet(LEGACY_STARS_KEY);
+    if (starsRaw !== null) {
+      try {
+        this.state.bestStars = sanitizeStars(JSON.parse(starsRaw) as unknown);
+      } catch (error) {
+        this.reportError(error);
+      }
+    }
+    const sfxRaw = this.safeGet(LEGACY_SFX_KEY);
+    if (sfxRaw !== null) this.state.sfx = sfxRaw !== '0';
+    const musicRaw = this.safeGet(LEGACY_MUSIC_KEY);
+    if (musicRaw !== null) this.state.music = musicRaw !== '0';
+  }
+
+  public save(): boolean {
+    try {
+      this.storage.setItem(SAVE_KEY_V2, JSON.stringify(this.state));
+      return true;
+    } catch (error) {
+      this.reportError(error);
+      return false;
+    }
+  }
+
+  public resetProgress(): void {
+    const { sfx, music } = this.state;
+    this.state = defaultSaveState();
+    this.state.sfx = sfx;
+    this.state.music = music;
+    this.save();
+  }
+
+  public setHat(hat: string): void {
+    this.state.hat = hat;
+    this.save();
+  }
+
+  public setSandboxUnlock(on: boolean): void {
+    this.state.sandboxUnlock = on;
+    this.save();
+  }
+
+  public setAudioPrefs(prefs: { sfx?: boolean; music?: boolean }): void {
+    if (prefs.sfx !== undefined) this.state.sfx = prefs.sfx;
+    if (prefs.music !== undefined) this.state.music = prefs.music;
+    this.save();
+  }
+
+  public setNewHats(on: boolean): void {
+    this.state.newHats = on;
+    this.save();
+  }
+
+  public setStorySeen(seen = true): void {
+    this.state.storySeen = seen;
+    this.save();
+  }
+
+  public hasAchievement(name: string): boolean {
+    return this.state.achievements.includes(name);
+  }
+
+  public unlockAchievement(name: string, opts: { mappedHat?: boolean } = {}): boolean {
+    if (this.hasAchievement(name)) return false;
+    this.state.achievements.push(name);
+    if (opts.mappedHat) this.state.newHats = true;
+    this.save();
+    return true;
+  }
+
+  public addLifetimeDelta(delta: Partial<LifetimeStats>): void {
+    for (const field of LIFETIME_FIELDS) {
+      const amount = delta[field];
+      if (amount !== undefined && Number.isFinite(amount) && amount !== 0) {
+        this.state.lifetime[field] += Math.trunc(amount);
+      }
+    }
+  }
+
+  public completed(levelId: string): boolean {
+    return levelId in this.state.topScores || (this.state.bestStars[levelId] ?? 0) > 0;
+  }
+
+  public isSkipped(levelId: string): boolean {
+    return this.state.skipped.includes(levelId);
+  }
+
+  public recordVictory(levelId: string, score: number, stars: number, timeSec: number, survived: number): void {
+    const cleanScore = num(score, 0);
+    const prevTop = this.state.topScores[levelId];
+    if (prevTop === undefined || cleanScore > prevTop) this.state.topScores[levelId] = cleanScore;
+    const cleanStars = Math.min(3, num(stars, 0));
+    if (cleanStars > (this.state.bestStars[levelId] ?? 0)) this.state.bestStars[levelId] = cleanStars;
+    const skipIndex = this.state.skipped.indexOf(levelId);
+    if (skipIndex !== -1) this.state.skipped.splice(skipIndex, 1);
+    this.state.lifetime.score += cleanScore;
+    this.state.lifetime.stars += cleanStars;
+    this.state.lifetime.time += num(timeSec, 0);
+    this.state.lifetime.jellies_survived += num(survived, 0);
+    this.save();
+  }
+
+  public recordDefeat(timeSec: number, survived: number): void {
+    this.state.lifetime.time += num(timeSec, 0);
+    this.state.lifetime.jellies_survived += num(survived, 0);
+    this.save();
+  }
+
+  public totalScore(): number {
+    return Object.values(this.state.topScores).reduce((acc, v) => acc + v, 0);
+  }
+
+  public canSkip(levelId: string): boolean {
+    if (this.state.skipped.length >= MAX_SKIP_TOKENS) return false;
+    if (levelId === 'story' || levelId === 'b1' || levelId === 'l45' || levelId === 'l75') return false;
+    if (!/^l\d+$/.test(levelId) || levelNumber(levelId) > MAX_LEVEL) return false;
+    return !this.completed(levelId);
+  }
+
+  public skipTokens(): number {
+    return MAX_SKIP_TOKENS - this.state.skipped.length;
+  }
+
+  public skipLevel(levelId: string): boolean {
+    if (!this.canSkip(levelId)) return false;
+    this.state.skipped.push(levelId);
+    this.save();
+    return true;
+  }
+
+  public isUnlocked(levelId: string): boolean {
+    if (!isCampaignLevelId(levelId)) return false;
+    if (this.state.sandboxUnlock) return true;
+    if (levelId === 'l1' || levelId === 'b1') return true;
+    if (this.completed(levelId)) return true;
+    const n = levelNumber(levelId);
+    return n > 1 && this.completed(`l${n - 1}`);
+  }
+
+  public firstUncompleted(): string {
+    for (let i = 1; i <= MAX_LEVEL; i++) {
+      if (!this.completed(`l${i}`)) return `l${i}`;
+    }
+    return `l${MAX_LEVEL}`;
+  }
+
+  public markerLevel(): string {
+    if (this.completed(`l${MAX_LEVEL}`) && this.state.skipped.length > 0) return this.state.skipped[0];
+    return this.firstUncompleted();
+  }
+
+  public nextSuggestedLevel(currentId: string | null, won: boolean): string {
+    if (currentId && !won && currentId !== 'b1') return currentId;
+    if (currentId) {
+      const prefix = currentId.charAt(0);
+      const next = `${prefix}${levelNumber(currentId) + 1}`;
+      if (this.isUnlocked(next)) return next;
+    }
+    if (this.completed(`l${MAX_LEVEL}`) && this.state.skipped.length > 0) return this.state.skipped[0];
+    return this.firstUncompleted();
+  }
+}

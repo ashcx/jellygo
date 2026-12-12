@@ -1,4 +1,5 @@
 import type { GameSimulation } from '../game/simulation';
+import type { SaveStore } from '../game/save';
 import {
   FACTION_CSS,
   FACTION_ORDER,
@@ -54,7 +55,6 @@ const MIN_RADIAL_BUTTON_PX = 58;
 const INFO_CARD_TOP_UNITS = 26;
 
 const FEATURED_SLICE = Array.from({ length: 20 }, (_, i) => `l${i + 1}`);
-const STARS_STORAGE_KEY = 'jellygo_stars_v1';
 
 const HAT_LIST: Array<{ id: string; label: string }> = [
   { id: '', label: 'None' },
@@ -117,7 +117,7 @@ export class HudController {
   private lastRightKey = '';
   private lastTooltipKey = '';
   private previewSpec: { buildingId: string; type: BuildingType; level: number } | null = null;
-  private bestStars: Record<string, number> = {};
+  private save: SaveStore | null = null;
 
   constructor(
     mount: HTMLElement,
@@ -134,31 +134,20 @@ export class HudController {
     this.renderer = renderer;
     this.input = input;
     this.cb = cb;
-    this.bestStars = this.loadBestStars();
 
     this.buildDOM();
   }
 
-  private loadBestStars(): Record<string, number> {
-    try {
-      const raw = window.localStorage.getItem(STARS_STORAGE_KEY);
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as unknown;
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
-    } catch {
-      return {};
-    }
+  public attachSave(save: SaveStore): void {
+    this.save = save;
   }
 
-  private saveBestStar(levelId: string, stars: number): void {
-    const prev = this.bestStars[levelId] ?? 0;
-    if (stars <= prev) return;
-    this.bestStars[levelId] = stars;
-    try {
-      window.localStorage.setItem(STARS_STORAGE_KEY, JSON.stringify(this.bestStars));
-    } catch {
-      // ignore storage quota / private mode
-    }
+  public getSave(): SaveStore | null {
+    return this.save;
+  }
+
+  private bestStarsFor(levelId: string): number {
+    return this.save?.state.bestStars[levelId] ?? 0;
   }
 
   private buildDOM(): void {
@@ -860,7 +849,7 @@ export class HudController {
                 const hasLab = l.buildings.some((b) => b.type === 'lab');
                 const hasWall = l.walls.length > 0;
                 const tag = isBoss ? 'BOSS' : hasLab ? 'LAB' : hasWall ? 'WALL' : '';
-                const stars = this.bestStars[l.id] ?? 0;
+                const stars = this.bestStarsFor(l.id);
                 const starHtml =
                   stars > 0
                     ? `<span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>`
@@ -1026,7 +1015,6 @@ export class HudController {
     const hasNext = victory && nextIdx <= 75;
 
     if (victory) {
-      this.saveBestStar(this.sim.level.id, snap.stars);
       const starEls = [1, 2, 3]
         .map(
           (i) =>
