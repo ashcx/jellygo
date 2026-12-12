@@ -7,6 +7,7 @@ import type {
   BuildingType,
   FactionColor,
   LevelData,
+  LevelStats,
   MissileEntity,
   Rng,
   SimEvent,
@@ -85,11 +86,61 @@ export class GameSimulation {
   public status: 'playing' | 'victory' | 'defeat' = 'playing';
   public storyDemo = false;
   public elapsedTime = 0;
-  public upgrades = 0;
-  public upgradesCost = 0;
-  public enemiesKilled = 0;
-  public enemiesKilledFort = 0;
-  public capturedNeutral = 0;
+  public levelStats: LevelStats = {
+    created_barracks: 0,
+    created_forts: 0,
+    created_labs: 0,
+    upgrades: 0,
+    upgrades_cost: 0,
+    jellies_produced: 0,
+    jellies_killed: 0,
+    jellies_killed_fort: 0,
+    lab_freezes: 0,
+    lab_captures: 0,
+    lab_infects: 0,
+    bonuses: 0,
+    captured_neutral: 0,
+    captured_total: 0,
+    maxed_barracks: 0,
+    maxed_forts: 0,
+    maxed_labs: 0,
+    moves: 0,
+  };
+
+  public get upgrades(): number {
+    return this.levelStats.upgrades;
+  }
+  public set upgrades(value: number) {
+    this.levelStats.upgrades = value;
+  }
+  public get upgradesCost(): number {
+    return this.levelStats.upgrades_cost;
+  }
+  public set upgradesCost(value: number) {
+    this.levelStats.upgrades_cost = value;
+  }
+  public get enemiesKilled(): number {
+    return this.levelStats.jellies_killed;
+  }
+  public set enemiesKilled(value: number) {
+    this.levelStats.jellies_killed = value;
+  }
+  public get enemiesKilledFort(): number {
+    return this.levelStats.jellies_killed_fort;
+  }
+  public set enemiesKilledFort(value: number) {
+    this.levelStats.jellies_killed_fort = value;
+  }
+  public get capturedNeutral(): number {
+    return this.levelStats.captured_neutral;
+  }
+  public set capturedNeutral(value: number) {
+    this.levelStats.captured_neutral = value;
+  }
+
+  private bump(field: keyof LevelStats, amount: number): void {
+    this.levelStats[field] += amount;
+  }
 
   private nextUnitId = 1;
   private nextMissileId = 1;
@@ -295,6 +346,11 @@ export class GameSimulation {
     if (b.owner === 'blue') {
       this.upgrades += 1;
       this.upgradesCost += nextCfg.cost;
+      if (!this.upgradeExists(b)) {
+        if (b.type === 'barracks') this.bump('maxed_barracks', 1);
+        else if (b.type === 'fort') this.bump('maxed_forts', 1);
+        else if (b.type === 'lab') this.bump('maxed_labs', 1);
+      }
     }
     this.events.push({ type: 'upgrade', x: b.x, y: b.y, owner: b.owner, buildingId: b.id });
     return true;
@@ -318,6 +374,9 @@ export class GameSimulation {
     if (b.owner === 'blue') {
       this.upgrades += 1;
       this.upgradesCost += cost;
+      if (targetType === 'barracks') this.bump('created_barracks', 1);
+      else if (targetType === 'fort') this.bump('created_forts', 1);
+      else this.bump('created_labs', 1);
     }
     this.events.push({ type: 'transform', x: b.x, y: b.y, owner: b.owner, buildingId: b.id });
     return true;
@@ -410,6 +469,7 @@ export class GameSimulation {
       radius: 11.5 * Math.min(amount / 100 + 1, 1.5),
     };
     this.units.push(unit);
+    if (source.owner === 'blue') this.bump('moves', 1);
     this.events.push({ type: 'shoot', x: source.x, y: source.y, owner: source.owner, buildingId: source.id });
     return amount;
   }
@@ -439,6 +499,7 @@ export class GameSimulation {
         if (dx * dx + dy * dy < LAUNCH_RADIUS_SQ) {
           u.n = Math.min(u.n + amount, 999);
           u.radius = 11.5 * Math.min(u.n / 100 + 1, 1.5);
+          if (source.owner === 'blue') this.bump('moves', 1);
           this.setBuildingCount(source, source.n - amount);
           source.jiggleAmp = 0.14;
           this.events.push({ type: 'merge', x: u.x, y: u.y, owner: source.owner });
@@ -452,6 +513,11 @@ export class GameSimulation {
   private fireLabWeapon(lab: BuildingEntity, target: BuildingEntity, weapon: WeaponType): void {
     const prevOwner = target.owner;
     const labCredit = lab.owner === 'blue' && weapon !== 'infect' ? target.n : 0;
+    if (lab.owner === 'blue') {
+      if (weapon === 'freeze') this.bump('lab_freezes', 1);
+      else if (weapon === 'capture') this.bump('lab_captures', 1);
+      else this.bump('lab_infects', 1);
+    }
     if (weapon === 'capture') {
       this.captureBuilding(target, lab.owner, lab.hat);
     } else if (weapon === 'freeze') {
@@ -527,6 +593,7 @@ export class GameSimulation {
         const gained = Math.min(Math.floor(b.prodCarryTime * prod), b.capacity - b.n);
         if (gained > 0) {
           this.setBuildingCount(b, b.n + gained);
+          if (b.owner === 'blue') this.bump('jellies_produced', gained);
           b.prodCarryTime -= gained / prod;
         }
       }
@@ -874,8 +941,12 @@ export class GameSimulation {
       }
     }
 
-    if (prevOwner === 'neutral' && newOwner === 'blue') {
-      this.capturedNeutral += 1;
+    if (newOwner === 'blue' && prevOwner !== 'blue') {
+      if (prevOwner === 'neutral') {
+        this.capturedNeutral += 1;
+      } else {
+        this.bump('captured_total', 1);
+      }
     }
     if (newOwner !== 'neutral') {
       this.events.push({ type: 'captured', x: b.x, y: b.y, owner: newOwner, buildingId: b.id });
@@ -954,6 +1025,7 @@ export class GameSimulation {
 
   private activateBonus(owner: FactionColor): void {
     if (!this.bonus) return;
+    if (owner === 'blue') this.bump('bonuses', 1);
     this.bonus.state = 'active';
     this.bonus.activeOwner = owner;
     this.bonus.remainingTime = this.bonus.duration;
