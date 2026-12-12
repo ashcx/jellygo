@@ -8,6 +8,7 @@ import type {
   FactionColor,
   LevelData,
   MissileEntity,
+  Rng,
   SimEvent,
   SimSnapshot,
   UnitEntity,
@@ -80,8 +81,10 @@ export class GameSimulation {
   private decayAccum = 0;
   private bonusSpawnAt: number;
   private factionHats = new Map<FactionColor, string>();
+  private readonly rng: Rng;
 
-  constructor(level: LevelData, buildingsConfig: BuildingsConfigMap, playerHat = '') {
+  constructor(level: LevelData, buildingsConfig: BuildingsConfigMap, playerHat = '', rng: Rng = Math.random) {
+    this.rng = rng;
     this.level = level;
     this.buildingsConfig = buildingsConfig;
 
@@ -141,7 +144,7 @@ export class GameSimulation {
         labChargeElapsed: 0,
         labChargeDuration: 15,
         jiggleAmp: 0,
-        jigglePhase: Math.random() * Math.PI * 2,
+        jigglePhase: this.rng() * Math.PI * 2,
         wasUpgradable: false,
       };
       this.updateBuildingScale(entity);
@@ -151,7 +154,7 @@ export class GameSimulation {
 
     this.pathfinder = new PathFinder(this.buildings, level.waypoints, level.walls);
     // Bonus spawns between 30s and 60s when neutral buildings exist (class_51 line 109)
-    this.bonusSpawnAt = 30 + Math.random() * 30;
+    this.bonusSpawnAt = 30 + this.rng() * 30;
   }
 
   public setPlayerHat(hat: string): void {
@@ -829,8 +832,8 @@ export class GameSimulation {
     }
     const maxDef = Math.ceil(neutrals[0].n * this.getEffectiveDefense(neutrals[0]));
     const topPool = neutrals.filter((b) => Math.ceil(b.n * this.getEffectiveDefense(b)) >= maxDef * 0.9);
-    const chosen = topPool[Math.floor(Math.random() * topPool.length)] ?? neutrals[0];
-    const spec = BONUS_DEFS[Math.floor(Math.random() * BONUS_DEFS.length)];
+    const chosen = topPool[Math.floor(this.rng() * topPool.length)] ?? neutrals[0];
+    const spec = BONUS_DEFS[Math.floor(this.rng() * BONUS_DEFS.length)];
 
     const heightAbove = (chosen.type === 'boss' ? 76 : chosen.type === 'lab' ? 58 : 54) * chosen.baseScale;
 

@@ -4,6 +4,7 @@ export type WeaponType = 'freeze' | 'infect' | 'capture';
 export type LabState = 'idle' | 'charging' | 'loaded';
 export type BonusStat = 'production' | 'defense' | 'speed';
 export type BotType = 'easy' | 'expand' | 'defense' | 'lab' | 'smart' | 'boss' | 'story';
+export type Rng = () => number;
 
 export const FACTION_HEX: Record<FactionColor, number> = {
   blue: 0x0071e1,
