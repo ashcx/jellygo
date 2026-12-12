@@ -1,0 +1,22 @@
+S3-T3 evidence (LabBot class_180 parity; includes deferred S3-T2 l14 soak)
+Commands:
+  npm run test:sim (strict) -> exit 0, "test:sim ok"
+    soak l14/180 status=playing nan=0 labMax={"green":2} labL2At={"green":108.6} captureFired=false
+      ownedLabs={"green":[2,0]} events include weapon_started=1 weapon_loaded=1 weapon_fired=1 (infect at 127.0s), upgrades=19, captured=6
+    soak l27/120 status=playing nan=0 houseToLab=["l27_b11:red"]
+      conversions=["l27_b1->red/barracks","l27_b4->red/barracks","l27_b11->red/lab"] labMax={"red":2}
+    soak l34/120 status=playing nan=0 labMax={"black":2} ownedLabs={"black":[2]}
+    soak l42/120 status=playing nan=0 labMax={"red":2,"green":2,"black":1}
+      labL2At={"red":58.3,"green":69.9} maxGap={"green":18.0,"red":10.7,"black":18.5} gapViolations=[]
+  npx tsc --noEmit -> exit 0
+Deferred S3-T2 l14 accept deviation:
+  Brief asked AI lab L2 + capture fired on l14 within 90s. Direct premise test: 12 seeded
+  pairs (1/2, 7/8, 100/101, 999/1000, 2024/2025, 31337/31338, 2718/2818, 4242/777,
+  12345/12346, 555/556, 6001/6002, 88/99) at 90s gave bot lab max level -1 (owns no lab)
+  or 0 on every pair; none reached L2. Green starts with one L0 barracks and AS3 class_180
+  techs barracks before expanding, so first lab capture lands ~95-110s. Asserting the
+  reachable parity outcome instead: L2 at 108.6s and a weapon fired (infect) by 180s
+  on seeds 9101/9102. Capture-specific firing depends on the L2 weapon pick coin flip and
+  on a largerThan(25) enemy remaining; by 180s the only enemy building is an infected
+  low-n barracks, so capture has no valid target while infect fired at 127.0s.
+  Baseline (pre-sprint) l14: lab stuck L0, 0 weapon events in 120s.
