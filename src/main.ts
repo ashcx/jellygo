@@ -14,6 +14,8 @@ import './ui/styles.css';
 const buildingsConfig = buildingsRaw as BuildingsConfigMap;
 const levels = levelsRaw as LevelData[];
 
+let bootFailed = false;
+
 async function boot(): Promise<void> {
   const mount = document.getElementById('app');
   if (!mount) throw new Error('#app mount missing');
@@ -41,6 +43,7 @@ async function boot(): Promise<void> {
   const bootPct = document.getElementById('jg-boot-pct');
   const assets = new AssetRegistry();
   await assets.preloadCore((done, total) => {
+    if (bootFailed) return;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     if (bootFill) bootFill.style.width = `${pct}%`;
     if (bootPct) bootPct.textContent = `${pct}%`;
@@ -314,6 +317,7 @@ async function boot(): Promise<void> {
 }
 
 void boot().catch((err) => {
+  bootFailed = true;
   console.error('Jelly Go boot failed', err);
   const title = document.querySelector('#jg-boot-loading .jg-boot-title');
   if (title) title.textContent = 'Failed to load Jelly Go!';
