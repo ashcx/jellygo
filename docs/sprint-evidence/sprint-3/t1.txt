@@ -1,0 +1,19 @@
+S3-T1 evidence
+Commands:
+  npm run test:sim (strict) -> exit 0, "test:sim ok"
+    centrality l19 walls=15 orderMatches=true descendingIsReverse=true sumsMatch=true
+      actualOrder=l19_b1,l19_b11,l19_b3,l19_b7,l19_b12,l19_b10,l19_b6,l19_b4,l19_b14,l19_b8,l19_b2,l19_b5,l19_b13,l19_b9
+    centrality l21 walls=0 orderMatches=true sumsMatch=true
+    voronoi l21 redMatches=true blackMatches=true blueMatches=true disjoint=true partition=9/9
+      actual red=[l21_b10,l21_b11,l21_b3] black=[l21_b12,l21_b8,l21_b9] blue=[l21_b5,l21_b6,l21_b7]
+    buildingStrength cases neutralFort l21_b9 actual=200 expected=200; redBarracksN10 actual=16 expected=16; blackBarracksInfectedN3 actual=9 expected=9; allMatch=true
+  npx tsc --noEmit -> exit 0
+  120s seeded soaks (sim seed 9101, AI seed 9102) after T1 helpers -> byte-identical to baseline.txt (diff empty, SOAKS-UNCHANGED)
+Baseline (pre-change, base b30c0fe): docs/sprint-evidence/sprint-3/baseline.txt
+  l14 green/lab owned=5 labs=[0] maxLab=0; l21 both smart no labs; l42 three labs all L0;
+  l45 defeat at 54.9s boss_idle=1; l75 defeat at 51.5s boss_idle=1; all nan=0.
+Decisions:
+  - centralitySum computed pre-Floyd-Warshall over LOS matrix, 100000 for blocked pairs, all maps.
+  - buildingStrength follows AS3 class_171 line 38 literally: neutral base is raw n, then multiplied by defense like every building (neutral fort L4 n=50 -> 200). Brief shorthand "neutral: raw n" read as the pre-multiplication base.
+  - Voronoi invalidation: AIManager cache keyed by color, stamped with sim.elapsedTime; first call in a new tick window recomputes the partition from current owners, later calls in the same window reuse it. AS3 class_178 with cache=true never invalidates per game; the per-tick rule is the sprint brief's "first call per tick-window" choice.
+  - Per-bot homeTerritory (own + Voronoi neutrals, centrality-sorted) cached once per bot, mirroring AS3 method_149/var_225 snapshot.

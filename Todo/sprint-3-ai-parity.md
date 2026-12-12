@@ -20,9 +20,9 @@ not rebuilt.
 
 ## Entry criteria
 
-- [ ] Sprint 1 verified (graph distances, busy lock, `canTransformNow` live); Sprint 2 verified at stack head (base `234d58b`).
-- [ ] Baseline 120s seeded soaks recorded for `l14,l21,l26,l27,l34,l36,l42,l45,l53,l70,l75` in `docs/sprint-evidence/sprint-3/baseline.txt` (lab levels reached, house conversions, status) before any AI change.
-- [ ] AS3 sources confirmed present: `package_24/class_173,180,181,182,183,184,185,186.as`, `class_170.as`, `class_171.as`, `class_178.as`.
+- [x] Sprint 1 verified (graph distances, busy lock, `canTransformNow` live); Sprint 2 verified at stack head (base `234d58b`).
+- [x] Baseline 120s seeded soaks recorded for `l14,l21,l26,l27,l34,l36,l42,l45,l53,l70,l75` in `docs/sprint-evidence/sprint-3/baseline.txt` (lab levels reached, house conversions, status) before any AI change.
+- [x] AS3 sources confirmed present: `package_24/class_173,180,181,182,183,184,185,186.as`, `class_170.as`, `class_171.as`, `class_178.as`.
 
 ## Depends on
 
@@ -30,7 +30,7 @@ Sprint 1 (sim contracts, pathfinding graph, busy gating). Sprint 2 sounds/FX reu
 
 ## Tasks
 
-- [ ] **S3-T1 — Collection helpers, centrality, Voronoi territories** (route: feature)
+- [x] **S3-T1 — Collection helpers, centrality, Voronoi territories** (route: feature)
   - Files: `src/game/pathfinding.ts`, `src/game/ai.ts`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: freeze helper surface before consumers: `centralitySum(nodeId)` computed *pre-Floyd-Warshall* over the LOS matrix (100000 for blocked pairs, `class_170.var_204` semantics — note AS3 sums raw LOS distances incl. the 100000 sentinel, on all maps with or without walls), `sortByCentrality(list, descending?)`; building-strength helper `buildingStrength(b, secs=5)` (neutral: raw `n`; else `min(capacity, n + prod*secs) * defense`, infected excluded by callers per AS3); shared Voronoi cache on `AIManager` (`getClosestNeutralBuildings(color)`: each neutral assigned to closest non-neutral faction leader building, AS3 `class_178` — cache keyed by color, computed from current owners at first call per tick-window; document invalidation rule chosen); collection predicates used below: largest/smallest/strongest, `largerThan(k)`, `getFullBuildings(ratio)`, `excludeInfected`, production sum. No bot behavior changes in this task except calling preserved helpers where identical.
   - Accept: **Given** `l19` (15 walls), **when** centrality is computed, **then** the ascending order equals an independent recomputation from raw LOS matrix in the test (expected values derived in test from level data, not from `PathFinder` internals); **given** `l21`, **when** Voronoi is queried for both smart bots, **then** neutral territories partition neutrals disjointly and match closest-leader assignment recomputed in the test.
@@ -97,3 +97,7 @@ AS3: `package_24/class_173.as` (633 lines), subclasses `180–186`; `class_170.a
 ### 2026-12-13 — Expansion to full detail (coordinator)
 
 Expanded from outline at sprint entry, grounded in current `src/game/ai.ts` (789 lines, BaseBot + 7 subclasses) and AS3 `class_173` method inventory. Tier L: rewrites the AI decision layer other sprints observe.
+
+### 2026-12-13 — S3-T1 done
+
+Status: done. Baseline 120s soaks recorded before any AI change at base `b30c0fe` (sim seed 9101, AI seed 9102) in `docs/sprint-evidence/sprint-3/baseline.txt`: l14 green lab stuck L0 with 0 weapon events, l21 both SmartBots labless, l42 three labs all L0, l45 defeat 54.9s boss_idle=1, l75 defeat 51.5s boss_idle=1, nan=0 everywhere. Added `PathFinder.centralitySum`/`sortByCentrality` (pre-Floyd LOS sums, 100000 blocked, all maps), exported `buildingStrength`, BaseBot collection helpers, and `AIManager.getClosestNeutralBuildings`. Verify: `npm run test:sim` strict exit 0 (centrality l19 order and sums match independent LOS recomputation, Voronoi l21 partition 9/9 disjoint and matching closest-leader recomputation, buildingStrength cases exact), `npx tsc --noEmit` exit 0, post-T1 soaks byte-identical to baseline. Evidence `docs/sprint-evidence/sprint-3/t1.txt`. Decisions: `buildingStrength` follows AS3 literally, neutral base raw `n` then multiplied by defense for every building; Voronoi cache is keyed by color and stamped by `sim.elapsedTime`, recomputed on first call in a new tick window (AS3 `class_178` with cache=true never invalidates; sprint brief chose the tick-window rule). Next: S3-T2.

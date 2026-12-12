@@ -1,0 +1,51 @@
+Sprint 3 T1 baseline soaks (recorded BEFORE any AI change)
+Base commit: b30c0fe (sprint-3-ai-parity branch head at recording)
+Method: headless sim harness (same bundling as scripts/test_sim_ai.mjs), 120s per level at DT=1/60,
+  sim seed 9101 (mulberry32), AI seed 9102 (mulberry32), no player input.
+Levels: l14,l21,l26,l27,l34,l36,l42,l45,l53,l70,l75
+Fields: status/elapsed at cutoff, NaN unit coordinates seen, max/end units+missiles,
+  per-bot owned count, lab levels, house conversions (def house -> other type), event counts.
+SOAK l14 status=playing elapsed=120 nan=0 maxUnits=7 endUnits=4 endMissiles=1 blueOwned=1
+  bots green/lab:owned=5 labs=[0] maxLab=0 houseConv=0 types={"lab":1,"barracks":4}
+  houseConversions none
+  events {"shoot":48,"hit":15,"upgradable_on":1,"captured":4,"bonus_created":1,"bonus_landed":1,"fort_shoot":79,"missile_hit":32,"jelly_burst":29}
+SOAK l21 status=playing elapsed=120 nan=0 maxUnits=4 endUnits=4 endMissiles=2 blueOwned=1
+  bots black/smart:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":1,"house":2} red/smart:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":1,"house":2}
+  houseConversions none
+  events {"shoot":62,"hit":4,"captured":4,"upgradable_on":1,"fort_shoot":204,"missile_hit":126,"jelly_burst":54,"bonus_created":1,"bonus_landed":1}
+SOAK l26 status=playing elapsed=120 nan=0 maxUnits=6 endUnits=1 endMissiles=1 blueOwned=1
+  bots green/defense:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":1,"house":2} red/lab:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":1,"house":2}
+  houseConversions none
+  events {"shoot":72,"fort_shoot":169,"upgradable_on":1,"hit":10,"captured":4,"missile_hit":94,"jelly_burst":61,"bonus_created":1,"bonus_landed":1}
+SOAK l27 status=playing elapsed=120 nan=0 maxUnits=6 endUnits=1 endMissiles=0 blueOwned=3
+  bots red/lab:owned=7 labs=[] maxLab=-1 houseConv=0 types={"house":3,"barracks":1,"fort":3}
+  houseConversions none
+  events {"shoot":42,"hit":8,"captured":4,"fort_shoot":97,"missile_hit":39,"jelly_burst":33,"bonus_created":1,"bonus_landed":1}
+SOAK l34 status=playing elapsed=120 nan=0 maxUnits=2 endUnits=1 endMissiles=1 blueOwned=1
+  bots black/lab:owned=5 labs=[] maxLab=-1 houseConv=0 types={"barracks":5}
+  houseConversions none
+  events {"shoot":19,"upgradable_on":1,"hit":7,"captured":4,"fort_shoot":64,"missile_hit":48,"jelly_burst":11,"bonus_created":1,"bonus_landed":1}
+SOAK l36 status=playing elapsed=120 nan=0 maxUnits=11 endUnits=5 endMissiles=1 blueOwned=1
+  bots green/defense:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":1,"house":2} black/expand:owned=5 labs=[] maxLab=-1 houseConv=3 types={"barracks":5} red/lab:owned=2 labs=[] maxLab=-1 houseConv=0 types={"house":2}
+  houseConversions l36_b7:neutral->black/barracks,l36_b12:neutral->black/barracks,l36_b13:neutral->black/barracks
+  events {"decay":13,"upgradable_on":1,"shoot":91,"hit":21,"captured":8,"fort_shoot":176,"missile_hit":90,"jelly_burst":65,"upgrade":11,"bonus_created":1,"transform":3,"bonus_landed":1}
+SOAK l42 status=playing elapsed=120 nan=0 maxUnits=6 endUnits=5 endMissiles=1 blueOwned=2
+  bots green/lab:owned=3 labs=[0] maxLab=0 houseConv=0 types={"house":1,"lab":1,"barracks":1} black/lab:owned=3 labs=[0] maxLab=0 houseConv=0 types={"lab":1,"house":1,"barracks":1} red/lab:owned=3 labs=[0] maxLab=0 houseConv=0 types={"lab":1,"house":1,"barracks":1}
+  houseConversions none
+  events {"shoot":77,"fort_shoot":310,"hit":4,"captured":3,"upgradable_on":1,"missile_hit":170,"jelly_burst":69,"bonus_created":1,"bonus_landed":1}
+SOAK l45 status=defeat elapsed=54.9 nan=0 maxUnits=3 endUnits=2 endMissiles=0 blueOwned=0
+  bots red/boss:owned=9 labs=[2,0,0] maxLab=2 houseConv=0 types={"boss":1,"fort":5,"lab":3}
+  houseConversions none
+  events {"decay":32,"boss_idle":1,"shoot":8,"weapon_started":3,"bonus_created":1,"weapon_loaded":2,"weapon_fired":2,"defeat":1}
+SOAK l53 status=playing elapsed=120 nan=0 maxUnits=6 endUnits=5 endMissiles=1 blueOwned=1
+  bots black/smart:owned=6 labs=[] maxLab=-1 houseConv=0 types={"barracks":1,"house":4,"fort":1} red/smart:owned=4 labs=[] maxLab=-1 houseConv=0 types={"barracks":1,"house":2,"fort":1}
+  houseConversions none
+  events {"shoot":55,"hit":42,"captured":32,"upgradable_on":1,"fort_shoot":28,"missile_hit":16,"jelly_burst":8,"bonus_created":1,"bonus_landed":1}
+SOAK l70 status=playing elapsed=120 nan=0 maxUnits=14 endUnits=6 endMissiles=3 blueOwned=5
+  bots green/expand:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":3} red/expand:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":3} black/expand:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":3} orange/expand:owned=3 labs=[] maxLab=-1 houseConv=0 types={"barracks":3}
+  houseConversions none
+  events {"shoot":76,"hit":36,"captured":16,"fort_shoot":393,"upgradable_on":1,"upgrade":26,"missile_hit":316,"jelly_burst":33,"decay":2}
+SOAK l75 status=defeat elapsed=51.5 nan=0 maxUnits=6 endUnits=6 endMissiles=0 blueOwned=0
+  bots black/boss:owned=10 labs=[2,0,0] maxLab=2 houseConv=0 types={"boss":1,"fort":6,"lab":3}
+  houseConversions none
+  events {"decay":33,"boss_idle":1,"shoot":13,"weapon_started":2,"weapon_loaded":2,"bonus_created":1,"weapon_fired":1,"defeat":1}

@@ -1,5 +1,30 @@
+import { buildingStrength, dist2D } from './pathfinding';
 import { AI_START_DELAY, DECAY_RATE, GameSimulation } from './simulation';
-import type { BotType, BuildingEntity, FactionColor, Rng, WeaponType } from './types';
+import type { BotType, BuildingEntity, BuildingType, FactionColor, Rng, WeaponType } from './types';
+
+type VoronoiProvider = (color: FactionColor) => BuildingEntity[];
+
+function voronoiPartition(buildings: BuildingEntity[]): Map<FactionColor, BuildingEntity[]> {
+  const buckets = new Map<FactionColor, BuildingEntity[]>();
+  const leaders = buildings.filter((b) => b.owner !== 'neutral');
+  for (const neutral of buildings) {
+    if (neutral.owner !== 'neutral') continue;
+    let best: BuildingEntity | null = null;
+    let bestDist = Number.MAX_VALUE;
+    for (const leader of leaders) {
+      const d = dist2D(neutral.x, neutral.y, leader.x, leader.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = leader;
+      }
+    }
+    if (!best) continue;
+    const bucket = buckets.get(best.owner) ?? [];
+    bucket.push(neutral);
+    buckets.set(best.owner, bucket);
+  }
+  return buckets;
+}
 
 interface IncomingPrediction {
   color: FactionColor;
@@ -15,12 +40,15 @@ abstract class BaseBot {
   private interval = 0.5;
   protected state: 'evaluate' | 'think' | 'expand' | 'regenerate' | 'rage' = 'evaluate';
   private stateDuration = 0;
+  private readonly voronoi: VoronoiProvider;
+  private territory: BuildingEntity[] | null = null;
 
-  constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random) {
+  constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random, voronoi?: VoronoiProvider) {
     this.sim = sim;
     this.rng = rng;
     this.color = color;
     this.interval = 0.5 + (this.rng() - 0.5) * 0.25;
+    this.voronoi = voronoi ?? ((c) => voronoiPartition(sim.buildings).get(c) ?? []);
   }
 
   public update(dt: number): void {
@@ -62,9 +90,46 @@ abstract class BaseBot {
   }
 
   protected ownProduction(): number {
-    return this.ownBuildings()
-      .filter((b) => !b.infected)
-      .reduce((acc, b) => acc + this.sim.getEffectiveProduction(b), 0);
+    return this.productionSum(this.excludeInfected(this.ownBuildings()));
+  }
+
+  protected productionSum(list: BuildingEntity[]): number {
+    return list.reduce((acc, b) => acc + this.sim.getEffectiveProduction(b), 0);
+  }
+
+  protected excludeInfected(list: BuildingEntity[]): BuildingEntity[] {
+    return list.filter((b) => !b.infected);
+  }
+
+  protected largerThan(list: BuildingEntity[], k: number): BuildingEntity[] {
+    return list.filter((b) => b.n >= k);
+  }
+
+  protected fullBuildings(list: BuildingEntity[], ratio: number): BuildingEntity[] {
+    return list.filter((b) => b.n >= b.capacity * ratio);
+  }
+
+  protected emptyBuildings(list: BuildingEntity[], ratio: number): BuildingEntity[] {
+    return list.filter((b) => b.n < b.capacity * ratio);
+  }
+
+  protected byType(list: BuildingEntity[], type: BuildingType): BuildingEntity[] {
+    return list.filter((b) => b.type === type);
+  }
+
+  protected byTypes(list: BuildingEntity[], types: BuildingType[]): BuildingEntity[] {
+    return list.filter((b) => types.includes(b.type));
+  }
+
+  protected homeTerritory(): BuildingEntity[] {
+    if (!this.territory) {
+      const merged = [...this.ownBuildings()];
+      for (const b of this.voronoi(this.color)) {
+        if (!merged.includes(b)) merged.push(b);
+      }
+      this.territory = this.sim.pathfinder.sortByCentrality(merged);
+    }
+    return this.territory;
   }
 
   protected getFactionSums(): Record<FactionColor, number> {
@@ -84,6 +149,16 @@ abstract class BaseBot {
   protected largest(list: BuildingEntity[]): BuildingEntity | null {
     if (list.length === 0) return null;
     return list.reduce((a, b) => (b.n > a.n ? b : a));
+  }
+
+  protected smallest(list: BuildingEntity[]): BuildingEntity | null {
+    if (list.length === 0) return null;
+    return list.reduce((a, b) => (b.n < a.n ? b : a));
+  }
+
+  protected strongest(list: BuildingEntity[]): BuildingEntity | null {
+    if (list.length === 0) return null;
+    return list.reduce((a, b) => (buildingStrength(b) > buildingStrength(a) ? b : a));
   }
 
   protected weakest(list: BuildingEntity[]): BuildingEntity | null {
@@ -384,9 +459,9 @@ abstract class BaseBot {
 
   protected regenerate(): void {
     const own = this.ownBuildings();
-    const full = own.filter((b) => b.n >= b.capacity * 0.6);
+    const full = this.fullBuildings(own, 0.6);
     if (full.length === 0 || this.sim.units.some((u) => u.owner === this.color)) return;
-    const empty = own.filter((b) => b.n < b.capacity * 0.3);
+    const empty = this.emptyBuildings(own, 0.3);
     let upgradable = 0;
     for (let i = 0; i < full.length; i++) {
       const b = full[i];
@@ -406,7 +481,7 @@ abstract class BaseBot {
   }
 
   protected attack(): void {
-    const full = this.ownBuildings().filter((b) => b.n >= b.capacity * 0.8);
+    const full = this.fullBuildings(this.ownBuildings(), 0.8);
     const activeWaves = this.sim.units.filter((u) => u.owner === this.color).length;
     if (activeWaves >= Math.floor(full.length * 0.8)) return;
     const src = this.largest(this.ownBuildings());
@@ -746,6 +821,16 @@ export class AIManager {
   private readonly sim: GameSimulation;
   private readonly rng: Rng;
   private readonly bots: BaseBot[] = [];
+  private voronoiCache: Map<FactionColor, BuildingEntity[]> | null = null;
+  private voronoiStamp = Number.NaN;
+
+  public getClosestNeutralBuildings(color: FactionColor): BuildingEntity[] {
+    if (!this.voronoiCache || this.voronoiStamp !== this.sim.elapsedTime) {
+      this.voronoiCache = voronoiPartition(this.sim.buildings);
+      this.voronoiStamp = this.sim.elapsedTime;
+    }
+    return [...(this.voronoiCache.get(color) ?? [])];
+  }
 
   constructor(sim: GameSimulation, rng: Rng = Math.random) {
     this.sim = sim;
@@ -756,21 +841,22 @@ export class AIManager {
   }
 
   private createBot(type: BotType, color: FactionColor): BaseBot {
+    const voronoi: VoronoiProvider = (c) => this.getClosestNeutralBuildings(c);
     switch (type) {
       case 'easy':
-        return new EasyBot(this.sim, color, this.rng);
+        return new EasyBot(this.sim, color, this.rng, voronoi);
       case 'expand':
-        return new ExpandBot(this.sim, color, this.rng);
+        return new ExpandBot(this.sim, color, this.rng, voronoi);
       case 'defense':
-        return new DefenseBot(this.sim, color, this.rng);
+        return new DefenseBot(this.sim, color, this.rng, voronoi);
       case 'lab':
-        return new LabBot(this.sim, color, this.rng);
+        return new LabBot(this.sim, color, this.rng, voronoi);
       case 'smart':
-        return new SmartBot(this.sim, color, this.rng);
+        return new SmartBot(this.sim, color, this.rng, voronoi);
       case 'boss':
-        return new BossBot(this.sim, color, this.rng);
+        return new BossBot(this.sim, color, this.rng, voronoi);
       case 'story':
-        return new StoryBot(this.sim, color, this.rng);
+        return new StoryBot(this.sim, color, this.rng, voronoi);
     }
   }
 
