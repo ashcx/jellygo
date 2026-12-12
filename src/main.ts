@@ -271,7 +271,7 @@ async function boot(): Promise<void> {
     lastRafNow = tStart;
 
     const rawDt = Math.min(ticker.deltaMS / 1000, 0.05);
-    if (!paused && sim.status === 'playing') {
+    if (!paused && sim.status === 'playing' && hud.getModalOpen() !== 'levels') {
       const steps = speed;
       for (let s = 0; s < steps; s++) {
         sim.update(rawDt);
