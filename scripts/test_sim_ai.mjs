@@ -798,6 +798,129 @@ function buildingStrengthProbe(G) {
   return { cases, allMatch: cases.every((c) => c.actual === c.expected) };
 }
 
+function leadingLabUpgradeProbe(G) {
+  const { sim } = makeSim(G, 'l14', 12001);
+  const ai = makeAi(G, sim, 12002);
+  const lab = sim.buildingMap.get('l14_b1');
+  lab.owner = 'green';
+  lab.n = 80;
+  sim.buildingMap.get('l14_b8').n = 200;
+  sim.buildingMap.get('l14_b6').n = 30;
+  for (const b of sim.buildings) {
+    b.baseProduction = 0;
+    b.bonusProduction = 0;
+  }
+  let freezeStarted = false;
+  let maxLevel = lab.level;
+  const steps = Math.round(12 / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    ai.update(DT);
+    for (const e of sim.events) {
+      if (e.type === 'weapon_started' && e.buildingId === lab.id && e.weapon === 'freeze') freezeStarted = true;
+    }
+    sim.events.length = 0;
+    if (lab.level > maxLevel) maxLevel = lab.level;
+  }
+  return { maxLevel, freezeStarted, labLevel: lab.level };
+}
+
+function fallingLabFreezeProbe(G) {
+  const { sim } = makeSim(G, 'l14', 12001);
+  const ai = makeAi(G, sim, 12002);
+  const lab = sim.buildingMap.get('l14_b1');
+  lab.owner = 'green';
+  lab.n = 80;
+  sim.buildingMap.get('l14_b8').n = 5;
+  sim.buildingMap.get('l14_b6').n = 300;
+  for (const b of sim.buildings) {
+    b.baseProduction = 0;
+    b.bonusProduction = 0;
+  }
+  let freezeStarted = false;
+  const steps = Math.round(12 / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    ai.update(DT);
+    for (const e of sim.events) {
+      if (e.type === 'weapon_started' && e.buildingId === lab.id && e.weapon === 'freeze') freezeStarted = true;
+    }
+    sim.events.length = 0;
+  }
+  return { freezeStarted, labLevel: lab.level };
+}
+
+function applyCfgTo(G, sim, b, type, level) {
+  const cfg = G.buildings[type].find((c) => c.level === level);
+  b.type = type;
+  b.level = level;
+  b.baseProduction = cfg.production;
+  b.baseSpeed = cfg.speed;
+  b.baseDefense = cfg.defense;
+  b.capacity = cfg.capacity;
+  b.firerate = cfg.firerate ?? 0;
+  b.bonusProduction = 0;
+  b.bonusDefense = 0;
+  b.bonusSpeed = 0;
+  b.infected = false;
+  b.frozen = false;
+  b.labState = 'idle';
+  b.labWeapon = null;
+}
+
+function reinforcePopProbe(G) {
+  const { sim } = makeSim(G, 'l21', 12001);
+  const ai = makeAi(G, sim, 12002);
+  const source = sim.buildings.find((b) => b.owner === 'red' && b.type === 'barracks');
+  source.n = 30;
+  const labSrc = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'barracks');
+  labSrc.owner = 'red';
+  applyCfgTo(G, sim, labSrc, 'lab', 0);
+  labSrc.n = 20;
+  const fortSrc = sim.buildings.find((b) => b.owner === 'neutral' && b.type === 'house');
+  fortSrc.owner = 'red';
+  applyCfgTo(G, sim, fortSrc, 'fort', 0);
+  fortSrc.n = 10;
+  for (const b of sim.buildings) {
+    if (b.owner === 'neutral') b.owner = 'blue';
+    if (b.id !== source.id) {
+      b.baseProduction = 0;
+      b.bonusProduction = 0;
+    }
+  }
+  const spawns = [];
+  const seenIds = new Set();
+  let firstLabSpawnAt = null;
+  const steps = Math.round(60 / DT);
+  for (let i = 0; i < steps; i++) {
+    sim.update(DT);
+    ai.update(DT);
+    sim.events.length = 0;
+    for (const u of sim.units) {
+      if (!seenIds.has(u.id)) {
+        seenIds.add(u.id);
+        spawns.push({ t: sim.elapsedTime, sourceId: u.sourceId, targetId: u.targetId });
+        if (u.sourceId === source.id && u.targetId === labSrc.id && firstLabSpawnAt === null) {
+          firstLabSpawnAt = sim.elapsedTime;
+        }
+      }
+    }
+    if (firstLabSpawnAt !== null && sim.elapsedTime > firstLabSpawnAt + 1) break;
+    if (sim.status !== 'playing') break;
+  }
+  const burst = spawns.filter(
+    (s) => s.sourceId === source.id && firstLabSpawnAt !== null && s.t >= firstLabSpawnAt - 1e-9 && s.t <= firstLabSpawnAt + 1,
+  );
+  return {
+    sourceId: source.id,
+    labId: labSrc.id,
+    fortId: fortSrc.id,
+    firstLabSpawnAt,
+    burstTargets: burst.map((s) => s.targetId),
+    burstOnlyLab: burst.length > 0 && burst.every((s) => s.targetId === labSrc.id),
+  };
+}
+
 function l40PassiveProbe(G, seed) {
   const seedArg = seed === undefined ? BASELINE_SEEDS.l40 : seed;
   const { sim } = makeSim(G, 'l40', seedArg);
@@ -894,6 +1017,12 @@ async function main() {
   console.log(`voronoi l21 redMatches=${voronoi.redMatches} blackMatches=${voronoi.blackMatches} blueMatches=${voronoi.blueMatches} disjoint=${voronoi.disjoint} partition=${voronoi.partitionTotal}/${voronoi.neutralTotal} actual=${JSON.stringify(voronoi.actual)} expected=${JSON.stringify(voronoi.expected)}`);
   const strength = buildingStrengthProbe(G);
   console.log(`buildingStrength ${JSON.stringify(strength)}`);
+  const leadingLab = leadingLabUpgradeProbe(G);
+  console.log(`leadingLab l14 ${JSON.stringify(leadingLab)}`);
+  const fallingLab = fallingLabFreezeProbe(G);
+  console.log(`fallingLab l14 ${JSON.stringify(fallingLab)}`);
+  const reinforcePop = reinforcePopProbe(G);
+  console.log(`reinforcePop l21 ${JSON.stringify(reinforcePop)}`);
   const passive = l40PassiveProbe(G);
   console.log(`l40 passive-blue symptom enemiesKilled=${passive.enemiesKilled} status=${passive.status} elapsed=${passive.elapsedTime} (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)`);
 
@@ -954,6 +1083,9 @@ async function main() {
     if (!centralityNoWalls.orderMatches || !centralityNoWalls.sumsMatch) failures.push(`centrality l21=${JSON.stringify(centralityNoWalls)} expected Euclidean LOS sums on wall-free map`);
     if (!voronoi.redMatches || !voronoi.blackMatches || !voronoi.blueMatches || !voronoi.disjoint || voronoi.partitionTotal !== voronoi.neutralTotal) failures.push(`voronoi l21=${JSON.stringify(voronoi)} expected disjoint closest-leader partition of all neutrals`);
     if (!strength.allMatch) failures.push(`buildingStrength=${JSON.stringify(strength)} expected AS3 formula from buildings.json (neutral n*def, else min(cap,n+prod*5)*def)`);
+    if (!(leadingLab.maxLevel >= 1 && leadingLab.freezeStarted === false)) failures.push(`leadingLab=${JSON.stringify(leadingLab)} expected lab upgrade with no freeze started while leading (method_353/117)`);
+    if (!(fallingLab.freezeStarted === true && fallingLab.labLevel === 0)) failures.push(`fallingLab=${JSON.stringify(fallingLab)} expected capture downgraded to freeze while falling behind (method_353)`);
+    if (!reinforcePop.burstOnlyLab) failures.push(`reinforcePop=${JSON.stringify(reinforcePop)} expected popped source to feed only the lab in its think burst (method_91/101 mutation)`);
     if (friendlyHit.friendlySent <= 0 || friendlyHit.friendlyGain !== friendlyHit.friendlySent || friendlyHit.friendlyHits !== 0) failures.push(`friendlyHit=${JSON.stringify(friendlyHit)} expected reinforcement gain=sent with 0 hit events (S2-T6)`);
     if (!(friendlyHit.enemyHits >= 1)) failures.push(`friendlyHit control=${JSON.stringify(friendlyHit)} expected enemy arrival to emit hit events (S2-T6 probe control)`);
   }
