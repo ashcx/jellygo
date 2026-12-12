@@ -1554,6 +1554,19 @@ function levelStatsProbe(G) {
   };
 }
 
+function mergeMovesProbe(G) {
+  const { sim } = makeSim(G, 'l9', 40001);
+  const src = sim.buildingMap.get('l9_b2');
+  const tgt = sim.buildingMap.get('l9_b4');
+  src.n = 200;
+  src.capacity = 999;
+  src.busyTimer = 0;
+  const sent = sim.sendTroops(src, tgt, 0.5);
+  const movesAfterLaunch = sim.levelStats.moves;
+  const merged = sim.mergeOrSendRemaining(src, tgt);
+  return { sent, merged, movesAfterLaunch, moves: sim.levelStats.moves };
+}
+
 function achievementsProbe(G) {
   const order = [
     'Student', 'King', 'Hero', 'Builder', 'Defender', 'Scientist', 'Factory', 'Stronghold',
@@ -1811,6 +1824,8 @@ async function main() {
   console.log(`saveStore ${JSON.stringify(saveStore)}`);
   const levelStats = levelStatsProbe(G);
   console.log(`levelStats ${JSON.stringify(levelStats)}`);
+  const mergeMoves = mergeMovesProbe(G);
+  console.log(`countersMerge ${JSON.stringify(mergeMoves)}`);
   const achievements = achievementsProbe(G);
   console.log(`achievements ${JSON.stringify(achievements)}`);
   const skipStore = skipProbe(G);
@@ -2015,6 +2030,9 @@ async function main() {
       )
     ) {
       failures.push(`levelStats=${JSON.stringify(levelStats)} expected hand-derived literals: produced 10 (10/s for 1s), transform barracks cost 5, lab upgrades 15+20, barracks upgrades 5+10+20+30 -> upgrades 7 cost 105, kills 10 assault defenders + 37 freeze + 20 capture = 67, moves 1, captured_neutral/total 1, maxed barracks/lab 1, bonuses 1`);
+    }
+    if (!(mergeMoves.sent === 100 && mergeMoves.merged === 100 && mergeMoves.movesAfterLaunch === 1 && mergeMoves.moves === 1)) {
+      failures.push(`countersMerge=${JSON.stringify(mergeMoves)} expected launch 100 (moves 1) then merge remaining 100 with no extra move counted (moves still 1)`);
     }
     if (
       !(
