@@ -36,8 +36,15 @@ async function boot(): Promise<void> {
   });
   mount.appendChild(app.canvas);
 
+  const bootEl = document.getElementById('jg-boot-loading');
+  const bootFill = document.getElementById('jg-boot-bar-fill');
+  const bootPct = document.getElementById('jg-boot-pct');
   const assets = new AssetRegistry();
-  await assets.preloadCore();
+  await assets.preloadCore((done, total) => {
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    if (bootFill) bootFill.style.width = `${pct}%`;
+    if (bootPct) bootPct.textContent = `${pct}%`;
+  });
 
   const renderer = new WorldRenderer(assets);
   app.stage.addChild(renderer.stageRoot);
@@ -224,7 +231,12 @@ async function boot(): Promise<void> {
   }
 
   let fpsUiAccum = 0;
+  let bootOverlayRemoved = false;
   app.ticker.add((ticker) => {
+    if (!bootOverlayRemoved) {
+      bootOverlayRemoved = true;
+      bootEl?.remove();
+    }
     const tStart = performance.now();
     const frameDtMs = tStart - lastRafNow;
     lastRafNow = tStart;

@@ -180,6 +180,10 @@ async function main() {
       }
     });
 
+    await client.send('Page.navigate', { url: `http://127.0.0.1:${PREVIEW_PORT}/` });
+    await sleep(200);
+    await client.screenshot(path.join(EVIDENCE_DIR, 'boot-loading.png'));
+
     // Wait for boot & __jellygo
     for (let i = 0; i < 40; i++) {
       const ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
