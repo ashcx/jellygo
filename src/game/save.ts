@@ -139,6 +139,7 @@ export class SaveStore {
   public errorCount = 0;
   private readonly storage: StorageAdapter;
   private readonly onError?: (error: unknown) => void;
+  private futureVersionBlocked = false;
 
   constructor(options: SaveStoreOptions = {}) {
     this.storage = options.storage ?? browserStorage;
@@ -167,6 +168,12 @@ export class SaveStore {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         if (parsed && typeof parsed === 'object' && parsed.version === 2) {
           this.state = this.sanitize(parsed);
+          return;
+        }
+        if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > 2) {
+          this.futureVersionBlocked = true;
+          this.state = defaultSaveState();
+          this.reportError(new Error('unsupported save version'));
           return;
         }
         this.reportError(new Error('unsupported save version'));
@@ -217,6 +224,7 @@ export class SaveStore {
   }
 
   public save(): boolean {
+    if (this.futureVersionBlocked) return false;
     try {
       this.storage.setItem(SAVE_KEY_V2, JSON.stringify(this.state));
       return true;
@@ -228,6 +236,7 @@ export class SaveStore {
 
   public resetProgress(): void {
     const { sfx, music } = this.state;
+    this.futureVersionBlocked = false;
     this.state = defaultSaveState();
     this.state.sfx = sfx;
     this.state.music = music;
