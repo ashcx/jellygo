@@ -413,6 +413,7 @@ export class GameSimulation {
 
   private fireLabWeapon(lab: BuildingEntity, target: BuildingEntity, weapon: WeaponType): void {
     const prevOwner = target.owner;
+    const labCredit = lab.owner === 'blue' && weapon !== 'infect' ? target.n : 0;
     if (weapon === 'capture') {
       this.captureBuilding(target, lab.owner, lab.hat);
     } else if (weapon === 'freeze') {
@@ -424,6 +425,7 @@ export class GameSimulation {
       target.frozen = false;
     }
     target.jiggleAmp = 0.25;
+    this.enemiesKilled += labCredit;
     this.events.push({
       type: 'weapon_fired',
       x: lab.x,
@@ -768,23 +770,23 @@ export class GameSimulation {
     }
 
     const def = this.getEffectiveDefense(target);
+    if (u.owner === 'blue') {
+      if (target.owner !== 'blue') {
+        this.enemiesKilled += Math.trunc(Math.min(target.n, u.n / def));
+      }
+    } else if (target.owner === 'blue') {
+      const defenderLoss = Math.ceil(target.n * def);
+      this.enemiesKilled += defenderLoss > u.n ? u.n : Math.trunc(u.n - defenderLoss);
+    }
     const effective = u.n / def;
     if (effective > target.n || (target.n === 0 && u.n > 0)) {
       const defendersLost = target.n;
       const survivors = Math.max(0, u.n - Math.ceil(def * defendersLost));
-      if (target.owner !== 'blue' && target.owner !== 'neutral') {
-        this.enemiesKilled += defendersLost;
-      }
       this.setBuildingCount(target, survivors);
       this.captureBuilding(target, u.owner, this.factionHats.get(u.owner) ?? '');
       this.checkElimination();
     } else {
       const lost = Math.floor(effective);
-      if (target.owner !== 'blue' && target.owner !== 'neutral') {
-        this.enemiesKilled += lost;
-      } else if (u.owner !== 'blue') {
-        this.enemiesKilled += u.n;
-      }
       this.setBuildingCount(target, target.n - lost);
     }
   }
@@ -998,7 +1000,7 @@ export class GameSimulation {
     }
 
     const idx = Math.max(0, Math.min(74, this.level.index - 1));
-    const t = Math.max(1, Math.floor(this.elapsedTime));
+    const t = Math.max(1, Math.round(this.elapsedTime));
     const par = LEVEL_PAR_TIMES[idx] ?? 60;
     let mult = par / t;
     if (mult < 1) mult *= mult;
@@ -1008,7 +1010,7 @@ export class GameSimulation {
       this.upgradesCost +
       this.enemiesKilledFort * 0.5 +
       this.capturedNeutral * 10;
-    const score = Math.round(raw * mult);
+    const score = Math.trunc(raw * mult);
     const target3 = LEVEL_3STAR_SCORES[idx] ?? 50;
     const stars: 1 | 2 | 3 = score >= target3 ? 3 : score >= target3 * 0.7 ? 2 : 1;
 

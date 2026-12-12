@@ -1,0 +1,29 @@
+S1-T2 exact kill credit and score rounding
+Base: 5f515f6 (post T1)
+
+AS3 sources: class_53.method_338 (jelly arrival credit), class_53.onWeaponUsed (lab credit),
+class_53.method_339 (fort credit), class_46.calculateScore, class_30 Math.round(totalTime), class_47 par tables.
+
+Fix:
+- resolveUnitArrival credits enemiesKilled exactly per method_338 before resolution:
+  blue attacker vs non-blue target: trunc(min(target.n, unit.n/defense)) (AS3 uint cast in method_74);
+  non-blue attacker vs blue target: defenderLoss=ceil(target.n*defense); credit unit.n if defenderLoss>unit.n
+  else trunc(unit.n-defenderLoss). All other combinations credit 0.
+- fireLabWeapon: blue lab freeze/capture credits target.n at firing (onWeaponUsed); infect credits 0.
+- Score: t=max(1,Math.round(elapsed)), mult=par/t squared when <1, score=trunc(raw*mult).
+- Fort credit verified identical to method_339 (blue missile, class_177.const_118=2 = MISSILE_DAMAGE); unchanged.
+
+Score premise correction: sprint text expected l1 t=20.9 -> 20, but AS3 gives 19:
+Math.round(20.9)=21 (class_30), par=20 (class_47[0]), mult=(20/21)^2=0.90703 (class_46 squares when <1),
+raw=21 (probe), score:uint trunc(21*0.90703)=trunc(19.047)=19. Harness expectedAs3 corrected 20->19 with this proof.
+
+Verify (npm run test:sim):
+- enemiesKilled synthetic total=0 (red->green capture 0, red->neutral failed 0; baseline port 13)
+- killCredit redIntoBlueCapture enemiesKilled=5 (branch 2, trunc(10-ceil(5*1))), blueIntoRedFailed=10
+  (branch 1 trunc(min(100,10/1))), labFreeze=37 (target n at firing on l9)
+- scoreRounding elapsed=20.9 score=19 expectedAs3=19
+- l40 passive symptom now enemiesKilled=0 in seeded run (no blue-involved arrivals resolved in 60s);
+  per T2 accept this probe is symptom-only, synthetic probes are authoritative. Baseline assertion removed for it.
+- npx tsc --noEmit exit 0. Remaining strict failures are S1-T3 (lab order/lockout) and S1-T6 (tutorial bonus).
+
+Baseline list update: enemiesKilled and score-rounding defects removed (only those changed in this task).
