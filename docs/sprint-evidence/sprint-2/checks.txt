@@ -1,0 +1,22 @@
+Sprint 2 exit checks (base ce2c852, head 6a866be plus comment-only driver cleanup)
+
+== npx tsc --noEmit ==
+tsc exit: 0
+
+== npm run build ==
+build exit: 0 (vite built dist; chunk-size advisory only)
+
+== npm run test:sim ==
+routing pairs=466 totalPairs=466 wallLevels=36 failures=0
+staleSelection {"freshKept":true,"capturedPruned":true,"busyPruned":true,"peekCapturedPruned":true}
+friendlyHit {"friendlyHits":0,"friendlyGain":20,"friendlySent":20,"enemyHits":1}
+test:sim ok, exit 0
+
+== JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs ==
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS. exit 0 (33 S2 assertion lines)
+Note: the CDP attach step intermittently fails with "Not attached to an active page" on first connect in this headless environment (observed on roughly half of runs across the sprint, before any scenario code); reruns pass. The driver now polls for the preview page target, which reduced but did not eliminate the flake.
+
+== deslop / no-comments audit on diff ce2c852..HEAD ==
+Added-line grep for comments/suppressions in src+scripts found seven narrating `// S2-Tx` section comments added to verify_browser.mjs; deleted. One pre-existing textures.ts comment was word-modified (Fort missile body) and retained. No ts-ignore/eslint suppressions added. Final browser run above was executed after the comment deletion.
+
+Screenshots were written to this evidence directory by the driver (JG_EVIDENCE_DIR); named evidence PNGs are committed, regenerated polish_*/verify_* byproducts were removed after inspection.

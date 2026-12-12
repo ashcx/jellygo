@@ -7,4 +7,4 @@ New assertions:
 ✓ S2-T1 mouse aim line follows cursor over empty space: { lines: 1, halo: false }
 ✓ S2-T1 touch tap-select renders no aim line: { lines: 0, halo: false }
 Screenshot aim-lines-desktop.png inspected: dotted line runs rim-to-rim from selected blue barracks to hovered enemy with 0.6-alpha halo ring; no text clipping or overlap defects found (hovered enemy sits at the screen edge by level design).
-Full run log: t1-run.log in this directory (regenerated screenshots polish_*.png in same dir are driver byproducts, not committed evidence).
+Driver byproduct screenshots (polish_*.png) were inspected and removed; only the named evidence files are committed.

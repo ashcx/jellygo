@@ -75,11 +75,11 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence, and the Log has an entry for each.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-2/checks.txt`.
-- [ ] Real surface driven: aim lines, confirm popover, lab beams, fort z-order, neutral-fort missile captures inspected at desktop/iPad/phone landscape.
-- [ ] Contracts preserved: modern input gestures and 2× speed unchanged (decisions 1–2); Sprint 1 event shapes only extended, never reordered.
-- [ ] deslop and no-comments passed on the diff.
+- [x] Every task ticked with evidence, and the Log has an entry for each.
+- [x] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-2/checks.txt`.
+- [x] Real surface driven: aim lines, confirm popover, lab beams, fort z-order, neutral-fort missile captures inspected at desktop/iPad/phone landscape.
+- [x] Contracts preserved: modern input gestures and 2× speed unchanged (decisions 1–2); Sprint 1 event shapes only extended, never reordered.
+- [x] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed, `docs/sprint-evidence/sprint-2/interrogate.md` saved with a verdict.
 - [ ] Swarm live lanes passed at the code-ready head (hotkey spam under every modal; rapid resize mid-drag/radial; charge/unload/pause audio fuzz; level-switch during charging).
 - [ ] PR: none opened (local-only). Local branch `sprint-2-input-audio-fx` verified and recorded here and in `TODO.md` as the PR stand-in.
@@ -101,6 +101,9 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — Exit checks (owner)
+Status: code-ready. Full suite green at head 6a866be (`tsc`, `build`, strict `test:sim`, `verify_browser` exit 0; see `docs/sprint-evidence/sprint-2/checks.txt`, including the noted CDP attach flake). Real-surface captures inspected at desktop, iPad, and phone landscape; UI text scan found no defects to fix. Deslop/no-comments audit on the diff deleted seven added narrating driver comments. Interrogate and swarm exit boxes deliberately left unticked for the coordinator gate. Local branch `sprint-2-input-audio-fx` is the PR stand-in (no push/PR per Permissions).
 
 ### 2026-12-13 — S2-T7 FX layers
 Status: done. `fortRangeLayer` behind buildings with elastic grow on transform only; freeze/infect/capture beams distinct; decay and missile-hit particles fall at 100px/s²; `missile.svg` split into tinted body + white gloss (new `missile_body.svg`/`missile_gloss.svg` from prepare_assets, renderer stacks both). Verify: browser exit 0; `fort-zorder.png`, `fx-beams.png`, `missile-gloss-black.png` inspected. UI text scan across eight captures found no unintentional clipping/overlap/misalignment, so no text fixes were needed. Evidence: `docs/sprint-evidence/sprint-2/t7.txt`. Next: exit checks.

@@ -699,7 +699,6 @@ async function main() {
     console.log('✓ Phone Portrait Orientation Guard verified');
     await client.screenshot(path.join(EVIDENCE_DIR, 'polish_9_phone_portrait_guard.png'));
 
-    // S2-T1: mouse aim lines follow cursor after click-select; touch tap-select shows no line
     await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l9")');
     await sleep(300);
@@ -768,7 +767,6 @@ async function main() {
     assert(aimTouch.lines === 0, `S2-T1 touch tap-select must render no persistent aim line: ${JSON.stringify(aimTouch)}`);
     console.log('✓ S2-T1 touch tap-select renders no aim line:', aimTouch);
 
-    // S2-T2: captured selected building pruned same frame; invalid dispatch plays error once
     await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l9")');
     await sleep(300);
@@ -807,7 +805,6 @@ async function main() {
     assert(t2.errAfter === t2.errBefore + 1, `S2-T2 invalid dispatch error plays=${t2.errBefore}->${t2.errAfter} expected +1`);
     console.log('✓ S2-T2 stale selection pruned on capture; invalid dispatch plays one error:', t2);
 
-    // S2-T3: modal hotkey guards and consistent Escape across levels/pause/victory modals
     await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l9")');
     await sleep(300);
@@ -898,7 +895,6 @@ async function main() {
     await client.eval('window.__jellygo.loadLevel("l9")');
     await sleep(250);
 
-    // S2-T4: restart Yes/No confirm via R key and quick-restart button; sim paused while open
     const restartFlow = async (label, openViaKey) => {
       await client.eval('window.__simBefore = window.__jellygo.getSim()');
       const openConfirm = async () => {
@@ -970,7 +966,6 @@ async function main() {
     await sleep(300);
     await restartFlow('phone', false);
 
-    // S2-T5: music rotation per level, pause duck, victory fade, defeat stop
     await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l2")');
     await sleep(300);
@@ -1018,7 +1013,6 @@ async function main() {
     au = await pollAudio((a) => !a.musicPlaying, 'defeat stops music immediately');
     console.log('✓ S2-T5 defeat stops music immediately:', JSON.stringify(au));
 
-    // S2-T6: derived charging loop across switch/pause/resume/rapid cycles/fire/level change; hover sounds
     await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l9")');
     await sleep(300);
@@ -1122,7 +1116,6 @@ async function main() {
     au = await pollAudio((a) => a.charging === false && a.chargingSource === null, 'charging cleared on level change');
     console.log('✓ S2-T6 level change clears charging loop:', JSON.stringify(au.chargingStarts));
 
-    // S2-T7: fortRangeLayer z-order + elastic grow, distinct lab beams, gravity decay droplets, missile gloss split
     await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l16")');
     await sleep(350);
