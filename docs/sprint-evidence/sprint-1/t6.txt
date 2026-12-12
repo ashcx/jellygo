@@ -2,14 +2,16 @@ S1-T6 bonus timing: tutorial suppression, one-shot spawn, landing phase
 Base: 313acde (post T5)
 
 AS3: class_51.update (spawn attempt once at var_343, then NaN; var_389=false on tutorial levels via
-class_30), class_126.method_322 (fall from y=-50, Quad easeOut over |targetY+50|/60, 1s bubbles fade,
+class_30), class_126.method_322 (fall from y=-50, Quad easeOut over |buildingCentreY+50|/60 landing at
+centre-jellyHeight/2, 1s bubbles fade,
 then ownership check/arming). Dropped: old plan's age>60 zeroing — AS3 burst() does not zero n;
 unit offscreen-age removal unchanged.
 
 Fix:
 - BonusEntity gains fallElapsed/fallDuration/landingElapsed and state 'landing'.
 - Spawn: single attempt at bonusSpawnAt (then Infinity, success or failure); never on tutorialCid levels.
-- Fall: y=-50 with easeOut (1-(1-p)^2) over |targetY+50|/60s; then 1.0s landing before bonus_landed,
+- Fall: y=-50 with easeOut (1-(1-p)^2) over |chosen.y+50|/60s (host building centre), landing at
+  targetY; then 1.0s landing before bonus_landed,
   ownership check and arming. Capture during landing is picked up at landing completion.
 
 Verify (npm run test:sim):
@@ -17,7 +19,8 @@ Verify (npm run test:sim):
 - bonusTiming oneShot (l20, neutrals removed before spawn): createdAt65=0, bonus null; neutral created
   afterwards (freeze-style flip): createdTotal=0, still null at 70s. (Note: l9 in the plan text is itself
   a tutorial level, cid 1030, so probes use l20 — a non-tutorial level with neutrals.)
-- bonusTiming landingCapture (l20): fallDuration=6.034s == |targetY+50|/60 exactly; host flipped to
+- bonusTiming landingCapture (l20): fallDuration=6.844s == |hostY+50|/60 exactly (hostY=360.65 from
+  level data); host flipped to
   green during landing via captureBuilding; state stays 'landing' after flip and at +0.5s; at +1.1s
   state='active', activeOwner='green'.
 - Browser l20-landing.png (1280x800): defense orb landed above neutral host l20_b9 in landing state

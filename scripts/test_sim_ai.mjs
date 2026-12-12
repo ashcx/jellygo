@@ -548,13 +548,14 @@ function bonusTimingProbe(G) {
     out.oneShot = { createdAt65, bonusAt65, createdTotal, bonusAfter: sim.bonus ? sim.bonus.state : null };
   }
   {
-    const { sim } = makeSim(G, 'l20', 7002);
+    const { sim, level } = makeSim(G, 'l20', 7002);
     let fallSeen = null;
     for (let i = 0; i < Math.round(70 / DT); i++) {
       sim.update(DT);
       if (sim.events.length > 0) sim.events.length = 0;
       if (sim.bonus && sim.bonus.state === 'falling' && !fallSeen) {
-        fallSeen = { fallDuration: sim.bonus.fallDuration, expected: Math.abs(sim.bonus.targetY + 50) / 60, y: sim.bonus.y };
+        const hostDef = level.buildings.find((b) => b.id === sim.bonus.targetBuildingId);
+        fallSeen = { fallDuration: sim.bonus.fallDuration, expected: hostDef ? Math.abs(hostDef.y + 50) / 60 : -1, hostY: hostDef?.y ?? null, y: sim.bonus.y };
       }
       if (sim.bonus && sim.bonus.state === 'landing') break;
     }
@@ -750,7 +751,7 @@ async function main() {
     if (fortBurst.burst.fortNFinal !== 50) failures.push(`fortBurst burst fortN=${fortBurst.burst.fortNFinal} expected 50 (0 damage)`);
     if (bonus.created > 0 || bonus.bonusState) failures.push(`tutorialBonus l2 expected none got ${JSON.stringify(bonus)}`);
     if (bonusTiming.oneShot.createdTotal !== 0 || bonusTiming.oneShot.bonusAfter !== null) failures.push(`bonusTiming oneShot=${JSON.stringify(bonusTiming.oneShot)} expected no bonus ever`);
-    if (!bonusTiming.landingCapture.fallSeen || Math.abs(bonusTiming.landingCapture.fallSeen.fallDuration - bonusTiming.landingCapture.fallSeen.expected) > 1e-9) failures.push(`bonusTiming fall=${JSON.stringify(bonusTiming.landingCapture.fallSeen)} expected fallDuration=|targetY+50|/60`);
+    if (!bonusTiming.landingCapture.fallSeen || Math.abs(bonusTiming.landingCapture.fallSeen.fallDuration - bonusTiming.landingCapture.fallSeen.expected) > 1e-9) failures.push(`bonusTiming fall=${JSON.stringify(bonusTiming.landingCapture.fallSeen)} expected fallDuration=|hostY+50|/60`);
     if (bonusTiming.landingCapture.stateAfterHalf !== 'landing') failures.push(`bonusTiming landing=${JSON.stringify(bonusTiming.landingCapture)} expected still landing at +0.5s`);
     if (bonusTiming.landingCapture.finalState !== 'active' || bonusTiming.landingCapture.activeOwner !== 'green') failures.push(`bonusTiming landing=${JSON.stringify(bonusTiming.landingCapture)} expected active/green at +1.1s`);
     if (avoidance.boss.sent <= 0 || !avoidance.boss.arrived) failures.push(`avoidance boss=${JSON.stringify(avoidance.boss)} expected arrival within 30s`);
