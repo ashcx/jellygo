@@ -52,7 +52,7 @@ Nothing.
   - Accept: **Given** a run from a clean checkout, **when** `node scripts/verify_browser.mjs` executes, **then** screenshots land under `docs/sprint-evidence/sprint-0/` inside the repo and no process matching `[v]ite preview|[j]g_chrome_` survives the run.
   - Verify: `node scripts/verify_browser.mjs; echo exit=$?; pgrep -fa '[v]ite preview|[j]g_chrome_' || true` → the radial assert from baseline may still fail until T5; after T5 exit 0 and no leftover processes.
   - Evidence: `docs/sprint-evidence/sprint-0/t4.txt`
-- [ ] **S0-T5 — Fix phone radial touch size/spacing** (route: bug-fix)
+- [x] **S0-T5 — Fix phone radial touch size/spacing** (route: bug-fix)
   - Files: `src/ui/hud.ts`, `src/ui/styles.css` (may write); `scripts/verify_browser.mjs` (read only)
   - Shape: `computeActionLayout` scales slot offsets with button size so at the minimum panel scale the three lab slots keep ≥50px buttons and ≥14px gaps on 852×393 (current: 34px / 10.3px). Inline button px must not undercut the CSS 44px floor.
   - Accept: **Given** phone landscape 852×393 with a loaded lab radial open (3 buttons), **when** rects are measured, **then** `minSize >= 50` and `minGap >= 14` and the full browser suite exits 0.
@@ -115,3 +115,7 @@ Added `scripts/test_sim_ai.mjs` (esbuild bundle at runtime, mulberry32, 1/60 ste
 ### 2026-12-13 — S0-T4 done
 
 `verify_browser.mjs` now derives `ROOT` from its own location and writes screenshots to `JG_EVIDENCE_DIR` or `docs/sprint-evidence/sprint-0/`; ports 4188/9229 and failure cleanup unchanged, assertions unchanged. Verify: `node scripts/verify_browser.mjs` → exit 1 only on phone radial (`minSize 34, minGap 10.3`, fixed in T5), 4 screenshots landed in-repo and were read/inspected, `pgrep` shows no leftover vite/chrome. Evidence: `docs/sprint-evidence/sprint-0/t4.txt`. Next: S0-T5.
+
+### 2026-12-13 — S0-T5 done
+
+`computeActionLayout` floors radial buttons at 58px and scales slot offsets by `max(panelScale, btnSize/36)`; no gesture/input or CSS changes (58px inline does not undercut the 44px CSS floor). Verify: `node scripts/verify_browser.mjs` → exit 0, phone radial `minSize 58, minGap 17.2` (was 34/10.3), iPad `58/17.2`, ends with portrait-guard check and `ALL CHECKS PASSED`, zero occurrences of `Phone radial spacing too tight`. Evidence: `docs/sprint-evidence/sprint-0/t5.txt`, `radial-phone.png` (read/inspected). Next: S0-T6.

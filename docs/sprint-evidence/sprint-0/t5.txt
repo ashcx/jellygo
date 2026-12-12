@@ -1,0 +1,155 @@
+S0-T5 evidence
+Change: hud.ts MIN_RADIAL_BUTTON_PX=58 floor in computeActionLayout; slot offsets scale by slotScale=max(panelScale, btnSize/36) so gaps scale with button size. No gesture/input changes; styles.css unchanged (inline btnSize 58 does not undercut CSS 44px floor).
+== npx tsc --noEmit ==
+tsc_exit=0
+== npm run build + node scripts/verify_browser.mjs ==
+[chrome] [567709:567731:1213/030659.777135:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567731:1213/030659.777639:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567731:1213/030659.780610:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567731:1213/030659.801649:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567709:1213/030659.864117:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567709:1213/030659.864152:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[567709:567709:1213/030659.864208:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567731:1213/030659.864622:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[567709:567731:1213/030659.864634:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567709:1213/030659.864778:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567709:1213/030659.907717:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567709:1213/030659.907845:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567731:1213/030659.908393:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567709:1213/030659.921358:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567709:1213/030659.921432:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[567709:567731:1213/030659.921463:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567709:1213/030659.926378:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567731:1213/030659.927585:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [567709:567709:1213/030659.932374:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [567709:567733:1213/030702.062305:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+✓ L1 drag 50% + follow-up 100% dump verified: { units: 1, unitN: 10, bN: 10 } -> { units: 1, unitN: 20, bN: 0 }
+[chrome] ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[chrome] [567935:567935:1213/030705.376977:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: default,No such file or directory
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[567935:567935:1213/030705.377057:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: plug:default,No such file or directory
+✓ L9 Space Select All verified (only barracks/house): [ 'barracks' ]
+✓ A -> B -> C -> B reinforce verified (A & C sent to B, B untouched): {
+  uTargets: [
+    { src: 'l9_b1', tgt: 'l9_b2', n: 10 },
+    { src: 'l9_b3', tgt: 'l9_b2', n: 10 }
+  ],
+  nA: 10,
+  nB: 20,
+  nC: 10
+}
+✓ Empty-space release keeps {A, B} selected: [ 'l9_b1', 'l9_b2' ]
+L9 radial diag: {
+  status: 'playing',
+  labOwner: 'blue',
+  labN: 50,
+  labState: 'loaded',
+  selectedIds: [ 'l9_b8' ],
+  radialTargetId: 'l9_b8',
+  radialCount: 2
+}
+✓ L9 Lab loaded & Radial Menu open verified: {
+  status: 'playing',
+  labOwner: 'blue',
+  labN: 50,
+  labState: 'loaded',
+  selectedIds: [ 'l9_b8' ],
+  radialTargetId: 'l9_b8',
+  radialCount: 2
+}
+✓ Lab Freeze fired & froze enemy: { spent: 25, foeOwner: 'neutral', foeFrozen: true, labState: 'idle' }
+✓ L10 House transform verified: { ok: true, newType: 'barracks', newN: 5 }
+✓ L45 Boss Laptop (1440x810) active units after 6.5s: 1
+[chrome] Created TensorFlow Lite XNNPACK delegate for CPU.
+✓ L75 Boss Phone Landscape (852x393) active units after 6.5s: 1
+✓ Lab SVG colors & PWA assets verified: {
+  infectHasGreen: true,
+  infectHasRed: false,
+  captureHasRed: true,
+  captureHasGreen: false,
+  manifestOk: true,
+  iconOk: true,
+  swOk: true
+}
+✓ Clean HUD & consistent button geometry verified: {
+  hasRemoved: false,
+  topCircles: [
+    { w: 42, h: 42, top: 14, rightDist: 120 },
+    { w: 42, h: 42, top: 14, rightDist: 68 },
+    { w: 42, h: 42, top: 14, rightDist: 16 }
+  ],
+  lvlLeft: 16,
+  lvlTop: 14
+}
+✓ Phone L9 Lab radial spacing verified: {
+  count: 3,
+  minSize: 58,
+  minGap: 17.2,
+  titles: [
+    'Freeze Lab Weapon (25)',
+    'Infect Lab Weapon (30)',
+    'Capture Lab Weapon (50)'
+  ]
+}
+✓ iPad L9 Lab radial spacing verified: { count: 3, minSize: 58, minGap: 17.2 }
+✓ Lab glossy charging bar & loaded glow verified: {
+  ok1: true,
+  ok2: true,
+  topState: 'loaded',
+  barState: 'charging',
+  barFrac: 0.43,
+  topGlowVis: true,
+  barVis: true
+}
+✓ Neutral (Grey) Fort shooting & shock absorption verified: {
+  sawNeutralMissile: true,
+  missilesAtShot: [ 'neutral' ],
+  nfOwner: 'neutral',
+  startN: 15,
+  def: 4,
+  endN: 13
+}
+[chrome] [567709:567733:1213/030727.576517:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+✓ Scaled building troop numbers verified (L19 scale=0.85): { baseScale: 0.85, bScale: 0.85, textScale: 0.85 }
+✓ Power-up floats cleanly above building: {
+  stat: 'production',
+  state: 'waiting_capture',
+  y: 93.95000000000002,
+  targetY: 93.95000000000002,
+  hostY: 142.55,
+  clearance: 49
+}
+✓ Circular countdown draining ring + per-building badges verified: {
+  bonusState: 'active',
+  activeOwner: 'blue',
+  cdVisible: true,
+  offset0: 0.8,
+  offset1: 29.7,
+  allBadged: true
+}
+✓ Pause/Settings SFX & Music toggles verified: {
+  before: { sfx: 'SFX ON', music: 'MUSIC ON' },
+  midSfx: 'SFX OFF',
+  afterSfx: 'SFX ON'
+}
+✓ Phone Portrait Orientation Guard verified
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+exit=0
+0
+Phone radial spacing too tight count=0
+no leftover processes
+Screenshot inspection: radial-phone.png (copy of polish_1_phone_lab_radial.png) read - phone 852x393 L9 lab radial open, Freeze/Infect/Capture buttons large and separated above lab 80.
