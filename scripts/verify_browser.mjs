@@ -1517,6 +1517,133 @@ async function main() {
     await client.eval(`document.querySelector('[data-act="resume"]').click()`);
     await sleep(120);
 
+    // S4-T4 hat gating, sandbox override, New-Hats badge
+    await client.setViewport(1024, 768, false);
+    await client.eval(`(() => { localStorage.clear(); })()`);
+    await reloadAndWait();
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(120);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      for (const b of sim.buildings) b.owner = 'blue';
+      sim.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    await sleep(150);
+    await client.eval(`document.querySelector('[data-act="hats"]').click()`);
+    await sleep(150);
+    const s4hatsSandboxOn = await client.eval(`(() => {
+      const king = document.querySelector('.jg-hat-card[data-hat="king"]');
+      return {
+        sandbox: window.__jellygo.getSave().state.sandboxUnlock,
+        kingClass: king.className,
+        kingReq: king.querySelector('.jg-hat-req').textContent,
+        hornsReq: document.querySelector('.jg-hat-card[data-hat="horns"] .jg-hat-req').textContent,
+        noneReq: document.querySelector('.jg-hat-card[data-hat=""] .jg-hat-req').textContent,
+      };
+    })()`);
+    assert(
+      s4hatsSandboxOn.sandbox === true && !s4hatsSandboxOn.kingClass.includes('locked') &&
+      s4hatsSandboxOn.kingReq === "Please, unlock the 'King' achievement." &&
+      s4hatsSandboxOn.hornsReq === 'Standard hat.' && s4hatsSandboxOn.noneReq === 'No hat.',
+      `S4-T4 sandbox-on hats wrong: ${JSON.stringify(s4hatsSandboxOn)}`);
+    await client.eval(`document.querySelector('.jg-hat-card[data-hat="king"]').click()`);
+    await sleep(150);
+    const s4kingEquipped = await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      return {
+        savedHat: window.__jellygo.getSave().state.hat,
+        blueHats: [...new Set(sim.buildings.filter((b) => b.owner === 'blue').map((b) => b.hat))],
+      };
+    })()`);
+    assert(s4kingEquipped.savedHat === 'king' && s4kingEquipped.blueHats.join(',') === 'king',
+      `S4-T4 sandbox-on king not selectable: ${JSON.stringify(s4kingEquipped)}`);
+    console.log('✓ S4-T4 sandbox ON (default): king selectable, requirement text shown:', s4hatsSandboxOn, s4kingEquipped);
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(120);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(120);
+    const s4pauseSandbox = await client.eval(`(() => {
+      const btn = document.querySelector('[data-act="toggle-sandbox"]');
+      const earnedBefore = JSON.stringify([
+        window.__jellygo.getSave().state.topScores,
+        window.__jellygo.getSave().state.bestStars,
+        window.__jellygo.getSave().state.achievements,
+      ]);
+      btn.click();
+      const save = window.__jellygo.getSave();
+      return {
+        label: btn.querySelector('.jg-foot-label').textContent,
+        sandbox: save.state.sandboxUnlock,
+        persisted: JSON.parse(localStorage.getItem('jellygo_save_v2')).sandboxUnlock,
+        earnedUnchanged: earnedBefore === JSON.stringify([save.state.topScores, save.state.bestStars, save.state.achievements]),
+      };
+    })()`);
+    assert(s4pauseSandbox.sandbox === false && s4pauseSandbox.persisted === false && s4pauseSandbox.label.includes('OFF') && s4pauseSandbox.earnedUnchanged,
+      `S4-T4 pause sandbox toggle wrong: ${JSON.stringify(s4pauseSandbox)}`);
+    await client.eval(`document.querySelector('[data-act="resume"]').click()`);
+    await sleep(120);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      for (const b of sim.buildings) b.owner = 'blue';
+      sim.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    await sleep(150);
+    await client.eval(`document.querySelector('[data-act="hats"]').click()`);
+    await sleep(150);
+    const s4hatsLockedPre = await client.eval(`window.__jellygo.getAudio().playCounts['button_error'] ?? 0`);
+    await client.eval(`document.querySelector('.jg-hat-card[data-hat="wizard"]').click()`);
+    await sleep(150);
+    const s4hatsLocked = await client.eval(`(() => {
+      const king = document.querySelector('.jg-hat-card[data-hat="king"]');
+      return {
+        kingClass: king.className,
+        kingReq: king.querySelector('.jg-hat-req').textContent,
+        savedHat: window.__jellygo.getSave().state.hat,
+        errPlays: window.__jellygo.getAudio().playCounts['button_error'] ?? 0,
+      };
+    })()`);
+    assert(
+      s4hatsLocked.kingClass.includes('locked') && s4hatsLocked.kingReq === "Please, unlock the 'King' achievement." &&
+      s4hatsLocked.savedHat === 'king' && s4hatsLocked.errPlays === s4hatsLockedPre + 1,
+      `S4-T4 sandbox-off locked hat wrong: ${JSON.stringify(s4hatsLocked)} pre=${s4hatsLockedPre}`);
+    console.log('✓ S4-T4 sandbox OFF: king locked greyed, click errors and keeps equipped hat:', s4hatsLocked);
+    await client.screenshot(path.join(SHOT_DIR, 'hats-locked-unlocked.png'));
+    await client.eval(`document.querySelector('.jg-modal-head .jg-close-btn').click()`);
+    await sleep(150);
+    await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      save.unlockAchievement('Student', { mappedHat: true });
+      window.__jellygo.loadLevel('l1');
+    })()`);
+    await sleep(120);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      for (const b of sim.buildings) b.owner = 'blue';
+      sim.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    await sleep(150);
+    const s4badge = await client.eval(`Boolean(document.querySelector('[data-act="hats"] .jg-badge-dot'))`);
+    assert(s4badge, 'S4-T4 victory hats button missing New-Hats badge after Student unlock');
+    await client.eval(`document.querySelector('[data-act="hats"]').click()`);
+    await sleep(150);
+    const s4badgeCleared = await client.eval(`(() => ({
+      newHats: window.__jellygo.getSave().state.newHats,
+      persisted: JSON.parse(localStorage.getItem('jellygo_save_v2')).newHats,
+      studentReq: document.querySelector('.jg-hat-card[data-hat="student"] .jg-hat-req').textContent,
+    }))()`);
+    assert(s4badgeCleared.newHats === false && s4badgeCleared.persisted === false &&
+      s4badgeCleared.studentReq === "The achievement 'Student' is unlocked.",
+      `S4-T4 badge not cleared+persisted on hats open: ${JSON.stringify(s4badgeCleared)}`);
+    console.log('✓ S4-T4 New-Hats badge on victory hats button, cleared+persisted after opening hats:', s4badgeCleared);
+    await client.setViewport(852, 393, true);
+    await sleep(150);
+    await client.screenshot(path.join(SHOT_DIR, 'hats-locked-unlocked-phone.png'));
+    await client.eval(`document.querySelector('.jg-modal-head .jg-close-btn').click()`);
+    await sleep(120);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');

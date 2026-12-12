@@ -180,6 +180,11 @@ async function boot(): Promise<void> {
       audio.setMusicEnabled(!audio.musicEnabled);
       hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
     },
+    onToggleSandbox: () => {
+      save.setSandboxUnlock(!save.state.sandboxUnlock);
+      hud.setSandboxUnlock(save.state.sandboxUnlock);
+    },
+    onErrorSound: () => audio.play('button_error', 0.5),
     onSelectAll: () => input.selectAllProducers(),
     onUpgradeBuilding: (b) => handleUpgrade(b),
     onTransformBuilding: (b, t) => handleTransform(b, t),

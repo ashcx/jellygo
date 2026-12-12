@@ -1,0 +1,8 @@
+✓ S4-T4 sandbox ON (default): king selectable, requirement text shown: {
+✓ S4-T4 sandbox OFF: king locked greyed, click errors and keeps equipped hat: {
+✓ S4-T4 New-Hats badge on victory hats button, cleared+persisted after opening hats: {
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+commands:
+- npx tsc --noEmit -> exit 0
+- JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-4 node scripts/verify_browser.mjs -> ALL CHECKS PASSED (retry loop; passing run recorded)
+- hats-locked-unlocked.png (desktop) + hats-locked-unlocked-phone.png inspected: phone third row initially clipped below fold; compact-height hat CSS added after the base hat rules (cascade fix) and re-inspected clean

@@ -720,19 +720,55 @@
   transform: scale(0.95);
 }
 
-.jg-pause-foot-btn {
+.jg-pause-foot-row {
   position: absolute;
-  left: 14%;
-  right: 14%;
-  top: 87%;
-  height: 9.5%;
+  left: 8%;
+  right: 8%;
+  top: 86.5%;
+  height: 10%;
+  display: flex;
+  gap: 5%;
+}
+
+.jg-pause-foot-btn {
+  flex: 1;
   border-radius: 10px;
   border: 1.5px solid rgba(255, 255, 255, 0.65);
   background: linear-gradient(180deg, rgba(84, 52, 152, 0.9), rgba(45, 22, 98, 0.95));
   color: #ffd200;
   font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: 4.2cqw;
+  font-size: 3.6cqw;
+  line-height: 1.05;
   cursor: pointer;
+  padding: 0 2px;
+}
+
+.jg-pause-foot-btn.active {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  color: #ffffff;
+}
+
+.jg-badge-dot {
+  position: absolute;
+  top: 2%;
+  right: 4%;
+  width: 22%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #ff3b30;
+  border: 2px solid #ffffff;
+  animation: jg-badge-pulse 0.9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes jg-badge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.35);
+  }
 }
 
 .jg-ach-toast {
@@ -875,6 +911,10 @@
   .jg-ach-foot {
     margin-top: 8px;
   }
+
+  .jg-modal-head {
+    margin-bottom: 8px;
+  }
 }
 
 /* Purple Level Select & Hats Modals */
@@ -994,7 +1034,7 @@
 }
 
 .jg-hat-card {
-  height: 74px;
+  min-height: 108px;
   padding: 6px;
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(84, 52, 152, 0.85), rgba(45, 22, 98, 0.92));
@@ -1024,6 +1064,42 @@
   font-size: 22px;
   line-height: 42px;
   color: rgba(255, 255, 255, 0.65);
+}
+
+.jg-hat-card .jg-hat-req {
+  font-size: 8.5px;
+  line-height: 1.15;
+  color: rgba(255, 255, 255, 0.78);
+  text-align: center;
+}
+
+.jg-hat-card.locked {
+  opacity: 0.75;
+}
+
+.jg-hat-card.locked img {
+  filter: grayscale(1) brightness(0.55);
+}
+
+@media (max-height: 500px) {
+  .jg-hat-card {
+    min-height: 72px;
+    padding: 4px;
+    font-size: 10px;
+  }
+
+  .jg-hat-card img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .jg-hat-card .no-hat {
+    line-height: 24px;
+  }
+
+  .jg-hat-card .jg-hat-req {
+    font-size: 7.5px;
+  }
 }
 
 .jg-fps-pill {
