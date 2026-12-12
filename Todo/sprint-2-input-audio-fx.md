@@ -1,11 +1,11 @@
 ---
 sprint: 2
 name: input-audio-fx
-status: in-progress
+status: verified
 tier: L
 detail: full
 depends_on: [1]
-pr: ""
+pr: "local:sprint-2-input-audio-fx"
 ---
 
 # Sprint 2 — Input guards, restart confirm, audio engine, and FX layers
@@ -80,8 +80,8 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
 - [x] Real surface driven: aim lines, confirm popover, lab beams, fort z-order, neutral-fort missile captures inspected at desktop/iPad/phone landscape.
 - [x] Contracts preserved: modern input gestures and 2× speed unchanged (decisions 1–2); Sprint 1 event shapes only extended, never reordered.
 - [x] deslop and no-comments passed on the diff.
-- [ ] Interrogate completed, `docs/sprint-evidence/sprint-2/interrogate.md` saved with a verdict.
-- [ ] Swarm live lanes passed at the code-ready head (hotkey spam under every modal; rapid resize mid-drag/radial; charge/unload/pause audio fuzz; level-switch during charging).
+- [x] Interrogate completed, `docs/sprint-evidence/sprint-2/interrogate.md` saved with a verdict. PASS, diversity not established (provider credits), disclosed.
+- [x] Swarm live lanes passed at the code-ready head (hotkey spam, confirm abuse, charging fuzz, resize storm all PASS; lane's levels-modal observation became FIX4).
 - [ ] PR: none opened (local-only). Local branch `sprint-2-input-audio-fx` verified and recorded here and in `TODO.md` as the PR stand-in.
 
 ## Out of scope
@@ -128,3 +128,7 @@ Status: done. Pure `pruneSelectionState` (selected/radial pruned on non-blue, bu
 
 ### 2026-12-13 — S2-T1 mouse aim lines
 Status: done. `AimPreviewState.inputMode` from InputController; `drawTacticalOverlay` draws rim-to-rim dotted arrows from every mouse-mode `selectedIds` building to cursor/hovered building reusing `drawDottedArrow` (trimmed at both rims), halo stroke alpha 0.6 on hovered non-selected building; touch mode unchanged (no line after tap, chain-drag arrows only). `renderer.aimDebug {lines, halo}` is the driver-observable state. Baseline at ce2c852: `npx tsc --noEmit` 0, `npm run test:sim` ok. Verify: `JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs` exit 0 (one flaky Chrome attach failure before green rerun, unrelated infra). Evidence: `docs/sprint-evidence/sprint-2/t1.txt`, `aim-lines-desktop.png` inspected, no text placement defects. Next: S2-T2.
+
+### 2026-12-13 — Sprint gate
+
+Interrogate FAIL-WITH-FINDINGS (3 proven) -> fix round d432e82..d3efc1a (modal pointer gate, chain prune, key-repeat, levels hold) + 6b91afa comment deletion -> coordinator reruns green (tsc/build/strict/browser 57 checks). Status verified; local branch is PR stand-in.

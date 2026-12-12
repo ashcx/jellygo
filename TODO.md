@@ -9,7 +9,7 @@ Decisions and defaults: `Todo/attention.md`.
 | --- | --- | --- | --- |
 | 0 | Repo, seeded test harness, green baseline | verified | local: sprint-0-baseline-harness |
 | 1 | Core simulation, pathfinding, scoring, bonus parity | verified | local: sprint-1-sim-parity |
-| 2 | Input guards, restart confirm, audio engine, FX layers | in-progress | local: sprint-2-input-audio-fx |
+| 2 | Input guards, restart confirm, audio engine, FX layers | verified | local: sprint-2-input-audio-fx |
 | 3 | 1:1 AI across all 7 bot personalities | not-started | local: sprint-3-ai-parity |
 | 4 | Save store, achievements, hats, progression (sandbox-default) | not-started | local: sprint-4-save-progression |
 | 5 | Tutorials, title/story flow, credits (native rebuilds) | not-started | local: sprint-5-tutorials-story |
