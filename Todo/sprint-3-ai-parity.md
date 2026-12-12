@@ -75,14 +75,14 @@ Sprint 1 (sim contracts, pathfinding graph, busy gating). Sprint 2 sounds/FX reu
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence, and the Log has an entry for each.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim` (incl. soaks), `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-3/checks.txt`.
-- [ ] Real surface driven: captures of AI lab upgrade, house→lab/fort conversion, and boss battle at desktop + phone inspected.
-- [ ] Contracts preserved: Sprint 1 sim contracts untouched except story charge override (recorded); Sprint 2 audio/FX surfaces only consumed.
-- [ ] deslop and no-comments passed on the diff.
+- [x] Every task ticked with evidence, and the Log has an entry for each.
+- [x] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim` (incl. soaks), `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-3/checks.txt`.
+- [x] Real surface driven: captures of AI lab upgrade, house→lab/fort conversion, and boss battle at desktop + phone inspected.
+- [x] Contracts preserved: Sprint 1 sim contracts untouched except story charge override (recorded); Sprint 2 audio/FX surfaces only consumed.
+- [x] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed, `docs/sprint-evidence/sprint-3/interrogate.md` saved with a verdict.
 - [ ] Swarm live lanes passed (FFA `l40/l70` soak stability, multi-lab targeting races, bot-vs-bot kill-credit isolation).
-- [ ] PR: none opened (local-only). Local branch `sprint-3-ai-parity` recorded as the PR stand-in.
+- [x] PR: none opened (local-only). Local branch `sprint-3-ai-parity` recorded as the PR stand-in.
 
 ## Out of scope
 
@@ -97,6 +97,10 @@ AS3: `package_24/class_173.as` (633 lines), subclasses `180–186`; `class_170.a
 ### 2026-12-13 — Expansion to full detail (coordinator)
 
 Expanded from outline at sprint entry, grounded in current `src/game/ai.ts` (789 lines, BaseBot + 7 subclasses) and AS3 `class_173` method inventory. Tier L: rewrites the AI decision layer other sprints observe.
+
+### 2026-12-13 — Exit checks recorded (owner)
+
+All Exit boxes except Interrogate and Swarm are ticked. Checks at this head: `npx tsc --noEmit` exit 0, `npm run build` exit 0, `npm run test:sim` exit 0, `node scripts/verify_browser.mjs` (with `JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-3`) exit 0 on retry after environment flakes. Captures inspected: boss battle phone l75 and laptop l45, iPad gameplay l16 with lab charging and wizard lab bot, phone lab charge glow. Contracts: `simulation.ts` diff limited to story charge override and `storyDemo` flag. Deslop/no-comments: manual audit found zero added comments or slop in the diff; independent comment-sicko spawn was blocked by subagent depth limit and is recorded as reduced coverage in `checks.txt`. Interrogate and Swarm boxes deliberately left unticked for the coordinator gate; local branch `sprint-3-ai-parity` is the PR stand-in (no push/PR/merge per orchestration permissions).
 
 ### 2026-12-13 — S3-T7 done
 

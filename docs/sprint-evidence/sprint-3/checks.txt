@@ -1,0 +1,27 @@
+Sprint 3 Exit checks (head at recording; see git log for exact commits)
+  npx tsc --noEmit -> exit 0
+  npm run build -> exit 0
+  npm run test:sim -> exit 0 ("test:sim ok", elapsedMs~1256 inside harness, ~1.4s wall)
+    includes Sprint 1 strict suites, Sprint 2 stale-selection/friendly-hit suites,
+    T1 centrality/Voronoi/strength, T2 leading/falling/reinforce-pop, T3-T6 soaks and
+    synthetic probes, T7 soak suite + all-76 30s run + l1-l20 winnability portfolio.
+  JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-3 node scripts/verify_browser.mjs -> exit 0
+    ("ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS") on retry;
+    earlier attempts flaked in this environment (CDP attach, S2-T1 touch aim timing,
+    S2-T5 victory fade timing) and passed clean on rerun at the same head.
+Real surface inspected:
+  boss-l75.png (phone boss battle), verify_laptop_l45_boss (boss n=85), polish_8
+  iPad gameplay L16 (lab charging, wizard lab bot), polish_2 phone lab charge glow.
+  Driver PNGs beyond boss-l75.png were inspected then removed to keep evidence lean;
+  rerunning verify_browser.mjs with JG_EVIDENCE_DIR set regenerates them.
+Contracts:
+  simulation.ts diff is only the Sprint 3 T6 allowances: storyDemo flag (default false)
+  and getWeaponSpec charge=1 on level story. No other Sprint 1 contract changes.
+  No Sprint 2 audio/FX/input files touched; bot events only consume existing surfaces.
+Deslop/no-comments:
+  Manual audit of diff b30c0fe..HEAD: zero added comments in src/, no console/TODO/
+  any-casts/suppressions added; Math.random remains only as the pre-existing default
+  parameter (all bot randomness flows through the injected Rng; seed-check suite passes
+  with Math.random stubbed to throw). Spawning the pstack comment-sicko subagent for an
+  independent pass was attempted and blocked by the runtime subagent depth limit (1);
+  recorded here as reduced coverage for the coordinator gate.
