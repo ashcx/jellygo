@@ -34,7 +34,7 @@ Nothing.
   - Accept: **Given** the initialized repo, **when** `git status` runs, **then** the tree is clean and `git ls-files | grep -c reference_videos` is 0.
   - Verify: `git log --oneline -1 && git status --porcelain | wc -l` → one commit, `0`.
   - Evidence: `docs/sprint-evidence/sprint-0/t1.txt`
-- [ ] **S0-T2 — Deterministic headless sim/AI test runner with regression probes** (route: feature)
+- [x] **S0-T2 — Deterministic headless sim/AI test runner with regression probes** (route: feature)
   - Files: `scripts/test_sim_ai.mjs`, `package.json` (may write)
   - Shape: esbuild-bundle `src/game/*.ts` at runtime (existing dev dependency chain via vite), mulberry32 seeder, fixed 1/60 steps, zero network/DOM. Two modes: `--baseline` asserts *current* behavior and encodes the Sprint 1 defects as a documented expected-fail list with probe numbers from the review ("466 pairs" below means strongest-blue → every-other-building per wall level, Σ(buildings−1) over the 36 wall levels: routing 32/466, `l40` passive-blue kills 86, lab-fire event order, `l1/l2/l8` lockout, tutorial bonus, score rounding); `--seed-check` stubs global `Math.random` to throw, runs seeded sim+AI 60s on `l40` twice, and asserts byte-identical snapshots (expected to FAIL until S0-T3's injection lands; S0-T3 ticking requires a re-run of both modes green).
   - Accept: **Given** `npm run test:sim`, **when** it runs offline, **then** it finishes in under 5s, exits 0 in `--baseline` mode listing each known defect with its measured value, and exits 1 without `--baseline` while Sprint 1 defects remain.
@@ -103,3 +103,7 @@ Interrogate fixes applied at planning: T1 commit list completed + gitignore for 
 ### 2026-12-13 — S0-T1 done
 
 Baseline commit on `main` (261 files plus evidence after amend) with `.gitignore` gaining `reference_videos/` and `original_flash_game/` (plus `__pycache__/` and `.audit/` locally ignored for clean porcelain), local repo git identity `jellygo-dev` set because none was configured. Verify: `git log --oneline -1 && git status --porcelain | wc -l` → subject line + `0`; `git ls-files | grep -c reference_videos` → `0`. Evidence: `docs/sprint-evidence/sprint-0/t1.txt`. Next: S0-T2.
+
+### 2026-12-13 — S0-T2 done
+
+Added `scripts/test_sim_ai.mjs` (esbuild bundle at runtime, mulberry32, 1/60 steps, no network/DOM) plus `test:sim` script. `--baseline` exits 0 listing Sprint 1 defects with measured values: routing 32/466 failures (l22=10, l54=10 measured; review had l54=12 with its method unspecified), `enemiesKilled` synthetic 13, lab events `[weapon_unloaded, weapon_fired]`, l1/l2/l8 lockout costs 20/5/15 with canUpgrade true, tutorial bonus created on l2, score 21 at t=20.9 (AS3 20), l40 passive symptom >0 (nondeterministic pre-T3). Strict mode exits 1 on the same defects. `--seed-check` fails pre-T3 as expected (stub throw). Verify: `npm run test:sim -- --baseline` → exit 0, output contains `l22`, `enemiesKilled`, `weapon_unloaded`, elapsedMs <5000. Evidence: `docs/sprint-evidence/sprint-0/t2.txt`. Next: S0-T3.
