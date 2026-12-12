@@ -1400,6 +1400,123 @@ async function main() {
     await client.eval(`(() => { localStorage.clear(); })()`);
     await reloadAndWait();
 
+    // S4-T3 achievement unlock at threshold, toast, persistence, gallery
+    await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      save.state.lifetime.jellies_produced = 29999;
+      save.save();
+      window.__jellygo.loadLevel('l9');
+    })()`);
+    await sleep(150);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      sim.levelStats.jellies_produced += 1;
+      window.__jellygo.stepSim(1 / 60);
+    })()`);
+    const s4ach = await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      const toast = document.querySelector('.jg-ach-toast');
+      return {
+        lifetime: save.state.lifetime.jellies_produced,
+        achievements: [...save.state.achievements],
+        persisted: JSON.parse(localStorage.getItem('jellygo_save_v2')).achievements.includes('Commander'),
+        toastHidden: toast.classList.contains('hidden'),
+        toastName: toast.querySelector('.jg-ach-name').textContent,
+        achPlays: window.__jellygo.getAudio().playCounts['achievement'] ?? 0,
+      };
+    })()`);
+    assert(
+      s4ach.lifetime === 30000 && s4ach.achievements.join(',') === 'Commander' && s4ach.persisted &&
+      !s4ach.toastHidden && s4ach.toastName === 'Commander' && s4ach.achPlays >= 1,
+      `S4-T3 Commander boundary/toast wrong: ${JSON.stringify(s4ach)}`);
+    await client.eval(`(() => {
+      window.__jellygo.getSim().levelStats.jellies_produced += 1;
+      window.__jellygo.stepSim(1 / 60);
+    })()`);
+    const s4recross = await client.eval(`(() => ({
+      count: window.__jellygo.getSave().state.achievements.filter((a) => a === 'Commander').length,
+      achPlays: window.__jellygo.getAudio().playCounts['achievement'] ?? 0,
+    }))()`);
+    assert(s4recross.count === 1 && s4recross.achPlays === s4ach.achPlays,
+      `S4-T3 re-cross re-toasted: ${JSON.stringify(s4recross)}`);
+    console.log('✓ S4-T3 Commander unlocks once at 30000 with toast + persistence:', s4ach);
+    await reloadAndWait();
+    const s4achReload = await client.eval(`window.__jellygo.getSave().state.achievements.includes('Commander')`);
+    assert(s4achReload, 'S4-T3 Commander not persisted across reload');
+    await client.eval(`window.__jellygo.loadLevel('l10')`);
+    await sleep(120);
+    await client.eval(`(() => {
+      const sim = window.__jellygo.getSim();
+      for (const b of sim.buildings) b.owner = 'blue';
+      sim.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    const s4student = await client.eval(`(() => {
+      const save = window.__jellygo.getSave();
+      const toast = document.querySelector('.jg-ach-toast');
+      return {
+        status: window.__jellygo.getSim().status,
+        student: save.state.achievements.includes('Student'),
+        newHats: save.state.newHats,
+        toastName: toast.querySelector('.jg-ach-name').textContent,
+        toastHidden: toast.classList.contains('hidden'),
+      };
+    })()`);
+    assert(s4student.status === 'victory' && s4student.student && s4student.newHats && !s4student.toastHidden && s4student.toastName === 'Student',
+      `S4-T3 l10 Student wrong: ${JSON.stringify(s4student)}`);
+    const s4fade = await client.eval(`(() => {
+      const toast = document.querySelector('.jg-ach-toast');
+      const r = toast.getBoundingClientRect();
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+      const near = toast.style.opacity;
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width / 2 + 400, clientY: r.top }));
+      return { near, far: toast.style.opacity };
+    })()`);
+    assert(s4fade.near === '0.1' && s4fade.far !== '0.1', `S4-T3 toast mouse fade wrong: ${JSON.stringify(s4fade)}`);
+    console.log('✓ S4-T3 l10 victory unlocks Student (toast mouse-fade alpha 0.1 within 100px):', s4student, s4fade);
+    await client.setViewport(852, 393, true);
+    await client.eval(`window.__jellygo.loadLevel('l9')`);
+    await sleep(150);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(120);
+    await client.eval(`document.querySelector('[data-act="achievements"]').click()`);
+    await sleep(150);
+    const s4gallery1 = await client.eval(`(() => {
+      const cards = [...document.querySelectorAll('.jg-ach-card')];
+      return {
+        count: cards.length,
+        student: cards.find((c) => c.dataset.ach === 'Student')?.className ?? '',
+        builder: cards.find((c) => c.dataset.ach === 'Builder')?.className ?? '',
+      };
+    })()`);
+    assert(
+      s4gallery1.count === 9 && s4gallery1.student.includes('unlocked') && s4gallery1.builder.includes('locked'),
+      `S4-T3 gallery page1 wrong: ${JSON.stringify(s4gallery1)}`);
+    await client.eval(`document.querySelector('[data-act="ach-next"]').click()`);
+    await sleep(150);
+    const s4gallery2 = await client.eval(`(() => {
+      const cards = [...document.querySelectorAll('.jg-ach-card')];
+      return {
+        count: cards.length,
+        names: cards.map((c) => c.dataset.ach).join(','),
+        commander: cards.find((c) => c.dataset.ach === 'Commander')?.className ?? '',
+        commanderReq: cards.find((c) => c.dataset.ach === 'Commander')?.querySelector('.jg-ach-req').textContent ?? '',
+        scrollPlays: (window.__jellygo.getAudio().playCounts['scroll_right'] ?? 0) > 0,
+      };
+    })()`);
+    assert(
+      s4gallery2.count === 9 && s4gallery2.names.includes('Lucky') && s4gallery2.scrollPlays &&
+      s4gallery2.commander.includes('unlocked') && s4gallery2.commanderReq.includes('30,000'),
+      `S4-T3 gallery page2 wrong: ${JSON.stringify(s4gallery2)}`);
+    await client.screenshot(path.join(SHOT_DIR, 'achievements.png'));
+    console.log('✓ S4-T3 gallery 2 pages (9+9) unlocked vs greyed + scroll sound:', s4gallery1, s4gallery2);
+    await client.eval(`document.querySelector('[data-act="ach-close"]').click()`);
+    await sleep(120);
+    const s4backToPause = await client.eval(`Boolean(document.querySelector('[data-act="toggle-sfx"]'))`);
+    assert(s4backToPause, 'S4-T3 gallery close did not return to pause modal');
+    await client.eval(`document.querySelector('[data-act="resume"]').click()`);
+    await sleep(120);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');

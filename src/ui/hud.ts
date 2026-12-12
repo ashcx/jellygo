@@ -1,3 +1,4 @@
+import { ACHIEVEMENTS } from '../game/achievements';
 import type { GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -29,9 +30,10 @@ export interface HudCallbacks {
   onRestartConfirmClosed: () => void;
   onRestartConfirmed: () => void;
   onButtonHoverSound: () => void;
+  onScrollSound?: (direction: 'left' | 'right') => void;
 }
 
-export type HudModal = 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat' | 'restart';
+export type HudModal = 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat' | 'restart' | 'achievements' | 'ending';
 
 /**
  * Fixed action-button slots in building-local units, from the SWF panels that the original
@@ -109,6 +111,12 @@ export class HudController {
   private portraitGuardEl!: HTMLElement;
   private restartBtnEl!: HTMLButtonElement;
   private restartPopEl!: HTMLElement;
+  private achToastEl!: HTMLElement;
+  private achToastQueue: string[] = [];
+  private achToastTimer: number | null = null;
+  private achToastVisible = '';
+  private achPage = 0;
+  private achievementsReturn: 'pause' | 'levels' | 'none' = 'pause';
 
   private lastRadialKey = '';
   private lastPowerKey = '';
@@ -213,6 +221,10 @@ export class HudController {
         </div>
       </div>
 
+      <div class="jg-ach-toast hidden" role="status">
+        <span class="jg-ach-label">Achievement unlocked</span>
+        <strong class="jg-ach-name"></strong>
+      </div>
       <div class="jg-radial-layer"></div>
       <div class="jg-tooltip hidden"></div>
       <div class="jg-modal-backdrop hidden"></div>
@@ -246,6 +258,7 @@ export class HudController {
     this.portraitGuardEl = this.root.querySelector('.jg-portrait-guard')!;
     this.restartBtnEl = this.root.querySelector('.jg-restart-btn')!;
     this.restartPopEl = this.root.querySelector('.jg-restart-pop')!;
+    this.achToastEl = this.root.querySelector('.jg-ach-toast')!;
 
     this.portraitGuardEl.querySelector('.jg-pg-dismiss')!.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -391,6 +404,9 @@ export class HudController {
       case 'hats':
         this.finishHats();
         return true;
+      case 'achievements':
+        this.closeAchievements();
+        return true;
       case 'restart':
         this.closeRestartConfirm(false);
         return true;
@@ -425,6 +441,114 @@ export class HudController {
 
   public setCurrentHat(hat: string): void {
     this.currentHat = hat;
+  }
+
+  public showAchievementToast(name: string): void {
+    this.achToastQueue.push(name);
+    if (!this.achToastVisible) this.showNextToast();
+  }
+
+  private showNextToast(): void {
+    const name = this.achToastQueue.shift();
+    if (!name) return;
+    this.achToastVisible = name;
+    this.achToastEl.querySelector('.jg-ach-name')!.textContent = name;
+    this.achToastEl.classList.remove('hidden');
+    this.achToastEl.style.opacity = '';
+    window.addEventListener('mousemove', this.onToastMouseMove);
+    if (this.achToastTimer !== null) window.clearTimeout(this.achToastTimer);
+    this.achToastTimer = window.setTimeout(() => this.hideToast(), 6000);
+  }
+
+  private hideToast(): void {
+    this.achToastVisible = '';
+    this.achToastEl.classList.add('hidden');
+    window.removeEventListener('mousemove', this.onToastMouseMove);
+    if (this.achToastTimer !== null) {
+      window.clearTimeout(this.achToastTimer);
+      this.achToastTimer = null;
+    }
+    this.showNextToast();
+  }
+
+  private onToastMouseMove = (e: MouseEvent): void => {
+    const rect = this.achToastEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const near = (e.clientX - cx) ** 2 + (e.clientY - cy) ** 2 < 100 * 100;
+    this.achToastEl.style.opacity = near ? '0.1' : '';
+  };
+
+  public openAchievementsModal(returnTo: 'pause' | 'levels' = 'pause'): void {
+    this.achToastQueue.length = 0;
+    this.hideToast();
+    this.achievementsReturn = returnTo;
+    this.modalOpen = 'achievements';
+    this.modalBackdrop.classList.remove('hidden');
+    const unlocked = new Set(this.save?.state.achievements ?? []);
+    const medal = `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2l2.9 6.26 6.6.57-5 4.36 1.5 6.44L12 16.9l-6 2.73 1.5-6.44-5-4.36 6.6-.57z" fill="currentColor"/>
+      </svg>`;
+    const render = () => {
+      const pageItems = ACHIEVEMENTS.slice(this.achPage * 9, this.achPage * 9 + 9);
+      this.modalBackdrop.innerHTML = `
+        <div class="jg-modal jg-modal-wide jg-ach-modal">
+          <div class="jg-modal-head">
+            <h2>Achievements</h2>
+            <button class="jg-close-btn" data-act="ach-close">✕</button>
+          </div>
+          <div class="jg-ach-grid">
+            ${pageItems
+              .map((def) => {
+                const got = unlocked.has(def.id);
+                return `
+                  <div class="jg-ach-card ${got ? 'unlocked' : 'locked'}" data-ach="${def.id}">
+                    <span class="jg-ach-medal">${medal}</span>
+                    <strong>${def.id}</strong>
+                    <span class="jg-ach-req">${def.requirement}</span>
+                  </div>`;
+              })
+              .join('')}
+          </div>
+          <div class="jg-ach-foot">
+            <button class="jg-tab" data-act="ach-prev" ${this.achPage === 0 ? 'disabled' : ''}>‹</button>
+            <button class="jg-ach-dot ${this.achPage === 0 ? 'active' : ''}" data-act="ach-page0" aria-label="Page 1"></button>
+            <button class="jg-ach-dot ${this.achPage === 1 ? 'active' : ''}" data-act="ach-page1" aria-label="Page 2"></button>
+            <button class="jg-tab" data-act="ach-next" ${this.achPage === 1 ? 'disabled' : ''}>›</button>
+          </div>
+        </div>
+      `;
+      const close = () => this.closeAchievements();
+      this.modalBackdrop.querySelector('[data-act="ach-close"]')!.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        close();
+      });
+      const goPage = (page: number, dir: 'left' | 'right') => {
+        this.achPage = page;
+        this.cb.onScrollSound?.(dir);
+        render();
+      };
+      this.modalBackdrop.querySelector('[data-act="ach-prev"]')?.addEventListener('click', () => goPage(0, 'left'));
+      this.modalBackdrop.querySelector('[data-act="ach-next"]')?.addEventListener('click', () => goPage(1, 'right'));
+      this.modalBackdrop.querySelector('[data-act="ach-page0"]')?.addEventListener('click', () => {
+        if (this.achPage !== 0) goPage(0, 'left');
+      });
+      this.modalBackdrop.querySelector('[data-act="ach-page1"]')?.addEventListener('click', () => {
+        if (this.achPage !== 1) goPage(1, 'right');
+      });
+    };
+    render();
+  }
+
+  private closeAchievements(): void {
+    if (this.achievementsReturn === 'pause' && this.paused) {
+      this.openPauseModal();
+    } else if (this.achievementsReturn === 'levels') {
+      this.openLevelsModal();
+    } else {
+      this.closeModal();
+    }
   }
 
   public updateHint(_mode: InputMode): void {
@@ -963,6 +1087,7 @@ export class HudController {
             <span class="jg-audio-label">MUSIC ON</span>
           </button>
         </div>
+        <button class="jg-pause-foot-btn" data-act="achievements" title="Achievements">Achievements</button>
       </div>
     `;
     this.syncPauseAudioUI();
@@ -986,6 +1111,10 @@ export class HudController {
     this.modalBackdrop.querySelector('[data-act="toggle-music"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
       this.cb.onToggleMusic();
+    });
+    this.modalBackdrop.querySelector('[data-act="achievements"]')!.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.openAchievementsModal('pause');
     });
   }
 
