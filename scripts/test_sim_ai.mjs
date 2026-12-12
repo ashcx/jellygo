@@ -1448,6 +1448,111 @@ function seedCheck(G) {
   return { ok: identical, identical, snapshot0: snapshots[0], snapshot1: snapshots[1] };
 }
 
+function levelStatsProbe(G) {
+  const { sim } = makeSim(G, 'l9', 40001);
+  const byId = (id) => sim.buildingMap.get(id);
+  const a = byId('l9_b2');
+  const lab = byId('l9_b8');
+  const neutralTarget = byId('l9_b4');
+  const freezeTarget = byId('l9_b1');
+  const infectTarget = byId('l9_b3');
+  const captureTarget = byId('l9_b7');
+  const spareEnemy = byId('l9_b10');
+  const hut = byId('l9_b9');
+  for (const b of sim.buildings) {
+    b.baseProduction = 0;
+    b.bonusProduction = 0;
+    b.busyTimer = 0;
+    b.frozen = false;
+    b.infected = false;
+  }
+  a.baseProduction = 10;
+  a.n = 0;
+  for (let i = 0; i < 10; i++) sim.update(0.1);
+  const producedAfterOneSecond = sim.levelStats.jellies_produced;
+  a.baseProduction = 0;
+
+  hut.owner = 'blue';
+  applyCfgTo(G, sim, hut, 'house', 0);
+  hut.n = 100;
+  hut.capacity = 999;
+  const transformed = sim.transformBuilding(hut, 'barracks');
+  hut.capacity = 999;
+  hut.busyTimer = 0;
+
+  lab.n = 999;
+  lab.capacity = 9999;
+  const labUp1 = sim.upgradeBuilding(lab);
+  lab.busyTimer = 0;
+  const labUp2 = sim.upgradeBuilding(lab);
+  lab.busyTimer = 0;
+
+  const hutUpgrades = [];
+  for (let i = 0; i < 4; i++) {
+    hutUpgrades.push(sim.upgradeBuilding(hut));
+    hut.busyTimer = 0;
+    hut.capacity = 999;
+  }
+  hut.baseProduction = 0;
+
+  a.n = 100;
+  a.capacity = 999;
+  const sent = sim.sendTroops(a, neutralTarget, 0.5);
+  stepUntilResolved(sim, 20);
+
+  const fire = (weapon, cost, target) => {
+    lab.labState = 'loaded';
+    lab.labWeapon = weapon;
+    lab.labWeaponCost = cost;
+    lab.n = Math.max(lab.n, cost);
+    lab.busyTimer = 0;
+    return sim.sendTroops(lab, target, 1);
+  };
+  freezeTarget.n = 37;
+  const freezeSpent = fire('freeze', 25, freezeTarget);
+  const infectSpent = fire('infect', 30, infectTarget);
+  captureTarget.n = 20;
+  const captureSpent = fire('capture', 50, captureTarget);
+
+  sim.bonus = {
+    stat: 'speed',
+    add: 50,
+    duration: 80,
+    targetBuildingId: a.id,
+    x: a.x,
+    y: a.y,
+    targetY: a.y,
+    state: 'landing',
+    fallElapsed: 0,
+    fallDuration: 0,
+    landingElapsed: 0,
+    activeOwner: null,
+    remainingTime: 80,
+  };
+  for (let i = 0; i < 72; i++) sim.update(DT);
+
+  return {
+    producedAfterOneSecond,
+    transformed,
+    labUp1,
+    labUp2,
+    hutUpgrades,
+    sent,
+    freezeSpent,
+    infectSpent,
+    captureSpent,
+    stillPlaying: sim.status === 'playing',
+    spareEnemyOwner: spareEnemy.owner,
+    stats: { ...sim.levelStats },
+    snapshot: {
+      upgrades: sim.getSnapshot().upgrades,
+      upgradesCost: sim.getSnapshot().upgradesCost,
+      enemiesKilled: sim.getSnapshot().enemiesKilled,
+      capturedNeutral: sim.getSnapshot().capturedNeutral,
+    },
+  };
+}
+
 function fakeStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
   return {
@@ -1614,6 +1719,8 @@ async function main() {
   console.log(`buildingStrength ${JSON.stringify(strength)}`);
   const saveStore = saveProbe(G);
   console.log(`saveStore ${JSON.stringify(saveStore)}`);
+  const levelStats = levelStatsProbe(G);
+  console.log(`levelStats ${JSON.stringify(levelStats)}`);
   const leadingLab = leadingLabUpgradeProbe(G);
   console.log(`leadingLab l14 ${JSON.stringify(leadingLab)}`);
   const fallingLab = fallingLabFreezeProbe(G);
@@ -1735,6 +1842,45 @@ async function main() {
     if (!voronoi.redMatches || !voronoi.blackMatches || !voronoi.blueMatches || !voronoi.disjoint || voronoi.partitionTotal !== voronoi.neutralTotal) failures.push(`voronoi l21=${JSON.stringify(voronoi)} expected disjoint closest-leader partition of all neutrals`);
     if (!voronoi.frozenAfterRecolor || !voronoi.matchesLevelStartAfterRecolor || !voronoi.recolorWouldChange) failures.push(`voronoi freeze=${JSON.stringify(voronoi)} expected partition frozen at first computation (AS3 class_178 cache) despite leader recoloring and elapsed time, still matching level-start owners, where recomputation from current owners would differ`);
     if (!strength.allMatch) failures.push(`buildingStrength=${JSON.stringify(strength)} expected AS3 formula from buildings.json (neutral n*def, else min(cap,n+prod*5)*def)`);
+    if (
+      !(
+        levelStats.producedAfterOneSecond === 10 &&
+        levelStats.transformed &&
+        levelStats.labUp1 &&
+        levelStats.labUp2 &&
+        levelStats.hutUpgrades.every(Boolean) &&
+        levelStats.sent === 50 &&
+        levelStats.freezeSpent === 25 &&
+        levelStats.infectSpent === 30 &&
+        levelStats.captureSpent === 50 &&
+        levelStats.stillPlaying &&
+        levelStats.spareEnemyOwner === 'red' &&
+        levelStats.stats.created_barracks === 1 &&
+        levelStats.stats.created_forts === 0 &&
+        levelStats.stats.created_labs === 0 &&
+        levelStats.stats.upgrades === 7 &&
+        levelStats.stats.upgrades_cost === 105 &&
+        levelStats.stats.jellies_produced === 10 &&
+        levelStats.stats.jellies_killed === 67 &&
+        levelStats.stats.jellies_killed_fort === 0 &&
+        levelStats.stats.lab_freezes === 1 &&
+        levelStats.stats.lab_captures === 1 &&
+        levelStats.stats.lab_infects === 1 &&
+        levelStats.stats.bonuses === 1 &&
+        levelStats.stats.captured_neutral === 1 &&
+        levelStats.stats.captured_total === 1 &&
+        levelStats.stats.maxed_barracks === 1 &&
+        levelStats.stats.maxed_forts === 0 &&
+        levelStats.stats.maxed_labs === 1 &&
+        levelStats.stats.moves === 1 &&
+        levelStats.snapshot.upgrades === 7 &&
+        levelStats.snapshot.upgradesCost === 105 &&
+        levelStats.snapshot.enemiesKilled === 67 &&
+        levelStats.snapshot.capturedNeutral === 1
+      )
+    ) {
+      failures.push(`levelStats=${JSON.stringify(levelStats)} expected hand-derived literals: produced 10 (10/s for 1s), transform barracks cost 5, lab upgrades 15+20, barracks upgrades 5+10+20+30 -> upgrades 7 cost 105, kills 10 assault defenders + 37 freeze + 20 capture = 67, moves 1, captured_neutral/total 1, maxed barracks/lab 1, bonuses 1`);
+    }
     if (
       !(
         saveStore.afterMig.bestStars.l1 === 3 &&

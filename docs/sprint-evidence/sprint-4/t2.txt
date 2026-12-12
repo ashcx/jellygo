@@ -1,0 +1,4 @@
+levelStats {"producedAfterOneSecond":10,"transformed":true,"labUp1":true,"labUp2":true,"hutUpgrades":[true,true,true,true],"sent":50,"freezeSpent":25,"infectSpent":30,"captureSpent":50,"stillPlaying":true,"spareEnemyOwner":"red","stats":{"created_barracks":1,"created_forts":0,"created_labs":0,"upgrades":7,"upgrades_cost":105,"jellies_produced":10,"jellies_killed":67,"jellies_killed_fort":0,"lab_freezes":1,"lab_captures":1,"lab_infects":1,"bonuses":1,"captured_neutral":1,"captured_total":1,"maxed_barracks":1,"maxed_forts":0,"maxed_labs":1,"moves":1},"snapshot":{"upgrades":7,"upgradesCost":105,"enemiesKilled":67,"capturedNeutral":1}}
+commands:
+- npx tsc --noEmit -> exit 0
+- npm run test:sim -> levelStats suite green, test:sim ok (full output in session log)
