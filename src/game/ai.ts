@@ -1075,12 +1075,10 @@ export class AIManager {
   private readonly rng: Rng;
   private readonly bots: BaseBot[] = [];
   private voronoiCache: Map<FactionColor, BuildingEntity[]> | null = null;
-  private voronoiStamp = Number.NaN;
 
   public getClosestNeutralBuildings(color: FactionColor): BuildingEntity[] {
-    if (!this.voronoiCache || this.voronoiStamp !== this.sim.elapsedTime) {
+    if (!this.voronoiCache) {
       this.voronoiCache = voronoiPartition(this.sim.buildings);
-      this.voronoiStamp = this.sim.elapsedTime;
     }
     return [...(this.voronoiCache.get(color) ?? [])];
   }
