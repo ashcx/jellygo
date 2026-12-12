@@ -1,9 +1,9 @@
 ---
 sprint: 4
 name: save-progression
-status: not-started
+status: in-progress
 tier: L
-detail: outline
+detail: full
 depends_on: [1, 2]
 pr: ""
 ---
@@ -12,54 +12,82 @@ pr: ""
 
 ## Goal
 
-Persistent campaign state matches the original (`class_27/46/53`): versioned save with
-migration, lifetime stats driving all 18 achievements, unlockable hats, sequential level
-progression with skip tokens and an ending screen — but **sandbox-unlocked by default**
-(user decision 4): everything is playable/selectable unless the player opts into gating.
+Persistent campaign state matches the original (`class_27/46/53`): a versioned save with
+legacy migration, lifetime stats driving all 18 achievements, achievement-gated hats,
+sequential level progression with skip tokens and an ending screen — with
+**sandbox-unlocked as the default** (user decision 4): everything playable/selectable
+unless the player opts into gating. Earned stars/achievements are always tracked honestly.
 
 ## Entry criteria
 
-- [ ] Sprints 1–2 verified (exact counters available: kills, upgrades cost, lab uses, captures, fort kills).
-- [ ] `SaveStateV2` schema sketched in orchestration Contracts; legacy keys inventoried (`jellygo_stars_v1`, `jg_sfx`, `jg_music`, unpersisted hat).
+- [ ] Sprints 1–2 verified at stack head (exact sim counters available; achievement/dialog/restar​t sounds extracted).
+- [ ] Legacy keys inventoried: `jellygo_stars_v1` (hud), `jg_sfx`, `jg_music` (audio); hat currently unpersisted.
+- [ ] Baseline recorded: `docs/sprint-evidence/sprint-4/baseline.txt` (fresh-profile boot: hat lost on reload, all levels open, no achievements UI).
 
 ## Depends on
 
-Sprint 1 (accurate stat counters), Sprint 2 (achievement/dialog sounds extracted).
+Sprint 1 (accurate counters), Sprint 2 (sounds). Sprint 3 AI (for winnability timings) already at head.
 
 ## Tasks
 
-- [ ] **S4-T1 — `save.ts`: versioned store, migration, sandbox flag** (route: feature)
-  - Freeze `SaveStateV2 {version, topScores, bestStars, lifetimeStats, achievements, hat, newHats, sandboxUnlock=true, skipped[], storySeen, totalScore derived}`; migrate legacy keys once; corrupt/quota `localStorage` → defaults with 0 uncaught errors; `resetProgress()`; hat persists across reload (quick win lands first in this sprint). Boundary-validated parsing (`boundary-discipline`).
-- [ ] **S4-T2 — Lifetime counters and 18 achievements with toast + gallery** (route: feature)
-  - Declarative table from `class_48/class_53`: 12 cumulative (bonuses 3/Lucky, created barracks 30/Builder, forts 5/Defender, labs 10/Scientist, captured neutral 70/Conqueror, captured total 300/Warrior, freezes 10/Ice age, captures 20/Capturer, infects 15/Pandemic, produced 30000/Commander, fort kills 1000/Marksman, upgrades cost 5000/Architect), 3 per-level maxed (Factory/Stronghold/Mass destruction), 3 campaign (Student `l10`, King `l45`, Hero `l75`). Queued toast (pointer-events none, fade near cursor on mouse), 2-page gallery modal from pause + level select, `achievement` sound.
-- [ ] **S4-T3 — Hats: 4 standard + 12 gated, sandbox override** (route: feature)
-  - Standard: horns/angel/emo/fbi (`class_54.const_103`); gated mapping `const_31` (student→Student, headband→Marksman, gentleman→Architect, viking→Warrior, comrad→Commander, pirate→Capturer, king→King, napoleon→Conqueror, america→Builder, wizard→Scientist, cowboy→Lucky, helmet→Defender). Locked hats show silhouette + exact requirement text; with `sandboxUnlock` on (default) all are selectable and requirement text still shows. "New Hats!" badge on victory + level select until hats modal opened. Boss `boss_pirate` remains bot-only.
-- [ ] **S4-T4 — Level select: progression, total score, native previews** (route: feature)
-  - 5 pages × 15; sequential unlock (`l1` or previous completed/skipped) applies **only when sandboxUnlock is off**; total score = sum of top scores; current-level marker; hover preview rebuilt natively as a canvas/SVG mini-map from `levels.json` building positions/colors (efficient native alternative per decision 3; not the 75 extracted screenshots). Locked state (when gating on) shows lock + greyed mini-map.
-- [ ] **S4-T5 — Skip tokens and ending screen** (route: feature)
-  - 5 skip tokens (`class_27.const_95`): pause/defeat Skip removes current level from progression (no score/stars), forbidden on `l45`, `l75`, final, and already-completed levels; beating a skipped level refunds its token and clears the skip. Beating `l45` or `l75` opens the ending modal with lifetime stats (`class_25` fields) before returning to level select.
+- [ ] **S4-T1 — `save.ts`: versioned store, migration, sandbox flag, hat persistence** (route: feature)
+  - Files: `src/game/save.ts` (new), `src/game/types.ts`, `src/main.ts`, `src/ui/hud.ts`, `src/game/audio.ts` (may write); `scripts/test_sim_ai.mjs` (may write)
+  - Shape: freeze `SaveStateV2 {version:2, topScores:Record<string,number>, bestStars:Record<string,number>, lifetime: LifetimeStats, achievements:string[], hat:string, newHats:boolean, sandboxUnlock:true, skipped:string[], storySeen:boolean}` in this task before consumers. Pure store module with injected storage adapter (`{getItem,setItem}`; default localStorage) so node tests run it DOM-free. Migration: `jellygo_stars_v1`→bestStars (topScores derived only where stars exist: store stars, score stays 0 until beaten — do not fabricate scores), `jg_sfx/jg_music` read through same adapter at boot then written into v2 on next save (legacy keys left intact). Corrupt JSON / throwing storage → defaults, `onError` callback counted, never throws. `resetProgress()` clears to defaults (keeps audio prefs). Persistence triggers: hat change, level end (victory/defeat recorded by T2 wiring), achievement unlock, sandbox toggle, skip use/refund. Hat from save applied at boot (fixes reload loss).
+  - Accept: **Given** legacy `jellygo_stars_v1={l1:3,l9:2}` and `jg_sfx=0`, **when** the store loads, **then** bestStars carried over, sfx disabled, sandboxUnlock===true, and a subsequent save writes parseable v2; **given** corrupt `jellygo_save_v2='{broken'`, **when** boot runs, **then** defaults load with 0 uncaught errors; **given** hat set to `king` then page reload, **then** blue buildings wear king.
+  - Verify: `npm run test:sim` → save suite green (migration/corrupt/quota-throwing fake storage/reset); `node scripts/verify_browser.mjs` → reload-persistence scenario green.
+  - Evidence: `docs/sprint-evidence/sprint-4/t1.txt`
+- [ ] **S4-T2 — Sim lifetime counters (`levelStats`)** (route: feature)
+  - Files: `src/game/simulation.ts`, `src/game/types.ts`, `scripts/test_sim_ai.mjs` (may write)
+  - Shape: add `levelStats` to `GameSimulation` mirroring AS3 `class_46` fields for player-blue attribution exactly as `class_53`: `created_barracks/forts/labs` (transform by blue), `upgrades`, `upgrades_cost` (existing counters move here; snapshot keeps exposing them), `jellies_produced` (sum of production gains credited in `updateProduction` for blue buildings only — note AS3 counts produced via `var_286` on any blue building incl. overflow-clamped amounts actually added), `jellies_killed` (existing `enemiesKilled` semantics from Sprint 1 — single source, no double count), `jellies_killed_fort` (existing), `lab_freezes/lab_captures/lab_infects` (blue lab fires), `bonuses` (blue bonus activations, once per bonus), `captured_neutral`, `captured_total` (blue captures of non-neutral), `maxed_barracks/forts/labs` (blue upgrades reaching max level, per-level), `moves` (blue unit launches). Counters increment at the source inside sim methods; events unchanged.
+  - Accept: **Given** a scripted `l9` sequence (transform house→barracks, upgrade to max on lab, freeze+capture+infect fires, bonus activation), **when** `levelStats` is read, **then** each counter equals the hand-derived AS3 expectation in the test (literals from setup, not from sim helpers).
+  - Verify: `npm run test:sim` → counters suite green.
+  - Evidence: `docs/sprint-evidence/sprint-4/t2.txt`
+- [ ] **S4-T3 — Achievements: declarative table, live evaluation, toast + gallery** (route: feature)
+  - Files: `src/game/achievements.ts` (new), `src/game/save.ts`, `src/main.ts`, `src/ui/hud.ts`, `src/ui/styles.css`, `scripts/test_sim_ai.mjs`, `scripts/verify_browser.mjs` (may write)
+  - Shape: declarative `ACHIEVEMENTS` table (id name, kind cumulative|perLevel|campaign, threshold, hatId?) encoding all 18 from `class_48/class_53`: cumulative (bonuses 3 Lucky, created_barracks 30 Builder, created_forts 5 Defender, created_labs 10 Scientist, captured_neutral 70 Conqueror, captured_total 300 Warrior, lab_freezes 10 Ice age, lab_captures 20 Capturer, lab_infects 15 Pandemic, jellies_produced 30000 Commander, jellies_killed_fort 1000 Marksman, upgrades_cost 5000 Architect), per-level maxed (Factory 5 barracks, Stronghold 3 forts, Mass destruction 2 labs in one level), campaign (Student beat l10, King beat l45, Hero beat l75). Evaluation: main diffs sim `levelStats` per frame into save lifetime (perLevel kinds evaluated per level), crossing a threshold appends achievement + sets newHats if mapped hat, persists immediately, queues toast. Toast: bottom-left card, `pointer-events:none`, fades to 0.1 alpha within 100px of mouse (mouse only), `achievement` sound, queue shifts after 6s. Gallery: 2-page modal (9+9) from pause menu button and level-select button, unlocked full-color vs greyed with requirement text, page dots/arrows (`scroll` sounds).
+  - Accept: **Given** lifetime `jellies_produced` at 29999 then a +1 production tick, **when** the frame processes, **then** Commander unlocks exactly once, toast shows, save persists it across reload, and re-crossing does not re-toast; **given** `l10` victory, **then** Student unlocks and `student` hat becomes available (T4).
+  - Verify: `npm run test:sim` → predicate suite green for all 18 (boundaries ±1); `node scripts/verify_browser.mjs` → toast + gallery scenario green at phone size (no overlap with thumb controls).
+  - Evidence: `docs/sprint-evidence/sprint-4/t3.txt`, `docs/sprint-evidence/sprint-4/achievements.png`
+- [ ] **S4-T4 — Hats: gated UI with sandbox override and New-Hats badge** (route: feature)
+  - Files: `src/ui/hud.ts`, `src/ui/styles.css`, `src/game/save.ts`, `src/main.ts`, `scripts/verify_browser.mjs` (may write)
+  - Shape: HAT_LIST gains requirement metadata from `class_54.const_31`: 4 standard (horns, angel, emo, fbi) always available; 12 gated hats locked visuals (desaturated silhouette via CSS filter on same SVG) + exact requirement text (`Please, unlock the 'X' achievement.` / `The achievement 'X' is unlocked.` / `Standard hat.` / `No hat.` per `class_105` copy). With `sandboxUnlock===true` (default) gated hats are selectable (requirement text still shown); turning sandbox off re-locks unachieved hats (equipped locked hat stays equipped until changed — AS3 select disabled only). `newHats` badge: victory hats button pulse + level-select hats button dot until hats modal opened, then cleared+persisted. Pause settings row gains "Unlock All (sandbox)" toggle reflecting/persisting the flag without touching earned data.
+  - Accept: **Given** fresh save with sandbox off, **when** hats modal opens, **then** `king` shows locked + King requirement and cannot be selected; **given** sandbox on (default), **then** king selectable, requirement still displayed; **given** Student unlocked then victory, **then** New-Hats badge shows on victory hats button and clears after opening hats.
+  - Verify: `node scripts/verify_browser.mjs` → hat gating/sandbox/badge scenarios green at desktop + phone; captures inspected.
+  - Evidence: `docs/sprint-evidence/sprint-4/t4.txt`, `docs/sprint-evidence/sprint-4/hats-locked-unlocked.png`
+- [ ] **S4-T5 — Level select: progression, total score, native mini-map previews** (route: feature)
+  - Files: `src/ui/hud.ts`, `src/ui/styles.css`, `src/game/save.ts`, `src/main.ts`, `scripts/verify_browser.mjs` (may write)
+  - Shape: replace current slice/all tabs with AS3 structure: 5 pages × 15, page arrows/dots, current-level marker (next-uncompleted), total score = Σ topScores displayed, stars from save (skipped levels show no stars). Locking (`method_165`: `l1` or previous completed-or-skipped) applies **only when sandboxUnlock is off**; on: all enabled. Locked (gating on) entries disabled with lock affordance and error sound on click (AS3 `button.error`). Hover/focus preview: native canvas mini-map drawn from `levels.json` (building dots colored by owner at level coords, walls as lines) — no screenshot extraction (decision 3). `?level=` deep link and `story` exclusion from grid preserved.
+  - Accept: **Given** sandbox off and only `l1` beaten, **when** level select opens, **then** `l2` enabled, `l3+` disabled with lock; **given** sandbox on, **then** all 75 enabled; **given** topScores {l1:125,l2:56}, **then** total reads 181; **given** hover `l75`, **then** mini-map shows boss dot top-right black + blue dots bottom.
+  - Verify: `node scripts/verify_browser.mjs` → progression/preview scenarios green both sandbox modes; captures at desktop + phone.
+  - Evidence: `docs/sprint-evidence/sprint-4/t5.txt`, `docs/sprint-evidence/sprint-4/levelselect.png`
+- [ ] **S4-T6 — Skip tokens and ending screen** (route: feature)
+  - Files: `src/ui/hud.ts`, `src/ui/styles.css`, `src/game/save.ts`, `src/main.ts`, `scripts/test_sim_ai.mjs`, `scripts/verify_browser.mjs` (may write)
+  - Shape: 5 skip tokens persisted (`skipped[]` is source of truth; tokens = 5 − skipped.length with refund on later victory removing the entry — AS3 `class_27.method_197/228`). Skip button in pause and defeat modals with remaining count; hidden/disabled on `l45`, `l75`, `story`, and already-completed levels; using it marks current level skipped (no score/stars recorded), advances to next unlocked level (`name_10` logic: next chained level, else first skipped, else first uncompleted). Ending: victory on `l45` or `l75` first transitions to ending modal (17 lifetime stats list per `class_46` fields incl. totals, time, score) with close button, then level select/next as AS3 `class_25` routing; subsequent beats of same level show normal victory only.
+  - Accept: **Given** fresh save, **when** skipping `l11` from pause, **then** tokens 5→4, `l12` unlocks, `l11` shows skipped/no stars; **when** `l11` is later beaten, **then** token refunds to 5 and stars recorded; **given** `l45` pause, **then** no skip button; **given** first `l45` victory, **then** ending modal lists lifetime stats before level select.
+  - Verify: `npm run test:sim` → skip/refund/ending-trigger predicate suite green; `node scripts/verify_browser.mjs` → skip + ending scenarios green at phone size.
+  - Evidence: `docs/sprint-evidence/sprint-4/t6.txt`, `docs/sprint-evidence/sprint-4/ending.png`
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence once expanded to full detail at entry; Log entries per task.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in evidence.
-- [ ] Real surface driven: migration, corrupt-save boot, locked/unlocked hats, skip+refund, ending modal captures at desktop + phone landscape/portrait.
-- [ ] Contracts preserved: legacy keys migrated, never deleted silently; sandbox flag is a pure read-time display gate (toggling never mutates earned stars/achievements).
+- [ ] Every task ticked with evidence, and the Log has an entry for each.
+- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-4/checks.txt`.
+- [ ] Real surface driven: migration, corrupt-save boot, locked/unlocked hats, skip+refund, ending modal captures inspected at desktop + phone landscape/portrait; 0 console errors.
+- [ ] Contracts preserved: legacy keys migrated, never deleted silently; `sandboxUnlock` is a pure display/selection gate — toggling never mutates earned stars, scores, or achievements (asserted in tests). `SaveStateV2` frozen in T1 and recorded in orchestration Contracts before T3–T6 consumers.
 - [ ] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed, `docs/sprint-evidence/sprint-4/interrogate.md` saved with a verdict.
-- [ ] Swarm live lanes passed (corrupt/quota storage fuzz, rapid modal navigation, skip/refund races).
+- [ ] Swarm live lanes passed (corrupt/quota storage fuzz, rapid modal navigation, skip/refund races, achievement-toast overlap at 852×393).
 - [ ] PR: none opened (local-only). Local branch `sprint-4-save-progression` recorded as the PR stand-in.
 
 ## Out of scope
 
-Tutorial scripting and title/story flow screens (Sprint 5), hosted leaderboards/Kongregate (dead platform), cloud sync.
+Tutorial scripting and title/story flow (Sprint 5 consumes `storySeen`), hosted leaderboards/Kongregate, cloud sync, hat *art* changes.
 
 ## References
 
-AS3: `class_27.as` (save fields, `method_197` skip rules, `method_165` unlocks, `method_247` next-level), `class_53.as` (counters/thresholds), `class_48.as` (18 names), `class_54.as` (hat tables), `class_105` (hats UI copy), `class_25` (ending), `class_32` (level select). Decision 4 (sandbox default) in `Todo/attention.md`.
+AS3: `class_27.as` (save fields, `method_197/228/165/247/name_10`, topScores), `class_53.as` (counters/thresholds, `method_74` crossing rule), `class_48.as` (18 names), `class_54.as` (hat tables, `const_31/103`), `class_105` (hats UI copy), `class_123` (achievements gallery), `class_111` (toast mouse-fade), `class_25` (ending), `class_32` (level select). Decision 4 (sandbox default) in `Todo/attention.md`.
 
 ## Log
 
-### 2026-12-13 — Planning (outline)
+### 2026-12-13 — Expansion to full detail (coordinator)
 
-Tier L: introduces the first persisted data schema and migration. Expand to full detail at entry; freeze `SaveStateV2` in T1 before consumers.
+Expanded from outline at sprint entry, grounded in current `hud.ts` (stars-only storage, all-open level modal, ungated hats) and Sprint 1–2 counters/sounds. Tier L: first persisted schema + migration in the program.
