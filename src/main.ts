@@ -101,6 +101,7 @@ async function boot(): Promise<void> {
       restartConfirmOpen = true;
       paused = true;
       hud.setPaused(true);
+      audio.play('restart_message', 0.6);
     },
     onRestartConfirmClosed: () => {
       restartConfirmOpen = false;
@@ -191,6 +192,7 @@ async function boot(): Promise<void> {
     hud.attachSimulation(sim);
     hud.setPaused(false);
     hud.setSpeed(speed);
+    audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
   }
 
   const onResize = () => {
@@ -280,6 +282,7 @@ async function boot(): Promise<void> {
         sim.events.length = 0;
       }
     }
+    audio.setMusicPaused(paused || restartConfirmOpen);
     renderer.update(rawDt, input.getPreviewState());
     hud.updateFrame(sim.getSnapshot());
 
@@ -306,7 +309,7 @@ async function boot(): Promise<void> {
     loadLevel,
     setPlayerHat,
     getSim: () => sim,
-    getAudio: () => audio,
+    getAudio: () => audio.getDebugState(),
     getInput: () => input,
     getRenderer: () => renderer,
     getPerfStats,

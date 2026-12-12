@@ -54,7 +54,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
   - Accept: **Given** mid-game `l16`, **when** restart is triggered, **then** a Yes/No appears and the sim is paused; **when** No is chosen, **then** elapsed time and troop counts are unchanged; **when** Yes is chosen, **then** the level reloads fresh.
   - Verify: `node scripts/verify_browser.mjs` → confirm-flow assertions green at desktop + phone; screenshot shows popover clear of the power bar.
   - Evidence: `docs/sprint-evidence/sprint-2/t4.txt`, `docs/sprint-evidence/sprint-2/restart-confirm.png`
-- [ ] **S2-T5 — Extract the 18 missing sounds; music rotation/duck/fades** (route: feature)
+- [x] **S2-T5 — Extract the 18 missing sounds; music rotation/duck/fades** (route: feature)
   - Files: `scripts/prepare_assets.py`, `public/assets/sounds/`, `src/game/audio.ts`, `src/main.ts`, `scripts/verify_browser.mjs` (may write)
   - Shape: extend `SOUND_MAP` with the 18 named unmapped SWF sounds (scroll L/R, building over/rejoice/help1/help2, dialog show/hide, button error/paper over/paper down, menu, level screen, story music, restart message, result tick, achievement, good) — 47 named total, logo sound excluded. Music track = `((levelIndex-1)%3)+1` with fade-in; pause ducks to 0.5×; victory fades 0.7s, defeat stops; `resetLevelAudio` stops charging loop. Expose `window.__jellygo.getAudio()` (test surface for T5/T6 assertions; private fields stay private).
   - Accept: **Given** `l2`, **when** the level loads after a gesture, **then** `music2.mp3` plays; **given** pause, **then** music gain is 0.5× and charging pauses; **given** victory, **then** music fades out over 0.7s.
@@ -101,6 +101,9 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — S2-T5 sound extraction and music
+Status: done. `SOUND_MAP` extended with the 18 named unmapped SWF sounds (47 total, logo excluded); `python3 scripts/prepare_assets.py` prepared 47 files with no churn to existing assets. Music track `((levelIndex-1)%3)+1` (story → story_music), fade-in, pause duck 0.5×, victory 0.7s fade-out, defeat stop; `getAudio()` returns the debug-state snapshot. Verify: browser exit 0, 0 failed requests, track/duck/fade assertions green. Evidence: `docs/sprint-evidence/sprint-2/t5.txt`. Next: S2-T6.
 
 ### 2026-12-13 — S2-T4 restart confirm
 Status: done. Quick-restart button and R open the anchored Yes/No popover with the sim paused; Yes reloads, No/Escape/outside dismisses. Pause-menu/victory/defeat restart stays immediate (explicit menu choices; AS3 confirm is wired to quick_restart_btn only). Deliberate driver change per decision 2: the new S2-T4 block is the first restart scenario (none existed). Verify: browser exit 0 at desktop (R entry) and phone (button entry); `restart-confirm.png` inspected, popover clear of the power bar. Evidence: `docs/sprint-evidence/sprint-2/t4.txt`. Next: S2-T5.
