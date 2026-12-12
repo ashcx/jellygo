@@ -1,0 +1,14 @@
+S2-T6 leak-proof charging loop and event-sound hygiene
+
+Commands: npx tsc --noEmit (0); npm run test:sim (ok, see friendlyHit); npm run build (ok);
+JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-2 node scripts/verify_browser.mjs (exit 0)
+Design: counter bookkeeping deleted; `SoundManager.update(sim, paused)` runs every ticker frame and derives shouldCharge from lab charging state + playing + not paused, starting/stopping the single loop idempotently (level change resets via resetLevelAudio and the new sim). Identical SFX debounced 70ms. `btn_over` on HUD hover (pointerover delegation in HudController), `building_over` on mouse building hover.
+Sim fix: `resolveUnitArrival` checks the friendly branch before pushing the `hit` event.
+friendlyHit {"friendlyHits":0,"friendlyGain":20,"friendlySent":20,"enemyHits":1} (scripts/test_sim_ai.mjs strict probe; friendly case on l9, enemy control on l1)
+✓ S2-T6 btn_over plays on HUD button hover
+✓ S2-T6 building_over plays on mouse building hover
+✓ S2-T6 charging loop running; weapon switch keeps exactly one source (chargingStarts unchanged across atomic unload+start)
+✓ S2-T6 pause stops charging loop; resume restarts it while still charging
+✓ S2-T6 20 rapid unload/start cycles keep a single charging source (no restarts)
+✓ S2-T6 loop stops when loaded; fire leaves chargingSource null; level change clears the loop
+Driver note: S2-T5 victory-fade assertion now polls for the volume ramp instead of a fixed 250ms read (interval throttling under headless load made the fixed read flaky; failure was in the check, not the fade, which completed).

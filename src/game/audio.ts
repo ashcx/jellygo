@@ -1,3 +1,4 @@
+import type { GameSimulation } from './simulation';
 import type { SimEvent } from './types';
 
 const SFX_FILES = [
@@ -61,7 +62,8 @@ export class SoundManager {
   private musicFadeTimer: number | null = null;
   private musicFadeToken = 0;
   private chargingSource: AudioBufferSourceNode | null = null;
-  private chargingCount = 0;
+  private chargingStarts = 0;
+  private lastPlayAt = new Map<string, number>();
   private unlocked = false;
 
   public sfxEnabled = localStorage.getItem('jg_sfx') !== '0';
@@ -105,6 +107,10 @@ export class SoundManager {
 
   public play(name: SfxName, volume = 0.65): void {
     if (!this.sfxEnabled) return;
+    const now = performance.now();
+    const last = this.lastPlayAt.get(name) ?? -Infinity;
+    if (now - last < 70) return;
+    this.lastPlayAt.set(name, now);
     this.playCounts.set(name, (this.playCounts.get(name) ?? 0) + 1);
     if (!this.ctx) return;
     const buf = this.buffers.get(name);
@@ -211,6 +217,7 @@ export class SoundManager {
       musicDucked: this.musicDucked,
       charging: Boolean(this.chargingSource),
       chargingSource: this.chargingSource,
+      chargingStarts: this.chargingStarts,
       loadedSounds: this.buffers.size,
       errorPlays: this.playCounts.get('error') ?? 0,
       playCounts: Object.fromEntries(this.playCounts),
@@ -231,8 +238,19 @@ export class SoundManager {
   }
 
   public resetLevelAudio(): void {
-    this.chargingCount = 0;
     this.stopChargingLoop();
+  }
+
+  public update(sim: GameSimulation, paused: boolean): void {
+    const shouldCharge =
+      !paused &&
+      sim.status === 'playing' &&
+      sim.buildings.some((b) => b.type === 'lab' && b.labState === 'charging');
+    if (shouldCharge) {
+      this.startChargingLoop();
+    } else {
+      this.stopChargingLoop();
+    }
   }
 
   private startChargingLoop(): void {
@@ -249,6 +267,7 @@ export class SoundManager {
       gain.connect(this.ctx.destination);
       src.start();
       this.chargingSource = src;
+      this.chargingStarts++;
     } catch {
       // ignore
     }
@@ -293,17 +312,11 @@ export class SoundManager {
         break;
       case 'weapon_started':
         this.play('weapon_started', 0.6);
-        this.chargingCount++;
-        this.startChargingLoop();
         break;
       case 'weapon_loaded':
-        this.chargingCount = Math.max(0, this.chargingCount - 1);
-        if (this.chargingCount === 0) this.stopChargingLoop();
         this.play('weapon_loaded', 0.7);
         break;
       case 'weapon_unloaded':
-        this.chargingCount = Math.max(0, this.chargingCount - 1);
-        if (this.chargingCount === 0) this.stopChargingLoop();
         this.play('weapon_unloaded', 0.5);
         break;
       case 'weapon_fired':

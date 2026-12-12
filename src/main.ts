@@ -71,6 +71,9 @@ async function boot(): Promise<void> {
     },
     onHoverChanged: (hovered) => {
       hud?.updateTooltip(hovered);
+      if (hovered && input.lastInputMode === 'mouse') {
+        audio.play('building_over', 0.3);
+      }
     },
     onInputModeChanged: (mode) => {
       hud?.updateHint(mode);
@@ -127,6 +130,7 @@ async function boot(): Promise<void> {
     onTransformBuilding: (b, t) => handleTransform(b, t),
     onLabWeapon: (b, w) => handleLabWeapon(b, w),
     onButtonSound: () => audio.play('btn_down', 0.4),
+    onButtonHoverSound: () => audio.play('btn_over', 0.35),
   });
 
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
@@ -283,6 +287,7 @@ async function boot(): Promise<void> {
       }
     }
     audio.setMusicPaused(paused || restartConfirmOpen);
+    audio.update(sim, paused || restartConfirmOpen);
     renderer.update(rawDt, input.getPreviewState());
     hud.updateFrame(sim.getSnapshot());
 

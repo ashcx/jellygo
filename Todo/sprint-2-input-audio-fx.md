@@ -60,7 +60,7 @@ Sprint 1 (sim contracts, `canTransformNow`, bonus/burst states).
   - Accept: **Given** `l2`, **when** the level loads after a gesture, **then** `music2.mp3` plays; **given** pause, **then** music gain is 0.5× and charging pauses; **given** victory, **then** music fades out over 0.7s.
   - Verify: `python3 scripts/prepare_assets.py` → 47 mp3s present; `node scripts/verify_browser.mjs` → 0 failed requests and audio-state assertions (track per level, duck on pause) green.
   - Evidence: `docs/sprint-evidence/sprint-2/t5.txt`
-- [ ] **S2-T6 — Leak-proof charging loop and event-sound hygiene** (route: bug-fix, strongest)
+- [x] **S2-T6 — Leak-proof charging loop and event-sound hygiene** (route: bug-fix, strongest)
   - Files: `src/game/audio.ts`, `src/game/simulation.ts`, `src/main.ts`, `scripts/verify_browser.mjs`, `scripts/test_sim_ai.mjs` (may write)
   - Shape: delete counter bookkeeping; add `SoundManager.update(sim, paused)` called every ticker frame from `main.ts` (today `audio.ts` only receives events) deriving `shouldCharge = sim.buildings.some(b => b.type==='lab' && b.labState==='charging') && !paused && status==='playing'` and starting/stopping the loop to match (idempotent), including level-change reset. Move friendly-reinforcement check before the `hit` event in `resolveUnitArrival` so reinforcements never play fight sounds. Debounce identical SFX ~70ms; wire `btn_over` on HUD hover and `building_over` on mouse hover.
   - Accept: **Given** charge → switch weapon → pause → resume → fire on `l9`, **when** audio state is inspected, **then** exactly one charging source runs while charging and zero after fire/pause, across 20 rapid cycles; **given** friendly reinforcement, **then** no fight sound plays.
@@ -101,6 +101,9 @@ Tier L: touches user-facing interaction and the audio engine surface; swarm lane
 ### 2026-12-13 — Plan interrogate
 
 Interrogate fixes applied at planning: verify_browser.mjs authorized in T1/T3/T4/T5/T6/T7 (new restart scenario authored in T4, none existed); T5 adds getAudio() test surface; T6 adds SoundManager.update wiring in main.ts.
+
+### 2026-12-13 — S2-T6 charging loop and sound hygiene
+Status: done. Charging state is derived every ticker frame (`SoundManager.update(sim, paused)`), counter deleted; friendly arrivals no longer emit `hit`; identical SFX debounced 70ms; `btn_over`/`building_over` wired on HUD/mouse hover. Verify: `test:sim` strict probe green (friendly 0 hits with gain=sent, enemy control hits ≥1); browser exit 0 covering charge → switch → pause → resume → 20 rapid cycles → loaded → fire → level change with `chargingSource` null at the end. Evidence: `docs/sprint-evidence/sprint-2/t6.txt`. Next: S2-T7.
 
 ### 2026-12-13 — S2-T5 sound extraction and music
 Status: done. `SOUND_MAP` extended with the 18 named unmapped SWF sounds (47 total, logo excluded); `python3 scripts/prepare_assets.py` prepared 47 files with no churn to existing assets. Music track `((levelIndex-1)%3)+1` (story → story_music), fade-in, pause duck 0.5×, victory 0.7s fade-out, defeat stop; `getAudio()` returns the debug-state snapshot. Verify: browser exit 0, 0 failed requests, track/duck/fade assertions green. Evidence: `docs/sprint-evidence/sprint-2/t5.txt`. Next: S2-T6.
