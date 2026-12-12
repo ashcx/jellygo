@@ -1921,24 +1921,28 @@ async function main() {
       `S4-fix pipelined triple skip must burn exactly 1 token and advance one level: ${JSON.stringify(raceSkip)}`);
     console.log('✓ S4-fix pipelined triple skip: exactly 1 token burned, one level advanced:', raceSkip);
 
+    const pauseVisible = `(() => {
+      const backdrop = document.querySelector('.jg-modal-backdrop');
+      return Boolean(backdrop && !backdrop.classList.contains('hidden') && document.querySelector('.jg-pause-card'));
+    })()`;
     const pauseDuringLoad = await client.eval(`(() => {
       void window.__jellygo.loadLevel('l4');
       document.querySelector('.jg-pause-btn').click();
-      return Boolean(document.querySelector('.jg-pause-card'));
+      return ${pauseVisible};
     })()`);
     await sleep(600);
     const pauseAfterLoad = await client.eval(`(() => ({
       level: window.__jellygo.getSim().level.id,
-      pauseOpen: Boolean(document.querySelector('.jg-pause-card')),
+      pauseOpen: ${pauseVisible},
     }))()`);
     assert(pauseDuringLoad === false && pauseAfterLoad.level === 'l4' && pauseAfterLoad.pauseOpen === false,
       `S4-fix pause click during load must be ignored: during=${pauseDuringLoad} after=${JSON.stringify(pauseAfterLoad)}`);
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
     await sleep(200);
-    const genuinePauseOpen = await client.eval(`Boolean(document.querySelector('.jg-pause-card'))`);
+    const genuinePauseOpen = await client.eval(pauseVisible);
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
     await sleep(200);
-    const genuinePauseClosed = await client.eval(`Boolean(document.querySelector('.jg-pause-card'))`);
+    const genuinePauseClosed = await client.eval(pauseVisible);
     assert(genuinePauseOpen === true && genuinePauseClosed === false,
       `S4-fix genuine pause toggles inverted after during-load click: open=${genuinePauseOpen} closed=${genuinePauseClosed}`);
     console.log('✓ S4-fix pause click during load ignored, next genuine toggles open then close:', { pauseDuringLoad, pauseAfterLoad, genuinePauseOpen, genuinePauseClosed });
