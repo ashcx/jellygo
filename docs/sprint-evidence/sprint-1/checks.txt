@@ -1,0 +1,68 @@
+Sprint 1 exit checks (base 2bd5d54, head 146e911)
+
+== npx tsc --noEmit ==
+tsc exit:0
+
+== npm run build ==
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 9.61s
+build exit:0
+
+== npm run test:sim ==
+
+> jellygo-modern@0.1.0 test:sim
+> node scripts/test_sim_ai.mjs
+
+routing pairs=466 totalPairs=466 wallLevels=36 failures=0 slowestArrivalS=36.1
+routing byLevel l22=0 l54=0
+routing failedPairs=
+enemiesKilled synthetic total=0 sub=[{"name":"red->green capture synthetic adjacent (blue uninvolved)","enemiesKilled":0,"greenOwner":"red","greenN":47},{"name":"red->neutral failed attack synthetic adjacent (blue uninvolved)","enemiesKilled":0,"neutralOwner":"neutral","neutralN":90}]
+killCredit {"redIntoBlueCapture":{"enemiesKilled":5,"blueOwner":"red","expected":5},"blueIntoRedFailed":{"enemiesKilled":10,"redN":88,"expected":10},"labFreeze":{"enemiesKilled":37,"expected":37}}
+labFire spent=25 events=["weapon_fired"] foeOwner=neutral foeFrozen=true labState=idle
+lockout [{"levelId":"l1","found":true,"buildingId":"l1_b2","type":"barracks","level":2,"upgradeCost":10000,"canUpgrade":false},{"levelId":"l2","found":true,"buildingId":"l2_b3","type":"barracks","level":0,"upgradeCost":10000,"canUpgrade":false},{"levelId":"l8","found":true,"buildingId":"l8_b2","type":"lab","level":0,"upgradeCost":10000,"canUpgrade":false}]
+lockoutExtra {"l8House":{"canTransformNow":false,"transform":false,"typeAfter":"house"},"l10House":{"canTransformNow":false,"wasUpgradable":false,"upgradableOnAfterForce":0},"captureRefresh":{"foeOwner":"blue","wasUpgradable":true,"upgradableOnSeen":true}}
+busy {"upgrade":{"upgraded":true,"atZero":{"busy":0.571,"send":0,"merge":0,"upgrade":false},"beforeBoundary":{"busy":0.005,"send":0},"atBoundary":{"busy":0,"send":95}},"transform":{"transformed":true,"atZero":{"busy":0.571,"labStart":false,"send":0,"upgrade":false},"beforeBoundary":{"busy":0.005,"labStart":false},"atBoundary":{"busy":0,"labStart":true}},"capture":{"capturedStep":137,"afterCapture":{"busy":0.498,"send":0,"upgrade":false},"beforeBoundary":{"send":0},"atBoundary":{"send":47}},"captureDuringLock":{"finalOwner":"green","busyAtGreenCapture":0.114},"decay":{"count":1,"amount":1}}
+fortBurst {"headingMinDistanceRemaining":{"picked":2,"greenId":2,"redId":1},"nonHeadingClosest":{"picked":1,"redId":1,"greenId":2},"burst":{"burstingSeen":true,"burstEventSeen":true,"unitGone":true,"fortNAfterBurst":50,"fortNFinal":50}}
+tutorialBonus {"levelId":"l2","tutorialCid":683,"created":0,"bonusState":null,"bonusStat":null}
+bonusTiming {"oneShot":{"createdAt65":0,"bonusAt65":null,"createdTotal":0,"bonusAfter":null},"landingCapture":{"fallSeen":{"fallDuration":6.034166666666666,"expected":6.034166666666666,"y":-48.00276204944066},"hostOwnerAfterFlip":"green","stateAfterFlip":"landing","stateAfterHalf":"landing","finalState":"active","activeOwner":"green"}}
+avoidance {"boss":{"sent":50,"arrived":true,"minDist":62.9,"obstacleRadius":68.9},"fort":{"sent":50,"arrived":true,"minDist":20.4,"obstacleRadius":24.2}}
+scoreRounding elapsed=20.9 flooredT=20 score=19 expectedAs3=19
+l40 passive-blue symptom enemiesKilled=0 status=playing elapsed=60 (review recorded 86; symptom only, AS3 credits blue defenders so not a strict assert)
+elapsedMs=908
+test:sim ok
+test:sim exit:0
+
+== node scripts/verify_browser.mjs (JG_EVIDENCE_DIR=/tmp/opencode/verify-evidence) ==
+✓ L1 drag 50% + follow-up 100% dump verified: { units: 1, unitN: 10, bN: 10 } -> { units: 1, unitN: 20, bN: 0 }
+✓ L9 Space Select All verified (only barracks/house): [ 'barracks' ]
+✓ A -> B -> C -> B reinforce verified (A & C sent to B, B untouched): {
+✓ Empty-space release keeps {A, B} selected: [ 'l9_b1', 'l9_b2' ]
+✓ L9 Lab loaded & Radial Menu open verified: {
+✓ Lab Freeze fired & froze enemy: { spent: 25, foeOwner: 'neutral', foeFrozen: true, labState: 'idle' }
+✓ L10 House transform verified: { ok: true, newType: 'barracks', newN: 5 }
+✓ L45 Boss Laptop (1440x810) active units after 6.5s: 1
+✓ L75 Boss Phone Landscape (852x393) active units after 6.5s: 1
+✓ Lab SVG colors & PWA assets verified: {
+✓ Clean HUD & consistent button geometry verified: {
+✓ Phone L9 Lab radial spacing verified: {
+✓ iPad L9 Lab radial spacing verified: { count: 3, minSize: 58, minGap: 17.2 }
+✓ Lab glossy charging bar & loaded glow verified: {
+✓ Neutral (Grey) Fort shooting & shock absorption verified: {
+✓ Scaled building troop numbers verified (L19 scale=0.85): { baseScale: 0.85, bScale: 0.85, textScale: 0.85 }
+✓ Power-up floats cleanly above building: {
+✓ Circular countdown draining ring + per-building badges verified: {
+✓ Pause/Settings SFX & Music toggles verified: {
+✓ Phone Portrait Orientation Guard verified
+ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+verify_browser exit:0
+
+== npm run test:sim -- --baseline ==
+baseline ok (known-defects: none)
+
+== npm run test:sim -- --seed-check ==
+seed-check ok
+
+Contracts: Rng injection/defaults untouched (src/game/types.ts Rng type and simulation constructor default unchanged in diff 2bd5d54..HEAD). Frozen Sprint 1 shapes (WaypointNode, UnitEntity.phase 'bursting', BonusEntity landing fields, BuildingEntity.busyTimer, SimEvent 'decay') recorded in Todo/orchestration-plan.md Contracts table.
+
+Deslop/no-comments audit (2bd5d54..HEAD, owner): passed. No any-casts, try/catch, or defensive guards added; harness console lines follow the pre-existing test-output format. Three comments added/updated explain non-obvious invariants (one-shot Infinity spawn, waypoint exclusion, trailing type comment) consistent with local style. No code edits resulted from the audit, so checks above stand.

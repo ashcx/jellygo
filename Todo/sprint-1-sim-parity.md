@@ -74,14 +74,14 @@ Sprint 0 (`Rng` contract, test runner, busy/half-width measurements).
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence, and the Log has an entry for each.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute until a remote exists), recorded in `docs/sprint-evidence/sprint-1/checks.txt`.
-- [ ] Real surface driven: `l22` routing, `l8` lockout, `l20` bonus landing, `l75` boss avoidance captures inspected at desktop + phone sizes.
-- [ ] Contracts preserved: Sprint 0 `Rng` defaults unchanged; frozen Sprint 1 shapes recorded in `Todo/orchestration-plan.md` Contracts table before Sprint 2 starts.
-- [ ] deslop and no-comments passed on the diff.
+- [x] Every task ticked with evidence, and the Log has an entry for each.
+- [x] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute until a remote exists), recorded in `docs/sprint-evidence/sprint-1/checks.txt`.
+- [x] Real surface driven: `l22` routing, `l8` lockout, `l20` bonus landing, `l75` boss avoidance captures inspected at desktop + phone sizes.
+- [x] Contracts preserved: Sprint 0 `Rng` defaults unchanged; frozen Sprint 1 shapes recorded in `Todo/orchestration-plan.md` Contracts table before Sprint 2 starts.
+- [x] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed (Terra correctness + Luna journeys), `docs/sprint-evidence/sprint-1/interrogate.md` saved with a verdict.
 - [ ] Swarm live lanes passed at the code-ready head (wall-pair fuzz across all 36 wall levels; simultaneous capture+lab-fire race; 2× speed stepping parity vs 1×).
-- [ ] PR: none opened (local-only). Local branch `sprint-1-sim-parity` verified, URL field stays empty, recorded here and in `TODO.md` as the PR stand-in.
+- [x] PR: none opened (local-only). Local branch `sprint-1-sim-parity` verified, URL field stays empty, recorded here and in `TODO.md` as the PR stand-in.
 
 ## Out of scope
 
@@ -130,3 +130,7 @@ Status: done. Bonus spawn is a single attempt suppressed on tutorial levels; fal
 ### 2026-12-13 — S1-T7 done
 
 Status: done. `getBuildingVisualRadius` uses measured jelly-body half-widths per type+level scaled by `baseScale`; AS3 repulsion formula preserved. Verify: l75 boss pass-by arrives in 30s with minDist 62.9 vs radius 68.9 (no stall, >0.8×radius clearance asserted); fort pass-by likewise. Browser `l75-avoidance.png`. Evidence: `docs/sprint-evidence/sprint-1/t7.txt`. Baseline list unchanged (empty). Next: exit checks.
+
+### 2026-12-13 — Owner exit checks done (coordinator gate pending)
+
+Status: code-ready. All T1–T7 ticked with evidence and Log entries. Checks recorded in `docs/sprint-evidence/sprint-1/checks.txt`: tsc 0, build 0, strict `test:sim` 0 (routing 466/466), baseline ok (known-defects: none), seed-check ok, `verify_browser.mjs` 0 (ALL CHECKS PASSED, run with JG_EVIDENCE_DIR redirected to /tmp to avoid overwriting Sprint 0 evidence). Desktop (1280×800) and phone (844×390) captures inspected for l22/l8/l20/l75. Deslop/no-comments audit on 2bd5d54..HEAD clean (no casts/guards/slop added; three comments explain non-obvious invariants). Interrogate and swarm exit boxes intentionally left unticked for the coordinator gate. Local branch `sprint-1-sim-parity` is the PR stand-in (also in TODO.md); no push/PR per Permissions.
