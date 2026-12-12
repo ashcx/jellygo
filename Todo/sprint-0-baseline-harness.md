@@ -58,7 +58,7 @@ Nothing.
   - Accept: **Given** phone landscape 852×393 with a loaded lab radial open (3 buttons), **when** rects are measured, **then** `minSize >= 50` and `minGap >= 14` and the full browser suite exits 0.
   - Verify: `node scripts/verify_browser.mjs` → exit 0, output contains `Phone radial spacing too tight` zero times and ends with the portrait-guard check.
   - Evidence: `docs/sprint-evidence/sprint-0/t5.txt`, `docs/sprint-evidence/sprint-0/radial-phone.png`
-- [ ] **S0-T6 — Measure busy durations and building half-widths from the SWF (spike)** (route: investigation)
+- [x] **S0-T6 — Measure busy durations and building half-widths from the SWF (spike)** (route: investigation)
   - Files: `docs/sprint-evidence/sprint-0/spike-busy-widths.md` (may write); `decompiled/` (read only)
   - Shape: report per building type+level: busy clip `totalFrames/35` for upgrade/transform (`class_125.var_201` states) and capture/fight; `jelly.width*0.5` at scale 1 per type+level for avoidance. Method: ffdec export frame counts or SWF tag parse, cross-checked against `building_visuals.json` shell bounds. No production code changes; Sprint 1 freezes constants from this report.
   - Accept: **Given** the spike report, **when** Sprint 1 reads it, **then** every `busyTimer` duration and half-width has a measured value with its SWF source (character id / frame label), or an explicit `unmeasured` row with the tried methods and exact failures.
@@ -119,3 +119,7 @@ Added `scripts/test_sim_ai.mjs` (esbuild bundle at runtime, mulberry32, 1/60 ste
 ### 2026-12-13 — S0-T5 done
 
 `computeActionLayout` floors radial buttons at 58px and scales slot offsets by `max(panelScale, btnSize/36)`; no gesture/input or CSS changes (58px inline does not undercut the 44px CSS floor). Verify: `node scripts/verify_browser.mjs` → exit 0, phone radial `minSize 58, minGap 17.2` (was 34/10.3), iPad `58/17.2`, ends with portrait-guard check and `ALL CHECKS PASSED`, zero occurrences of `Phone radial spacing too tight`. Evidence: `docs/sprint-evidence/sprint-0/t5.txt`, `radial-phone.png` (read/inspected). Next: S0-T6.
+
+### 2026-12-13 — S0-T6 done (spike, no production code)
+
+SWF tag parse of `JellyGo_original.swf` (frameRate 35.0) + FFDec frame-SVG jelly character joins: upgrade/transform jelly clips are 20 totalFrames (0.571s) wherever a label exists, fight clips 18 totalFrames (0.514s; boss 25/0.714s), shared capture sweep char 2578 is 25 totalFrames (0.714s) racing the fight listener. Half-widths measured per type+level (fill/body/full columns; body half-widths 25.45–68.92 across types). No `_upgrade` label exists for house/max-levels/boss (measured absence from the 135-label enumeration). Verify: all 15 keys present, `grep -c totalFrames` = 28, no MISSING lines. Evidence: `docs/sprint-evidence/sprint-0/spike-busy-widths.md`. Next: S0-T7.
