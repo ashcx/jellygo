@@ -1,0 +1,113 @@
+S0-T4 evidence
+Change: ROOT derived from script location; EVIDENCE_DIR = JG_EVIDENCE_DIR env override or docs/sprint-evidence/sprint-0; SHOT_DIR=EVIDENCE_DIR; ports 4188/9229 and finally-cleanup unchanged; assertions unchanged.
+== npm run build ==
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 2.25s
+== node scripts/verify_browser.mjs; echo exit=$?; pgrep -fa '[v]ite preview|[j]g_chrome_' || true ==
+[chrome] [566935:566957:1213/030527.739884:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566957:1213/030527.740745:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566957:1213/030527.744850:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566957:1213/030527.775904:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566935:1213/030527.866219:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566957:1213/030527.866612:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566935:1213/030527.867077:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566957:1213/030527.867339:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566935:1213/030527.868042:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566935:1213/030527.871459:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566935:1213/030527.927491:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566935:1213/030527.927623:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566957:1213/030527.928324:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566935:1213/030527.943466:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[566935:566935:1213/030527.943545:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.UPower was not provided by any .service files
+[chrome] [566935:566957:1213/030527.944301:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566935:1213/030527.950132:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566957:1213/030527.950354:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[chrome] [566935:566935:1213/030527.955392:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[chrome] [566935:566958:1213/030531.058665:ERROR:google_apis/gcm/engine/registration_request.cc:291] Registration response error message: DEPRECATED_ENDPOINT
+✓ L1 drag 50% + follow-up 100% dump verified: { units: 1, unitN: 10, bN: 10 } -> { units: 1, unitN: 20, bN: 0 }
+[chrome] ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate)
+[chrome] function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+[567204:567204:1213/030533.639426:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: default,No such file or directory
+[chrome] ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+[chrome] ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+[chrome] ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+[chrome] ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+[chrome] ALSA lib confmisc.c:1342:(snd_func_refer)
+[chrome] error evaluating name
+[chrome] ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+[chrome] ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+[chrome] ALSA lib pcm.c:2721:(snd_pcm_open_noupdate)
+[chrome] Unknown PCM default
+[chrome] [567204:567204:1213/030533.639651:ERROR:media/audio/alsa/alsa_util.cc:204] PcmOpen: plug:default,No such file or directory
+✓ L9 Space Select All verified (only barracks/house): [ 'barracks' ]
+✓ A -> B -> C -> B reinforce verified (A & C sent to B, B untouched): {
+  uTargets: [
+    { src: 'l9_b1', tgt: 'l9_b2', n: 10 },
+    { src: 'l9_b3', tgt: 'l9_b2', n: 10 }
+  ],
+  nA: 10,
+  nB: 20,
+  nC: 10
+}
+✓ Empty-space release keeps {A, B} selected: [ 'l9_b1', 'l9_b2' ]
+L9 radial diag: {
+  status: 'playing',
+  labOwner: 'blue',
+  labN: 50,
+  labState: 'loaded',
+  selectedIds: [ 'l9_b8' ],
+  radialTargetId: 'l9_b8',
+  radialCount: 2
+}
+✓ L9 Lab loaded & Radial Menu open verified: {
+  status: 'playing',
+  labOwner: 'blue',
+  labN: 50,
+  labState: 'loaded',
+  selectedIds: [ 'l9_b8' ],
+  radialTargetId: 'l9_b8',
+  radialCount: 2
+}
+✓ Lab Freeze fired & froze enemy: { spent: 25, foeOwner: 'neutral', foeFrozen: true, labState: 'idle' }
+✓ L10 House transform verified: { ok: true, newType: 'barracks', newN: 5 }
+[chrome] Created TensorFlow Lite XNNPACK delegate for CPU.
+✓ L45 Boss Laptop (1440x810) active units after 6.5s: 1
+✓ L75 Boss Phone Landscape (852x393) active units after 6.5s: 1
+✓ Lab SVG colors & PWA assets verified: {
+  infectHasGreen: true,
+  infectHasRed: false,
+  captureHasRed: true,
+  captureHasGreen: false,
+  manifestOk: true,
+  iconOk: true,
+  swOk: true
+}
+✓ Clean HUD & consistent button geometry verified: {
+  hasRemoved: false,
+  topCircles: [
+    { w: 42, h: 42, top: 14, rightDist: 120 },
+    { w: 42, h: 42, top: 14, rightDist: 68 },
+    { w: 42, h: 42, top: 14, rightDist: 16 }
+  ],
+  lvlLeft: 16,
+  lvlTop: 14
+}
+Error: ASSERTION FAILED: Phone radial spacing too tight: {"count":3,"minSize":34,"minGap":10.3,"titles":["Freeze Lab Weapon (25)","Infect Lab Weapon (30)","Capture Lab Weapon (50)"]}
+    at assert (file:///home/user/jellygo/scripts/verify_browser.mjs:113:20)
+    at main (file:///home/user/jellygo/scripts/verify_browser.mjs:484:5)
+exit=1 (expected at T4: only phone radial assertion fails, fixed in T5)
+no leftover processes
+== screenshots in repo ==
+-rw-r--r-- 1 user user 1.2M Dec 13 03:05 docs/sprint-evidence/sprint-0/verify_ipad_l1.png
+-rw-r--r-- 1 user user 1.7M Dec 13 03:05 docs/sprint-evidence/sprint-0/verify_ipad_l9_radial.png
+-rw-r--r-- 1 user user 981K Dec 13 03:05 docs/sprint-evidence/sprint-0/verify_laptop_l45_boss.png
+-rw-r--r-- 1 user user 860K Dec 13 03:05 docs/sprint-evidence/sprint-0/verify_phone_l75_boss.png
+Screenshot inspection: verify_ipad_l1.png read - LVL 1, blue building 20 vs red 10, HUD buttons render. verify_phone_l75_boss.png read - LVL 75 phone landscape, boss pirate building and factions render, bottom power bar present.

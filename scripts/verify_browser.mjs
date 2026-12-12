@@ -1,10 +1,13 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = '/home/user/jellygo';
-const ARTIFACT_DIR = '/home/user/.gemini/antigravity-cli/brain/cb06fb82-82a6-463e-ae67-dbdbe7e3d4a2';
-const SHOT_DIR = `${ARTIFACT_DIR}/scratch`;
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EVIDENCE_DIR = process.env.JG_EVIDENCE_DIR
+  ? path.resolve(process.env.JG_EVIDENCE_DIR)
+  : path.join(ROOT, 'docs/sprint-evidence/sprint-0');
+const SHOT_DIR = EVIDENCE_DIR;
 const PREVIEW_PORT = 4188;
 const CDP_PORT = 9229;
 
@@ -480,7 +483,7 @@ async function main() {
     })()`);
     assert(phoneRadial.count === 3 && phoneRadial.minSize >= 50 && phoneRadial.minGap >= 14, `Phone radial spacing too tight: ${JSON.stringify(phoneRadial)}`);
     console.log('✓ Phone L9 Lab radial spacing verified:', phoneRadial);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_1_phone_lab_radial.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_1_phone_lab_radial.png'));
 
     // Also verify Radial Spacing on iPad (1024x768)
     await client.setViewport(1024, 768, true);
@@ -532,7 +535,7 @@ async function main() {
     assert(labChargeRes.ok1 && labChargeRes.ok2 && labChargeRes.topState === 'loaded' && labChargeRes.barState === 'charging' && labChargeRes.topGlowVis && labChargeRes.barVis, `Lab charge/glow check failed: ${JSON.stringify(labChargeRes)}`);
     console.log('✓ Lab glossy charging bar & loaded glow verified:', labChargeRes);
     await sleep(250);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_2_phone_lab_charge_glow.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_2_phone_lab_charge_glow.png'));
 
     // 5e. Item 4 (Grey/Neutral Fort Actively Shoots Missiles & Absorbs Shock on L15) + Screenshot 3
     await client.eval('window.__jellygo.loadLevel("l15")');
@@ -584,7 +587,7 @@ async function main() {
       }
     })()`);
     await sleep(200);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_3_phone_neutral_fort.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_3_phone_neutral_fort.png'));
 
     // 5f. Item 8 (Building Font Size Scaled with b.scale on L19) + Screenshot 4
     await client.eval('window.__jellygo.loadLevel("l19")');
@@ -598,7 +601,7 @@ async function main() {
     })()`);
     assert(Math.abs(scaleRes.textScale - scaleRes.bScale) < 0.01, `Building text scale mismatch: ${JSON.stringify(scaleRes)}`);
     console.log('✓ Scaled building troop numbers verified (L19 scale=0.85):', scaleRes);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_4_phone_l19_scaled_text.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_4_phone_l19_scaled_text.png'));
 
     // 5g. Item 9 (Power-Up Floating Above Building, Circular Countdown Ring & Per-Building Badges on L20) + Screenshots 5 & 6
     await client.eval('window.__jellygo.loadLevel("l20")');
@@ -616,7 +619,7 @@ async function main() {
     assert(bonusFloatRes.state === 'waiting_capture' && bonusFloatRes.clearance >= 40, `Power-up too close to/overlapping number or did not land: ${JSON.stringify(bonusFloatRes)}`);
     console.log('✓ Power-up floats cleanly above building:', bonusFloatRes);
     await sleep(200);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_5_phone_l20_bonus_float.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_5_phone_l20_bonus_float.png'));
 
     const bonusActiveRes = await client.eval(`(() => {
       const s = window.__jellygo.getSim();
@@ -648,7 +651,7 @@ async function main() {
     assert(bonusActiveRes.cdVisible && bonusActiveRes.offset1 > bonusActiveRes.offset0 && bonusActiveRes.allBadged, `Active power-up UI failed: ${JSON.stringify(bonusActiveRes)}`);
     console.log('✓ Circular countdown draining ring + per-building badges verified:', bonusActiveRes);
     await sleep(200);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_6_phone_l20_bonus_active.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_6_phone_l20_bonus_active.png'));
 
     // 5h. Item 6 (Pause / Settings Modal with SFX & Music toggles) + Screenshot 7
     const pauseToggleRes = await client.eval(`(() => {
@@ -664,7 +667,7 @@ async function main() {
     assert(pauseToggleRes.before.sfx === 'SFX ON' && pauseToggleRes.midSfx === 'SFX OFF' && pauseToggleRes.afterSfx === 'SFX ON', `Pause audio toggle failed: ${JSON.stringify(pauseToggleRes)}`);
     console.log('✓ Pause/Settings SFX & Music toggles verified:', pauseToggleRes);
     await sleep(200);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_7_phone_pause_settings.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_7_phone_pause_settings.png'));
 
     // 5i. iPad Gameplay View + Screenshot 8
     await client.setViewport(1024, 768, true);
@@ -678,7 +681,7 @@ async function main() {
       window.__jellygo.stepSim(15.2);
     })()`);
     await sleep(250);
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_8_ipad_gameplay.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_8_ipad_gameplay.png'));
 
     // 5j. Item 10 (Portrait Orientation Guard on Phone 393x852) + Screenshot 9
     await client.setViewport(393, 852, true);
@@ -686,7 +689,7 @@ async function main() {
     const portraitVisible = await client.eval('getComputedStyle(document.querySelector(".jg-portrait-guard")).display !== "none"');
     assert(portraitVisible, 'Portrait orientation guard did not display at 393x852 mobile portrait');
     console.log('✓ Phone Portrait Orientation Guard verified');
-    await client.screenshot(path.join(ARTIFACT_DIR, 'polish_9_phone_portrait_guard.png'));
+    await client.screenshot(path.join(EVIDENCE_DIR, 'polish_9_phone_portrait_guard.png'));
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);

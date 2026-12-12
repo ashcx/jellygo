@@ -46,7 +46,7 @@ Nothing.
   - Accept: **Given** one global stub replacing `Math.random` with a throwing function, **when** sim+AI run 60s on `l40`, **then** no throw occurs and two runs with the same seed produce byte-identical `getSnapshot()` JSON.
   - Verify: `npm run test:sim -- --seed-check` → `seed-check ok`; `npm run test:sim -- --baseline` still exit 0.
   - Evidence: `docs/sprint-evidence/sprint-0/t3.txt`
-- [ ] **S0-T4 — Repo-local browser verification baseline** (route: refactoring)
+- [x] **S0-T4 — Repo-local browser verification baseline** (route: refactoring)
   - Files: `scripts/verify_browser.mjs` (may write)
   - Shape: replace hardcoded artifact/shots dir under `~/.gemini/...` with `docs/sprint-evidence/` (env override `JG_EVIDENCE_DIR`), keep ports 4188/9229, keep cleanup of preview+Chrome on failure, keep all modern-input assertions (user decision 1).
   - Accept: **Given** a run from a clean checkout, **when** `node scripts/verify_browser.mjs` executes, **then** screenshots land under `docs/sprint-evidence/sprint-0/` inside the repo and no process matching `[v]ite preview|[j]g_chrome_` survives the run.
@@ -111,3 +111,7 @@ Added `scripts/test_sim_ai.mjs` (esbuild bundle at runtime, mulberry32, 1/60 ste
 ### 2026-12-13 — S0-T3 done
 
 `Rng` type in `types.ts`; `GameSimulation` and `AIManager` take optional `rng = Math.random`, threaded to every bot; all sim/AI `Math.random()` sites (jiggle, bonus spawn/type, bot intervals/picks) route through it. Renderer untouched, defaults preserve behavior for `main.ts`. Verify: `npm run test:sim -- --seed-check` → `seed-check ok` (twice), `npm run test:sim -- --baseline` → exit 0, `npx tsc --noEmit` → 0. Evidence: `docs/sprint-evidence/sprint-0/t3.txt`. Next: S0-T4.
+
+### 2026-12-13 — S0-T4 done
+
+`verify_browser.mjs` now derives `ROOT` from its own location and writes screenshots to `JG_EVIDENCE_DIR` or `docs/sprint-evidence/sprint-0/`; ports 4188/9229 and failure cleanup unchanged, assertions unchanged. Verify: `node scripts/verify_browser.mjs` → exit 1 only on phone radial (`minSize 34, minGap 10.3`, fixed in T5), 4 screenshots landed in-repo and were read/inspected, `pgrep` shows no leftover vite/chrome. Evidence: `docs/sprint-evidence/sprint-0/t4.txt`. Next: S0-T5.
