@@ -38,7 +38,7 @@ abstract class BaseBot {
   public readonly color: FactionColor;
   private timer = 0;
   private interval = 0.5;
-  protected state: 'evaluate' | 'think' | 'expand' | 'regenerate' | 'rage' = 'evaluate';
+  protected state: 'evaluate' | 'think' | 'expand' | 'baseExpand' | 'regenerate' | 'attack' | 'rage' = 'evaluate';
   private stateDuration = 0;
   private readonly voronoi: VoronoiProvider;
   private territory: BuildingEntity[] | null = null;
@@ -62,7 +62,9 @@ abstract class BaseBot {
     if (this.state === 'evaluate') this.evaluate();
     else if (this.state === 'think') this.think();
     else if (this.state === 'expand') this.expand();
+    else if (this.state === 'baseExpand') this.baseExpand();
     else if (this.state === 'regenerate') this.regenerate();
+    else if (this.state === 'attack') this.attack();
     else if (this.state === 'rage') this.rage();
 
     if (this.stateDuration <= 0) {
@@ -72,7 +74,10 @@ abstract class BaseBot {
     }
   }
 
-  protected setState(next: 'evaluate' | 'think' | 'expand' | 'regenerate' | 'rage', dur: number): void {
+  protected setState(
+    next: 'evaluate' | 'think' | 'expand' | 'baseExpand' | 'regenerate' | 'attack' | 'rage',
+    dur: number,
+  ): void {
     this.state = next;
     this.stateDuration = dur;
   }
@@ -163,26 +168,46 @@ abstract class BaseBot {
 
   protected weakest(list: BuildingEntity[]): BuildingEntity | null {
     if (list.length === 0) return null;
-    return list.reduce((a, b) =>
-      b.n * this.sim.getEffectiveDefense(b) < a.n * this.sim.getEffectiveDefense(a) ? b : a,
-    );
+    return list.reduce((a, b) => (buildingStrength(b) < buildingStrength(a) ? b : a));
   }
 
   protected closestTo(list: BuildingEntity[], ref: BuildingEntity): BuildingEntity | null {
-    if (list.length === 0) return null;
-    return list.reduce((best, cur) =>
-      this.sim.pathfinder.getDistance(cur, ref) < this.sim.pathfinder.getDistance(best, ref) ? cur : best,
-    );
+    let best: BuildingEntity | null = null;
+    let bestDist = Number.MAX_VALUE;
+    for (const b of list) {
+      if (b === ref) continue;
+      const d = dist2D(b.x, b.y, ref.x, ref.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  private productionGain(b: BuildingEntity, secs: number, uncapped = false): number {
+    if (b.infected) return 0;
+    const prod = this.sim.getEffectiveProduction(b);
+    return Math.trunc(Math.min(secs * prod, uncapped ? Number.MAX_VALUE : b.capacity - b.n));
+  }
+
+  private productionDelta(b: BuildingEntity, secs: number): number {
+    if (b.owner === 'neutral') return 0;
+    if (b.n < b.capacity && this.sim.getEffectiveProduction(b) > 0) {
+      return this.productionGain(b, secs);
+    }
+    if (b.n > b.capacity) {
+      const cap = b.infected ? 0 : b.capacity;
+      return -Math.min(Math.trunc(DECAY_RATE * secs), b.n - cap);
+    }
+    return 0;
   }
 
   protected predictedNetAfterEta(b: BuildingEntity): IncomingPrediction {
+    const etaOf = (u: (typeof this.sim.units)[number]): number => (u.distanceRemaining * 0.8) / Math.max(1, u.speed);
     const incoming = this.sim.units
       .filter((u) => u.targetId === b.id && u.phase !== 'dead')
-      .map((u) => ({
-        u,
-        eta: (u.distanceRemaining * 0.8) / Math.max(1, u.speed),
-      }))
-      .sort((a, c) => a.eta - c.eta);
+      .sort((a, c) => a.distanceRemaining - c.distanceRemaining);
 
     if (incoming.length === 0) {
       return { color: b.owner, n: b.n, attackStart: 0 };
@@ -190,27 +215,20 @@ abstract class BaseBot {
 
     let n = b.n;
     let owner = b.owner;
-    for (const item of incoming) {
-      const prod = this.sim.getEffectiveProduction(b);
-      if (owner !== 'neutral' && !b.infected && n < b.capacity && prod > 0) {
-        n += Math.min(Math.floor(item.eta * prod), b.capacity - n);
-      } else if ((owner !== 'neutral' && n > b.capacity) || b.infected) {
-        const cap = b.infected ? 0 : b.capacity;
-        n -= Math.min(Math.floor(DECAY_RATE * item.eta), Math.max(0, n - cap));
-      }
-
-      if (owner === item.u.owner) {
-        n += item.u.n;
+    for (const u of incoming) {
+      n += this.productionDelta(b, etaOf(u));
+      if (owner === u.owner) {
+        n += u.n;
       } else {
-        const eff = Math.floor(item.u.n / this.sim.getEffectiveDefense(b));
+        const eff = Math.floor(u.n / this.sim.getEffectiveDefense(b));
         if (eff > n) {
-          owner = item.u.owner;
+          owner = u.owner;
         }
         n = Math.abs(n - eff);
       }
     }
 
-    return { color: owner, n, attackStart: incoming[0].eta };
+    return { color: owner, n, attackStart: etaOf(incoming[0]) };
   }
 
   protected troopsNeededToCapture(target: BuildingEntity): number {
@@ -222,9 +240,7 @@ abstract class BaseBot {
   protected safeSourceStrength(src: BuildingEntity): number {
     const pred = this.predictedNetAfterEta(src);
     if (pred.color !== this.color) return 0;
-    const prod = this.sim.getEffectiveProduction(src);
-    const futureGain = !src.infected && prod > 0 ? Math.floor(pred.attackStart * prod) : 0;
-    return pred.n + futureGain;
+    return pred.n + this.productionGain(src, pred.attackStart, true);
   }
 
   protected safeSend(src: BuildingEntity | null, target: BuildingEntity | null, fraction: number): boolean {
@@ -249,14 +265,15 @@ abstract class BaseBot {
   }
 
   protected scoreAndPickTarget(src: BuildingEntity, candidates: BuildingEntity[], maxBudget: number): BuildingEntity | null {
+    if (!src || candidates.length === 0) return null;
     let best: BuildingEntity | null = null;
     let bestScore = Number.MAX_VALUE;
     for (const c of candidates) {
       const need = this.troopsNeededToCapture(c);
       if (need === 0) continue;
-      const dist = this.sim.pathfinder.getDistance(src, c);
+      const dist = dist2D(src.x, src.y, c.x, c.y);
       const prod = this.sim.getEffectiveProduction(c);
-      const score = need + dist / 50 + (prod > 0 ? Math.min(5 * prod, Math.max(0, c.capacity - c.n)) : 0) - 10 - prod * 3;
+      const score = need + dist / 50 + this.productionDelta(c, 5) - 10 - prod * 3;
       if (score < bestScore && score < maxBudget) {
         bestScore = score;
         best = c;
@@ -284,20 +301,22 @@ abstract class BaseBot {
 
   protected reinforceList(sources: BuildingEntity[], targets: BuildingEntity[], ratio: number): void {
     if (sources.length === 0 || targets.length === 0) return;
-    const sortedTargets = [...targets].sort(
-      (a, b) => a.n * this.sim.getEffectiveDefense(a) - b.n * this.sim.getEffectiveDefense(b),
-    );
-    const pool = [...sources];
+    const sortedTargets = [...targets].sort((a, b) => Math.trunc(buildingStrength(a) - buildingStrength(b) + 0.5));
     for (const tgt of sortedTargets) {
-      const pred = this.predictedNetAfterEta(tgt);
-      if (pred.color !== this.color || pred.n < tgt.capacity * ratio) {
-        let added = 0;
-        while (pred.n + added < tgt.capacity * ratio && pool.length > 0) {
-          const src = pool.pop()!;
-          const frac = src.infected ? 1 : 0.5;
-          if (src.n >= 10 && this.safeSend(src, tgt, frac)) {
-            added += src.n * frac;
-          }
+      this.reinforceSingle(sources, tgt, ratio);
+    }
+  }
+
+  protected reinforceSingle(sources: BuildingEntity[], target: BuildingEntity, ratio: number): void {
+    if (sources.length === 0 || !target) return;
+    const pred = this.predictedNetAfterEta(target);
+    if (pred.color !== this.color || pred.n < target.capacity * ratio) {
+      let added = 0;
+      while (pred.n + added < target.capacity * ratio && sources.length > 0) {
+        const src = sources.pop()!;
+        const frac = src.infected ? 1 : 0.5;
+        if (src.n >= 10 && this.safeSend(src, target, frac)) {
+          added += src.n * frac;
         }
       }
     }
@@ -312,31 +331,29 @@ abstract class BaseBot {
     if (sources.length === 0 || targets.length === 0) return;
     const ref = this.largest(sources);
     if (!ref) return;
-    const sortedTargets = [...targets].sort(
-      (a, b) => this.sim.pathfinder.getDistance(ref, a) - this.sim.pathfinder.getDistance(ref, b),
-    );
-    const remaining = [...sources];
-    const pairs: Array<{ src: BuildingEntity; tgt: BuildingEntity }> = [];
+    const keyOf = (b: BuildingEntity): number => dist2D(ref.x, ref.y, b.x, b.y) / 50 + buildingStrength(b);
+    const sortedTargets = [...targets].sort((a, b) => Math.trunc(keyOf(a) - keyOf(b) + 0.5));
+    const ownAll = this.ownBuildings();
+    const pairSources: BuildingEntity[] = [];
 
     for (const tgt of sortedTargets) {
-      const byDist = [...remaining].sort(
-        (a, b) => this.sim.pathfinder.getDistance(a, tgt) - this.sim.pathfinder.getDistance(b, tgt),
-      );
-      const nonInfected = remaining.filter((x) => !x.infected).length;
+      const byDist = [...ownAll].sort((a, b) => Math.trunc(dist2D(a.x, a.y, tgt.x, tgt.y) - dist2D(b.x, b.y, tgt.x, tgt.y) + 0.5));
       for (const cand of byDist) {
-        if (cand.type !== 'fort' && (!cand.infected || nonInfected === 0)) {
+        if (cand.type !== 'fort' && (!cand.infected || this.excludeInfected(sources).length === 0)) {
           if (cand.n < tgt.n || cand.n < minKeep) {
-            this.reinforceList(remaining, [cand], 1);
+            this.reinforceSingle(sources, cand, 1);
           }
-          pairs.push({ src: cand, tgt });
-          const idx = remaining.indexOf(cand);
-          if (idx >= 0) remaining.splice(idx, 1);
+          pairSources.push(cand);
+          const idx = sources.indexOf(cand);
+          if (idx >= 0) sources.splice(idx, 1);
           break;
         }
       }
     }
 
-    for (const { src, tgt } of pairs) {
+    for (let i = 0; i < sortedTargets.length && i < pairSources.length; i++) {
+      const src = pairSources[i];
+      const tgt = sortedTargets[i];
       const hasIncoming = this.sim.units.some((u) => u.targetId === src.id);
       if ((!hasIncoming && src.n > minKeep) || src.n > forceLimit) {
         this.sim.sendTroops(src, tgt, 0.8);
@@ -353,15 +370,13 @@ abstract class BaseBot {
   protected pickTopEnemyColor(excludeSelf: boolean): FactionColor {
     const sums = this.getFactionSums();
     let bestColor: FactionColor = 'blue';
-    let bestScore = -1;
+    let bestScore = 0;
     const colors: FactionColor[] = ['blue', 'red', 'green', 'black', 'orange'];
     for (const c of colors) {
       if (excludeSelf && c === this.color) continue;
-      const prod = this.sim.buildings
-        .filter((b) => b.owner === c)
-        .reduce((a, b) => a + this.sim.getEffectiveProduction(b), 0);
+      const prod = this.productionSum(this.excludeInfected(this.sim.buildings.filter((b) => b.owner === c)));
       const score = sums[c] + prod * 20;
-      if (score > bestScore && prod + sums[c] > 0) {
+      if (score > bestScore) {
         bestScore = score;
         bestColor = c;
       }
@@ -380,7 +395,7 @@ abstract class BaseBot {
       const all: WeaponType[] = ['freeze', 'infect', 'capture'];
       w = all[Math.floor(this.rng() * all.length)];
     }
-    if (!this.sim.isWeaponAvailable(lab, w)) {
+    if (this.isFallingBehind(1) && !this.sim.isWeaponAvailable(lab, w)) {
       if (w === 'capture' && this.sim.isWeaponAvailable(lab, 'infect')) return 'infect';
       return 'freeze';
     }
@@ -388,37 +403,37 @@ abstract class BaseBot {
   }
 
   protected pickWeaponTarget(weapon: WeaponType, pool: BuildingEntity[]): BuildingEntity | null {
-    const minVal = this.sim.getWeaponSpec(weapon).cost * 0.5;
-    let cands = pool.filter((b) => b.owner !== 'neutral' && b.type !== 'boss' && !b.infected);
-    if (weapon === 'infect') {
-      cands = cands.filter((b) => b.type === 'lab' || b.type === 'barracks');
-    }
+    const minVal = Math.trunc(this.sim.getWeaponSpec(weapon).cost * 0.5);
     if (weapon === 'freeze') {
-      cands = cands.filter((b) => !b.frozen && b.n * this.sim.getEffectiveDefense(b) >= minVal);
-      return this.largest(cands);
+      const cands = this.excludeInfected(pool.filter((b) => b.owner !== 'neutral'));
+      let pick = this.isFallingBehind(1) ? this.largest(cands) : this.strongest(cands);
+      if (pick && pick.n * this.sim.getEffectiveDefense(pick) < minVal) pick = null;
+      return pick;
     }
-    cands = cands.filter((b) => b.n > minVal);
+    const base =
+      weapon === 'infect'
+        ? this.excludeInfected(pool.filter((b) => b.owner !== 'neutral')).filter((b) => b.type === 'lab' || b.type === 'barracks')
+        : pool;
+    const cands = this.largerThan(base, minVal);
     if (cands.length === 0) return null;
     const activeLab = cands.find((b) => b.type === 'lab' && b.labState !== 'idle');
     return activeLab ?? this.largest(cands);
   }
 
   protected operateLab(lab: BuildingEntity): boolean {
+    if (this.sim.isBusy(lab)) return true;
     if (lab.labState === 'idle') {
       const w = this.pickLabWeapon(lab);
       if (!this.pickWeaponTarget(w, this.nonNeutralEnemies())) return false;
-      const cost = this.sim.getWeaponSpec(w).cost;
       if (this.sim.isWeaponAvailable(lab, w)) {
-        if (lab.n >= cost) this.sim.startLabWeapon(lab, w);
+        if (this.sim.getWeaponSpec(w).cost <= lab.n) this.sim.startLabWeapon(lab, w);
       } else if (this.sim.canUpgrade(lab)) {
         this.sim.upgradeBuilding(lab);
       }
     } else if (lab.labState === 'loaded' && lab.labWeapon) {
       const topEnemy = this.pickTopEnemyColor(false);
       const pool =
-        topEnemy === this.color
-          ? this.otherBuildings().filter((b) => b.owner !== 'neutral')
-          : this.sim.buildings.filter((b) => b.owner === topEnemy);
+        topEnemy === this.color ? this.otherBuildings() : this.sim.buildings.filter((b) => b.owner === topEnemy);
       const tgt = this.pickWeaponTarget(lab.labWeapon, pool);
       if (tgt) {
         this.sim.sendTroops(lab, tgt, 1);
@@ -442,12 +457,16 @@ abstract class BaseBot {
   }
 
   protected expand(): void {
+    this.baseExpand();
+  }
+
+  protected baseExpand(): void {
     const own = this.ownBuildings();
     const src = this.largest(own);
-    if (!src || (src.n < src.capacity * 0.5 && !src.infected && src.baseProduction > 0)) return;
+    if (!src || (src.n < src.capacity * 0.5 && !src.infected && this.sim.getEffectiveProduction(src) > 0)) return;
     if (src.n < 10 && src.n < src.capacity * 0.2 && this.sim.units.some((u) => u.owner === this.color)) return;
 
-    const neutrals = this.sim.buildings.filter((b) => b.owner === 'neutral' && b.type !== 'boss');
+    const neutrals = this.voronoi(this.color);
     const budget = this.getFactionSums()[this.color] * 0.5;
     const tgt = this.scoreAndPickTarget(src, neutrals, budget) ?? this.scoreAndPickTarget(src, this.otherBuildings(), budget);
     if (!tgt) {
@@ -483,18 +502,18 @@ abstract class BaseBot {
   protected attack(): void {
     const full = this.fullBuildings(this.ownBuildings(), 0.8);
     const activeWaves = this.sim.units.filter((u) => u.owner === this.color).length;
-    if (activeWaves >= Math.floor(full.length * 0.8)) return;
+    if (activeWaves >= full.length * 0.8) return;
     const src = this.largest(this.ownBuildings());
+    if (!src) return;
     const tgt = this.weakest(this.otherBuildings());
     if (src && tgt) this.sim.sendTroops(src, tgt, 0.5);
   }
 
   protected rage(): void {
     const enemies = this.nonNeutralEnemies().filter((b) => b.type === 'barracks');
-    const fallback = this.nonNeutralEnemies();
     for (const b of this.ownBuildings()) {
       if (b.n < this.sim.getEffectiveProduction(b) * 10 || b.n < 5) continue;
-      const tgt = this.closestTo(enemies.length > 0 ? enemies : fallback, b);
+      const tgt = this.closestTo(enemies, b);
       if (tgt) this.safeSend(b, tgt, 0.9);
     }
   }
@@ -577,7 +596,7 @@ class ExpandBot extends BaseBot {
     if (this.rng() < 0.3) {
       this.tryUpgradeList(this.ownBuildings(), 'barracks');
     } else {
-      this.expand();
+      this.baseExpand();
     }
   }
 
