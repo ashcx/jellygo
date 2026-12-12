@@ -69,6 +69,13 @@ export interface Point2D {
   y: number;
 }
 
+export interface WaypointNode {
+  id: string;
+  x: number;
+  y: number;
+  isBuilding: boolean;
+}
+
 export interface BotDef {
   color: FactionColor;
   type: BotType;
@@ -141,7 +148,7 @@ export interface UnitEntity {
   phaseTimer: number;
   repathTimer: number;
   age: number;
-  waypoints: Point2D[]; // remaining intermediate points before final target
+  waypoints: WaypointNode[]; // remaining intermediate nodes before final target
   distanceRemaining: number;
   radius: number;
 }

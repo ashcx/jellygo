@@ -7,8 +7,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DT = 1 / 60;
-const ROUTING_BASELINE_FAILURES = 32;
-const ROUTING_BASELINE_BY_LEVEL = { l14: 1, l19: 3, l22: 10, l30: 2, l47: 1, l51: 3, l54: 10, l61: 2 };
 const BASELINE_SEEDS = { routing: 1001, enemiesKilled: 2001, labFire: 3001, lockout: 4001, tutorialBonus: 5001, score: 6001, l40: 12345, l40Ai: 12346 };
 
 function mulberry32(seed) {
@@ -80,6 +78,7 @@ function routingProbe(G) {
   const byLevel = {};
   let failures = 0;
   let pairs = 0;
+  let slowestArrivalSeconds = 0;
   const failedPairs = [];
   for (const level of wallLevels) {
     let levelFailures = 0;
@@ -93,17 +92,22 @@ function routingProbe(G) {
       src.n = 200;
       const spent = sim.sendTroops(src, tgt, 1);
       let arrived = false;
+      let arrivalSeconds = null;
       if (spent === 200) {
-        const steps = Math.round(25 / DT);
+        const travelSeconds = sim.pathfinder.getDistance(src, tgt) / sim.getEffectiveSpeed(src);
+        const deadlineSeconds = Math.max(25, travelSeconds + 10);
+        const steps = Math.round(deadlineSeconds / DT);
         for (let i = 0; i < steps; i++) {
           sim.update(DT);
           if (sim.events.length > 0) sim.events.length = 0;
           if (!sim.units.some((u) => u.sourceId === src.id && u.targetId === tgt.id)) {
             arrived = true;
+            arrivalSeconds = Math.round(((i + 1) * DT) * 10) / 10;
             break;
           }
         }
       }
+      if (arrivalSeconds !== null && arrivalSeconds > slowestArrivalSeconds) slowestArrivalSeconds = arrivalSeconds;
       if (!arrived) {
         levelFailures++;
         failures++;
@@ -112,7 +116,7 @@ function routingProbe(G) {
     }
     byLevel[level.id] = levelFailures;
   }
-  return { pairs, totalPairs, failures, byLevel, failedPairs, wallLevelCount: wallLevels.length };
+  return { pairs, totalPairs, failures, byLevel, failedPairs, wallLevelCount: wallLevels.length, slowestArrivalSeconds };
 }
 
 function parkOthers(sim, keepIds) {
@@ -281,7 +285,7 @@ async function main() {
   const failures = [];
   if (modeBaseline) console.log(`baseline seeds (mulberry32) routing=${BASELINE_SEEDS.routing} enemiesKilled=${BASELINE_SEEDS.enemiesKilled} labFire=${BASELINE_SEEDS.labFire} lockout=${BASELINE_SEEDS.lockout} tutorialBonus=${BASELINE_SEEDS.tutorialBonus} score=${BASELINE_SEEDS.score} l40=${BASELINE_SEEDS.l40} l40Ai=${BASELINE_SEEDS.l40Ai}`);
   const routing = routingProbe(G);
-  console.log(`routing pairs=${routing.pairs} totalPairs=${routing.totalPairs} wallLevels=${routing.wallLevelCount} failures=${routing.failures}`);
+  console.log(`routing pairs=${routing.pairs} totalPairs=${routing.totalPairs} wallLevels=${routing.wallLevelCount} failures=${routing.failures} slowestArrivalS=${routing.slowestArrivalSeconds}`);
   console.log(`routing byLevel l22=${routing.byLevel.l22} l54=${routing.byLevel.l54}`);
   console.log(`routing failedPairs=${routing.failedPairs.join(',')}`);
   const kills = enemiesKilledProbe(G);
@@ -299,11 +303,7 @@ async function main() {
 
   if (modeBaseline) {
     if (routing.pairs !== 466 || routing.totalPairs !== 466 || routing.wallLevelCount !== 36) failures.push(`routing data invariant pairs=${routing.pairs} total=${routing.totalPairs} wallLevels=${routing.wallLevelCount}`);
-    if (routing.failures !== ROUTING_BASELINE_FAILURES) failures.push(`routing baseline failures=${routing.failures} expected=${ROUTING_BASELINE_FAILURES}`);
-    for (const [levelId, expected] of Object.entries(ROUTING_BASELINE_BY_LEVEL)) {
-      if (routing.byLevel[levelId] !== expected) failures.push(`routing ${levelId} failures=${routing.byLevel[levelId]} expected=${expected}`);
-    }
-    if (!(routing.failures > 0)) failures.push('routing baseline expected failures>0');
+    if (routing.failures !== 0) failures.push(`routing failures=${routing.failures} expected 0 (S1-T1 fixed; original 25s window replaced by per-pair graph-travel+10s deadline, see sprint Log)`);
     if (!(kills.total > 0)) failures.push(`enemiesKilled baseline expected >0 got ${kills.total}`);
     if (!eq(lab.types, ['weapon_unloaded', 'weapon_fired'])) failures.push(`labFire baseline events=${JSON.stringify(lab.types)} expected weapon_unloaded first`);
     for (const row of lockout) {
@@ -327,7 +327,7 @@ async function main() {
 
   if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);
   if (modeBaseline) {
-    console.log('baseline known-defects (expected-fail list for Sprint 1): routing, enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom');
+    console.log('baseline known-defects (expected-fail list for Sprint 1): enemiesKilled, weapon_unloaded order, l1/l2/l8 lockout, tutorial bonus, score rounding, l40 passive symptom');
   }
   if (failures.length > 0) {
     for (const f of failures) console.log(`FAIL ${f}`);

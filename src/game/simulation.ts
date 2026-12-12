@@ -654,14 +654,14 @@ export class GameSimulation {
           const dWp0Sq = (wp0.x - u.x) ** 2 + (wp0.y - u.y) ** 2;
           if (
             u.repathTimer >= REPATH_CHECK_INTERVAL &&
-            dWp0Sq < WAYPOINT_REACH_SQ &&
+            (wp0.isBuilding || dWp0Sq < WAYPOINT_REACH_SQ) &&
             this.pathfinder.isLineClear(u.x, u.y, nextPt.x, nextPt.y)
           ) {
             u.repathTimer = 0;
             u.waypoints.shift();
+            const head = u.waypoints[0] ?? target;
             u.distanceRemaining =
-              dist2D(u.x, u.y, nextPt.x, nextPt.y) +
-              (u.waypoints.length > 0 ? dist2D(nextPt.x, nextPt.y, target.x, target.y) : 0);
+              this.pathfinder.getDistanceByNodeId(head.id, target.id) + dist2D(u.x, u.y, head.x, head.y);
           }
           if (u.waypoints.length > 0) {
             aimX = u.waypoints[0].x;
