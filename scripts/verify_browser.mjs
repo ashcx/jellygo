@@ -695,6 +695,67 @@ async function main() {
     console.log('✓ Phone Portrait Orientation Guard verified');
     await client.screenshot(path.join(EVIDENCE_DIR, 'polish_9_phone_portrait_guard.png'));
 
+    // S2-T1: mouse aim lines follow cursor after click-select; touch tap-select shows no line
+    await client.setViewport(1024, 768, false);
+    await client.eval('window.__jellygo.loadLevel("l9")');
+    await sleep(300);
+    const aimPts = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const blue = s.buildings.find(b => b.owner === 'blue' && b.type === 'barracks') || s.buildings.find(b => b.owner === 'blue');
+      const foe = s.buildings.find(b => b.owner !== 'blue' && b.type !== 'boss');
+      return {
+        blueId: blue.id,
+        bluePt: r.worldToScreen(blue.x, blue.y),
+        foePt: r.worldToScreen(foe.x, foe.y),
+        emptyPt: r.worldToScreen(400, 40),
+      };
+    })()`);
+    await client.eval(`(() => {
+      const c = document.querySelector('#app canvas');
+      const d = (type, p, pointerType) => c.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 21, pointerType,
+        clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerup' ? 0 : 1
+      }));
+      d('pointerdown', ${JSON.stringify(aimPts.bluePt)}, 'mouse');
+      d('pointerup', ${JSON.stringify(aimPts.bluePt)}, 'mouse');
+    })()`);
+    await sleep(150);
+    const mouseSel = await client.eval('window.__jellygo.getInput().selectedIds');
+    assert(mouseSel.length === 1 && mouseSel[0] === aimPts.blueId, `S2-T1 mouse click-select failed: ${JSON.stringify(mouseSel)}`);
+    await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'mouse', clientX: ${aimPts.foePt.x}, clientY: ${aimPts.foePt.y} }))`);
+    await sleep(250);
+    const aimHover = await client.eval(`(() => {
+      const r = window.__jellygo.getRenderer();
+      return { lines: r.aimDebug.lines, halo: r.aimDebug.halo, hovered: window.__jellygo.getInput().getPreviewState().hoveredTarget?.id ?? null };
+    })()`);
+    assert(aimHover.lines >= 1 && aimHover.halo === true, `S2-T1 mouse aim line + halo over hovered enemy missing: ${JSON.stringify(aimHover)}`);
+    console.log('✓ S2-T1 mouse aim line + halo over hovered enemy:', aimHover);
+    await client.screenshot(path.join(SHOT_DIR, 'aim-lines-desktop.png'));
+    await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'mouse', clientX: ${aimPts.emptyPt.x}, clientY: ${aimPts.emptyPt.y} }))`);
+    await sleep(250);
+    const aimEmpty = await client.eval('window.__jellygo.getRenderer().aimDebug');
+    assert(aimEmpty.lines >= 1 && aimEmpty.halo === false, `S2-T1 mouse aim line over empty space missing: ${JSON.stringify(aimEmpty)}`);
+    console.log('✓ S2-T1 mouse aim line follows cursor over empty space:', aimEmpty);
+    await client.eval('window.__jellygo.getInput().clearSelection()');
+    await client.eval(`(() => {
+      const c = document.querySelector('#app canvas');
+      const d = (type, p) => c.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 22, pointerType: 'touch',
+        clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerup' ? 0 : 1
+      }));
+      d('pointerdown', ${JSON.stringify(aimPts.bluePt)});
+      d('pointerup', ${JSON.stringify(aimPts.bluePt)});
+    })()`);
+    await sleep(150);
+    const touchSel = await client.eval('window.__jellygo.getInput().selectedIds');
+    assert(touchSel.length === 1 && touchSel[0] === aimPts.blueId, `S2-T1 touch tap-select failed: ${JSON.stringify(touchSel)}`);
+    await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: ${aimPts.foePt.x}, clientY: ${aimPts.foePt.y} }))`);
+    await sleep(250);
+    const aimTouch = await client.eval('window.__jellygo.getRenderer().aimDebug');
+    assert(aimTouch.lines === 0, `S2-T1 touch tap-select must render no persistent aim line: ${JSON.stringify(aimTouch)}`);
+    console.log('✓ S2-T1 touch tap-select renders no aim line:', aimTouch);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');

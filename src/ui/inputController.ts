@@ -131,6 +131,7 @@ export class InputController {
       hoveredTarget: this.hoveredBuilding,
       marqueeRect,
       sendFraction: this.getEffectiveSendFraction(),
+      inputMode: this.lastInputMode,
     };
   }
 
