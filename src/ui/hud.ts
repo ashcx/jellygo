@@ -36,6 +36,7 @@ export interface HudCallbacks {
   onScrollSound?: (direction: 'left' | 'right') => void;
   onSkipTutorial?: () => void;
   getTutorialTransformTarget?: (buildingId: string) => 'barracks' | 'fort' | 'lab' | null;
+  onDomGesture?: () => void;
   onTitlePlay?: () => void;
   onReturnToTitle?: () => void;
   onSkipStory?: () => void;
@@ -347,11 +348,13 @@ export class HudController {
     this.storyCardEl = this.root.querySelector('.jg-story-card')!;
     this.root.querySelector('.jg-title-play')!.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.cb.onDomGesture?.();
       this.cb.onButtonSound();
       this.cb.onTitlePlay?.();
     });
     this.root.querySelector('.jg-title-credits-btn')!.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.cb.onDomGesture?.();
       this.cb.onButtonSound();
       this.creditsEl.classList.remove('hidden');
     });
@@ -362,6 +365,7 @@ export class HudController {
     });
     this.root.querySelector('.jg-title-hats-btn')!.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.cb.onDomGesture?.();
       this.cb.onButtonSound();
       this.hatsReturnToTitle = true;
       this.hatsReturnToLevels = false;
@@ -369,14 +373,20 @@ export class HudController {
     });
     this.titleSfxBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.cb.onDomGesture?.();
       this.cb.onToggleSfx();
     });
     this.titleMusicBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.cb.onDomGesture?.();
       this.cb.onToggleMusic();
+    });
+    this.storyCardEl.addEventListener('click', () => {
+      this.cb.onDomGesture?.();
     });
     this.root.querySelector('.jg-story-skip')!.addEventListener('click', (e) => {
       e.stopPropagation();
+      this.cb.onDomGesture?.();
       this.cb.onButtonSound();
       this.cb.onSkipStory?.();
     });
