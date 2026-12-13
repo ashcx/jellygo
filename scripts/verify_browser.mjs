@@ -160,58 +160,96 @@ async function main() {
     }
     if (!pageTarget) throw new Error('No Chrome page target found');
 
+    const errors = [];
+    const failedUrls = [];
+
+    async function attachClient() {
+      client = new CDPClient(pageTarget.webSocketDebuggerUrl);
+      await client.connect();
+      await client.send('Page.enable');
+      await client.send('Runtime.enable');
+      await client.send('Network.enable');
+      client.on('Runtime.exceptionThrown', (p) => {
+        errors.push(`Exception: ${p.exceptionDetails?.text || JSON.stringify(p)}`);
+      });
+      client.on('Runtime.consoleAPICalled', (p) => {
+        if (p.type === 'error') {
+          errors.push(`Console error: ${p.args.map((a) => a.value ?? a.description).join(' ')}`);
+        }
+      });
+      client.on('Network.responseReceived', (p) => {
+        if (p.response.status >= 400) {
+          failedUrls.push(`${p.response.status} ${p.response.url}`);
+        }
+      });
+      await client.eval('document.readyState');
+    }
+
+    async function refetchTarget() {
+      const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+      pageTarget = targets.find((t) => t.type === 'page' && t.url.includes(`:${PREVIEW_PORT}`)) || pageTarget;
+    }
+
     let attached = false;
     for (let attempt = 0; attempt < 40 && !attached; attempt++) {
       try {
         client?.close();
-        client = new CDPClient(pageTarget.webSocketDebuggerUrl);
-        await client.connect();
-        await client.send('Page.enable');
-        await client.send('Runtime.enable');
-        await client.eval('document.readyState');
+        await attachClient();
         attached = true;
       } catch (e) {
         if (attempt === 39) console.log(`[cdp-attach] giving up: ${e.message}`);
         await sleep(500);
-        const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-        pageTarget = targets.find((t) => t.type === 'page' && t.url.includes(`:${PREVIEW_PORT}`)) || pageTarget;
+        await refetchTarget();
       }
     }
     if (!attached) throw new Error('CDP attach failed after retries');
 
-    await client.send('Network.enable');
-
-    const errors = [];
-    const failedUrls = [];
-
-    client.on('Runtime.exceptionThrown', (p) => {
-      errors.push(`Exception: ${p.exceptionDetails?.text || JSON.stringify(p)}`);
-    });
-    client.on('Runtime.consoleAPICalled', (p) => {
-      if (p.type === 'error') {
-        errors.push(`Console error: ${p.args.map((a) => a.value ?? a.description).join(' ')}`);
+    async function pollBooted() {
+      let failures = 0;
+      for (let i = 0; i < 40; i++) {
+        let ready = false;
+        try {
+          ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
+          failures = 0;
+        } catch {
+          failures += 1;
+          if (failures >= 4) {
+            failures = 0;
+            try {
+              client?.close();
+              await refetchTarget();
+              await attachClient();
+            } catch {}
+          }
+        }
+        if (ready) return true;
+        await sleep(250);
       }
-    });
-    client.on('Network.responseReceived', (p) => {
-      if (p.response.status >= 400) {
-        failedUrls.push(`${p.response.status} ${p.response.url}`);
+      return false;
+    }
+
+    if (!(await pollBooted())) {
+      let reloaded = false;
+      for (let attempt = 0; attempt < 12 && !reloaded; attempt++) {
+        try {
+          await client.send('Page.reload', { ignoreCache: true });
+          reloaded = true;
+        } catch (e) {
+          console.log(`[cdp-reload] attempt ${attempt} failed: ${e.message}`);
+          client?.close();
+          await sleep(500);
+          try {
+            await refetchTarget();
+            await attachClient();
+          } catch {}
+        }
       }
-    });
-
-    await client.send('Page.reload', { ignoreCache: true });
-    await sleep(200);
-    try {
-      await client.screenshot(path.join(EVIDENCE_DIR, 'boot-loading.png'));
-    } catch {}
-
-    // Wait for boot & __jellygo
-    for (let i = 0; i < 40; i++) {
-      let ready = false;
+      if (!reloaded) throw new Error('CDP reload failed after retries');
+      await sleep(200);
       try {
-        ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
+        await client.screenshot(path.join(EVIDENCE_DIR, 'boot-loading.png'));
       } catch {}
-      if (ready) break;
-      await sleep(250);
+      await pollBooted();
     }
     assert(await client.eval('Boolean(window.__jellygo)'), '__jellygo did not boot');
 
@@ -960,8 +998,20 @@ async function main() {
       ps = await popState();
       assert(ps.visible, `S2-T4 ${label}: confirm did not reopen: ${JSON.stringify(ps)}`);
       const elapsedAtNo = ps.elapsed;
-      await client.eval(`document.querySelector('.jg-rp-no').click()`);
-      ps = await popState();
+      ps = await client.eval(`(() => {
+        document.querySelector('.jg-rp-no').click();
+        const s = window.__jellygo.getSim();
+        const pop = document.querySelector('.jg-restart-pop');
+        const popRect = pop.getBoundingClientRect();
+        const powerRect = document.querySelector('.jg-bottom-bar').getBoundingClientRect();
+        return {
+          visible: !pop.classList.contains('hidden'),
+          elapsed: s.elapsedTime,
+          sameSim: window.__simBefore === s,
+          popBottom: Math.round(popRect.bottom),
+          powerTop: Math.round(powerRect.top),
+        };
+      })()`);
       assert(!ps.visible && ps.sameSim && Math.abs(ps.elapsed - elapsedAtNo) < 0.001, `S2-T4 ${label}: No must dismiss without restarting or advancing time: ${JSON.stringify(ps)} elapsedAtNo=${elapsedAtNo}`);
       await openConfirm();
       ps = await popState();
@@ -1398,6 +1448,8 @@ async function main() {
     assert(s4written.version === 2 && s4written.bestStars.l1 === 3 && s4written.hat === 'king' && s4written.sandboxUnlock === true,
       `S4-T1 v2 write wrong: ${JSON.stringify(s4written)}`);
     await reloadAndWait();
+    await client.eval(`window.__jellygo.loadLevel('l16')`);
+    await sleep(150);
     const s4hat = await client.eval(`(() => {
       const sim = window.__jellygo.getSim();
       const blues = sim.buildings.filter((b) => b.owner === 'blue');
@@ -1567,6 +1619,8 @@ async function main() {
       s4hatsSandboxOn.hornsReq === 'Standard hat.' && s4hatsSandboxOn.noneReq === 'No hat.',
       `S4-T4 sandbox-on hats wrong: ${JSON.stringify(s4hatsSandboxOn)}`);
     await client.eval(`document.querySelector('.jg-hat-card[data-hat="king"]').click()`);
+    await sleep(150);
+    await client.eval(`window.__jellygo.loadLevel('l16')`);
     await sleep(150);
     const s4kingEquipped = await client.eval(`(() => {
       const sim = window.__jellygo.getSim();
@@ -1962,6 +2016,495 @@ async function main() {
     assert(genuinePauseOpen === true && genuinePauseClosed === false,
       `S4-fix genuine pause toggles inverted after during-load click: open=${genuinePauseOpen} closed=${genuinePauseClosed}`);
     console.log('✓ S4-fix pause click during load ignored, next genuine toggles open then close:', { pauseDuringLoad, pauseAfterLoad, genuinePauseOpen, genuinePauseClosed });
+
+
+    const tutState = async () => {
+      await client.eval(`window.__jellygo.stepSim(0.05)`);
+      return client.eval(`window.__jellygo.getTutorial().debugState()`);
+    };
+    const tutPoints = (expr) => client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const r = window.__jellygo.getRenderer();
+      const pt = (b) => ({ id: b.id, p: r.worldToScreen(b.x, b.y) });
+      return (${expr});
+    })()`);
+    const clickWhenReady = async (selector) => {
+      for (let i = 0; i < 25; i++) {
+        const ok = await client.eval(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+        if (ok) {
+          await client.eval(`document.querySelector(${JSON.stringify(selector)})?.click()`);
+          return true;
+        }
+        await sleep(200);
+      }
+      return false;
+    };
+    const tutPointer = (actions) => client.eval(`(() => {
+      const c = document.querySelector('#app canvas');
+      const d = (type, p, id = 1, shift = false) => c.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: id, pointerType: 'mouse', shiftKey: shift,
+        clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerup' ? 0 : 1
+      }));
+      for (const a of ${JSON.stringify(actions)}) d(a.type, a.p, a.id ?? 1, a.shift ?? false);
+      return true;
+    })()`);
+
+    await client.setViewport(1280, 720, false);
+    await client.eval(`localStorage.clear()`);
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(300);
+    await tutPointer([{ type: 'pointermove', p: { x: 10, y: 10 }, id: 1 }]);
+    await sleep(200);
+    const l1Tut0 = await tutState();
+    assert(l1Tut0.active && l1Tut0.stepId === 'select-building' && l1Tut0.bubbleText === 'select your building'
+      && l1Tut0.stripText.includes('Send jellies from your building') && l1Tut0.lock.active && l1Tut0.lock.buildingId === l1Tut0.highlightId,
+      `S5-T2 l1 initial tutorial state wrong: ${JSON.stringify(l1Tut0)}`);
+    const l1Hat0 = await client.eval(`window.__jellygo.getSim().buildings.filter(b => b.owner === 'blue').map(b => b.hat)`);
+    assert(l1Hat0.every((h) => h === ''), `S5-T2 l1 blue hats not suppressed: ${JSON.stringify(l1Hat0)}`);
+    await client.screenshot(path.join(SHOT_DIR, 'tutorial-l1.png'));
+    const l1Eq = await tutPoints(`(() => {
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      const red = s.buildings.find(b => b.owner === 'red');
+      return { blue: pt(blue), red: pt(red) };
+    })()`);
+    await tutPointer([
+      { type: 'pointerdown', p: { x: 60, y: 60 }, id: 11 },
+      { type: 'pointermove', p: { x: 240, y: 180 }, id: 11 },
+      { type: 'pointerup', p: { x: 240, y: 180 }, id: 11 },
+    ]);
+    await sleep(250);
+    const l1SelAfterMarquee = await client.eval(`window.__jellygo.getInput().selectedIds`);
+    assert(l1SelAfterMarquee.length === 0, `S5-T2 l1 lock failed to block marquee: ${JSON.stringify(l1SelAfterMarquee)}`);
+    await tutPointer([
+      { type: 'pointerdown', p: l1Eq.blue.p, id: 12 },
+      { type: 'pointerup', p: l1Eq.blue.p, id: 12 },
+    ]);
+    await sleep(300);
+    const l1Tut1 = await tutState();
+    assert(l1Tut1.stepId === 'send-to-enemy' && l1Tut1.bubbleText === 'click to capture',
+      `S5-T2 l1 tap-select did not advance: ${JSON.stringify(l1Tut1)}`);
+    await tutPointer([
+      { type: 'pointerdown', p: l1Eq.blue.p, id: 13 },
+      { type: 'pointermove', p: l1Eq.red.p, id: 13 },
+      { type: 'pointerup', p: l1Eq.red.p, id: 13 },
+    ]);
+    await sleep(300);
+    const l1Tut2 = await tutState();
+    assert(l1Tut2.finished && !l1Tut2.active, `S5-T2 l1 tutorial did not finish on send: ${JSON.stringify(l1Tut2)}`);
+    console.log('✓ S5-T2 l1 tutorial select/lock/send flow verified');
+
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(350);
+    await client.eval(`document.querySelector('.jg-tutorial-skip')?.click()`);
+    await sleep(250);
+    const l1SkipState = await tutState();
+    assert(l1SkipState.skipped && !l1SkipState.lock.active, `S5-T2 l1 skip did not release lock: ${JSON.stringify(l1SkipState)}`);
+    const l1Eq2 = await tutPoints(`(() => {
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      const q = r.worldToScreen(blue.x, blue.y);
+      return { x0: q.x - 90, y0: q.y - 90, x1: q.x + 90, y1: q.y + 90 };
+    })()`);
+    await tutPointer([
+      { type: 'pointerdown', p: { x: l1Eq2.x0, y: l1Eq2.y0 }, id: 14 },
+      { type: 'pointermove', p: { x: l1Eq2.x1, y: l1Eq2.y1 }, id: 14 },
+      { type: 'pointerup', p: { x: l1Eq2.x1, y: l1Eq2.y1 }, id: 14 },
+    ]);
+    await sleep(250);
+    const l1SelAfterSkip = await client.eval(`window.__jellygo.getInput().selectedIds`);
+    assert(l1SelAfterSkip.length === 1, `S5-T2 l1 marquee still blocked after skip: ${JSON.stringify(l1SelAfterSkip)}`);
+    console.log('✓ S5-T2 l1 skip releases tutorial lock immediately');
+
+    await client.eval(`window.__jellygo.setPlayerHat('king')`);
+    await client.eval(`window.__jellygo.loadLevel('l16')`);
+    await sleep(300);
+    const l16Hats = await client.eval(`window.__jellygo.getSim().buildings.filter(b => b.owner === 'blue').map(b => b.hat)`);
+    assert(l16Hats.some((h) => h === 'king'), `S5-T2 l16 blue hats missing player hat: ${JSON.stringify(l16Hats)}`);
+    console.log('✓ S5-T2 hat suppression is tutorial-only (l16 keeps king)');
+
+    await client.eval(`window.__jellygo.loadLevel('l2')`);
+    await sleep(450);
+    const l2Tut0 = await tutState();
+    assert(l2Tut0.stepId === 'capture-neutral', `S5-T2 l2 did not auto-advance to capture-neutral: ${JSON.stringify(l2Tut0)}`);
+    const l2Eq = await tutPoints(`(() => {
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      const neu = s.buildings.find(b => b.owner === 'neutral');
+      const red = s.buildings.find(b => b.owner === 'red');
+      return { blue: pt(blue), neu: pt(neu), red: pt(red) };
+    })()`);
+    await tutPointer([
+      { type: 'pointerdown', p: l2Eq.blue.p, id: 21 },
+      { type: 'pointermove', p: l2Eq.neu.p, id: 21 },
+      { type: 'pointerup', p: l2Eq.neu.p, id: 21 },
+    ]);
+    await sleep(200);
+    await tutPointer([
+      { type: 'pointerdown', p: l2Eq.neu.p, id: 22 },
+      { type: 'pointerup', p: l2Eq.neu.p, id: 22 },
+    ]);
+    for (let i = 0; i < 6; i++) {
+      await client.eval(`window.__jellygo.stepSim(3)`);
+      await sleep(200);
+      const poll = await tutState();
+      if (poll.stepId === 'select-all') break;
+    }
+    const l2Tut1 = await tutState();
+    assert(l2Tut1.stepId === 'select-all' && l2Tut1.stripText.includes('SPACE'),
+      `S5-T2 l2 capture did not advance to select-all: ${JSON.stringify(l2Tut1)}`);
+    await client.eval(`document.querySelector('.jg-all-btn')?.click()`);
+    await client.eval(`window.__jellygo.stepSim(0.05)`);
+    await sleep(350);
+    const l2Tut2 = await tutState();
+    assert(l2Tut2.stepId === 'send-all', `S5-T2 l2 ALL did not advance to send-all: ${JSON.stringify(l2Tut2)}`);
+    const l2Eq2 = await tutPoints(`(() => {
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      const red = s.buildings.find(b => b.owner === 'red');
+      return { blue: pt(blue), red: pt(red) };
+    })()`);
+    await tutPointer([
+      { type: 'pointerdown', p: l2Eq2.blue.p, id: 23 },
+      { type: 'pointermove', p: l2Eq2.red.p, id: 23 },
+      { type: 'pointerup', p: l2Eq2.red.p, id: 23 },
+      { type: 'pointerdown', p: l2Eq2.red.p, id: 24 },
+      { type: 'pointerup', p: l2Eq2.red.p, id: 24 },
+    ]);
+    await sleep(300);
+    const l2Tut3 = await tutState();
+    assert(l2Tut3.finished, `S5-T2 l2 full send did not finish tutorial: ${JSON.stringify(l2Tut3)}`);
+    console.log('✓ S5-T2 l2 capture-neutral -> select-all -> send-all flow verified');
+
+    await client.eval(`window.__jellygo.loadLevel('l3')`);
+    await sleep(350);
+    const l3Tut0 = await tutState();
+    assert(l3Tut0.stepId === 'upgrade-info' && l3Tut0.bubbleText.includes('upgrade this building for 5 jellies'),
+      `S5-T2 l3 initial step wrong: ${JSON.stringify(l3Tut0)}`);
+    await client.eval(`window.__jellygo.stepSim(14)`);
+    await sleep(300);
+    const l3Tut1 = await tutState();
+    assert(l3Tut1.stepId === 'click-to-upgrade', `S5-T2 l3 did not reach click-to-upgrade: ${JSON.stringify(l3Tut1)}`);
+    const l3Eq = await tutPoints(`(() => {
+      const blue = s.buildings.find(b => b.owner === 'blue');
+      return { blue: pt(blue) };
+    })()`);
+    await tutPointer([
+      { type: 'pointerdown', p: l3Eq.blue.p, id: 31 },
+      { type: 'pointerup', p: l3Eq.blue.p, id: 31 },
+    ]);
+    await sleep(300);
+    assert(await clickWhenReady('.jg-radial-btn[title^="Upgrade"]'), 'S5-T2 l3 upgrade radial button never appeared');
+    await sleep(350);
+    const l3Tut2 = await tutState();
+    assert(l3Tut2.stepId === 'production' && l3Tut2.stripText.includes('maximum capacity'),
+      `S5-T2 l3 upgrade did not advance to production: ${JSON.stringify(l3Tut2)}`);
+    console.log('✓ S5-T2 l3 upgrade-glow flow advances through production step');
+
+    await client.eval(`window.__jellygo.loadLevel('l8')`);
+    await sleep(400);
+    const l8Tut0 = await tutState();
+    assert(l8Tut0.stepId === 'superweapons-info' && l8Tut0.bubbleText.includes('superweapons'),
+      `S5-T2 l8 initial step wrong: ${JSON.stringify(l8Tut0)}`);
+    const l8Eq = await tutPoints(`(() => {
+      const lab = s.buildings.find(b => b.owner === 'blue' && b.type === 'lab');
+      const fort = s.buildings.find(b => b.owner === 'red' && b.type === 'fort');
+      return { lab: pt(lab), fort: pt(fort) };
+    })()`);
+    await tutPointer([
+      { type: 'pointerdown', p: l8Eq.lab.p, id: 41 },
+      { type: 'pointerup', p: l8Eq.lab.p, id: 41 },
+    ]);
+    await sleep(300);
+    const l8Tut1 = await tutState();
+    assert(l8Tut1.stepId === 'start-charging', `S5-T2 l8 lab select did not advance: ${JSON.stringify(l8Tut1)}`);
+    assert(await clickWhenReady('.jg-radial-btn[title^="Freeze"]'), 'S5-T2 l8 freeze radial button never appeared');
+    await sleep(250);
+    await client.eval(`window.__jellygo.stepSim(16)`);
+    await sleep(350);
+    const l8Tut2 = await tutState();
+    assert(l8Tut2.stepId === 'weapon-ready' || l8Tut2.stepId === 'charging',
+      `S5-T2 l8 charging did not progress: ${JSON.stringify(l8Tut2)}`);
+    await tutPointer([
+      { type: 'pointerdown', p: l8Eq.lab.p, id: 42 },
+      { type: 'pointerup', p: l8Eq.lab.p, id: 42 },
+    ]);
+    await sleep(300);
+    const l8Tut3 = await tutState();
+    assert(l8Tut3.stepId === 'freeze-fort' && l8Tut3.bubbleText.includes('freeze'),
+      `S5-T2 l8 loaded lab select did not reach freeze step: ${JSON.stringify(l8Tut3)}`);
+    await client.screenshot(path.join(SHOT_DIR, 'tutorial-l8.png'));
+    await tutPointer([
+      { type: 'pointerdown', p: l8Eq.fort.p, id: 43 },
+      { type: 'pointerup', p: l8Eq.fort.p, id: 43 },
+    ]);
+    await sleep(350);
+    const l8Tut4 = await tutState();
+    const l8Foe = await client.eval(`(() => {
+      const f = window.__jellygo.getSim().buildings.find(b => b.type === 'fort' && b.frozen);
+      return f ? { owner: f.owner, frozen: f.frozen } : null;
+    })()`);
+    assert(l8Tut4.finished && l8Foe && l8Foe.owner === 'neutral' && l8Foe.frozen,
+      `S5-T2 l8 freeze did not finish tutorial: ${JSON.stringify(l8Tut4)} foe=${JSON.stringify(l8Foe)}`);
+    console.log('✓ S5-T2 l8 lab freeze flow verified');
+
+    await client.eval(`window.__jellygo.loadLevel('l10')`);
+    await sleep(400);
+    const l10Tut0 = await tutState();
+    assert(l10Tut0.stepId === 'transform-lab', `S5-T2 l10 initial step wrong: ${JSON.stringify(l10Tut0)}`);
+    const l10Houses = await tutPoints(`(() => {
+      return s.buildings.filter(b => b.owner === 'blue').map(b => pt(b));
+    })()`);
+    const convertTitles = ['Convert to Lab', 'Convert to Fort', 'Convert to Barracks'];
+    const convertNextSteps = ['transform-fort', 'transform-barracks', 'fill-hint'];
+    for (let i = 0; i < 3; i++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await tutPointer([
+          { type: 'pointerdown', p: l10Houses[i].p, id: 51 + i },
+          { type: 'pointerup', p: l10Houses[i].p, id: 51 + i },
+        ]);
+        await sleep(300);
+        await clickWhenReady(`.jg-radial-btn[title^="${convertTitles[i]}"]`);
+        await sleep(300);
+        const attemptState = await tutState();
+        if (attemptState.stepId === convertNextSteps[i]) break;
+      }
+    }
+    const l10Tut1 = await tutState();
+    assert(l10Tut1.stepId === 'fill-hint' && l10Tut1.bubbleText.includes('need to be supported'),
+      `S5-T2 l10 transforms did not reach fill hint: ${JSON.stringify(l10Tut1)}`);
+    await client.screenshot(path.join(SHOT_DIR, 'tutorial-l10.png'));
+    const l10Eq = await tutPoints(`(() => {
+      const barracks = s.buildings.find(b => b.owner === 'blue' && b.type === 'barracks');
+      const fort = s.buildings.find(b => b.owner === 'blue' && b.type === 'fort');
+      const lab = s.buildings.find(b => b.owner === 'blue' && b.type === 'lab');
+      return { barracks: pt(barracks), fort: pt(fort), lab: pt(lab) };
+    })()`);
+    await client.eval(`window.__jellygo.getInput().sendFraction = 1`);
+    for (let round = 0; round < 8; round++) {
+      const support = await client.eval(`(() => {
+        const s = window.__jellygo.getSim();
+        const g = (t) => s.buildings.find(b => b.owner === 'blue' && b.type === t);
+        return { barracksN: g('barracks')?.n ?? 0, fortN: g('fort')?.n ?? 0, labN: g('lab')?.n ?? 0 };
+      })()`);
+      if (support.fortN <= 0 && support.barracksN > 0) {
+        await tutPointer([
+          { type: 'pointerdown', p: l10Eq.barracks.p, id: 61 + round },
+          { type: 'pointermove', p: l10Eq.fort.p, id: 61 + round },
+          { type: 'pointerup', p: l10Eq.fort.p, id: 61 + round },
+        ]);
+      } else if (support.labN <= 0 && support.barracksN > 0) {
+        await tutPointer([
+          { type: 'pointerdown', p: l10Eq.barracks.p, id: 71 + round },
+          { type: 'pointermove', p: l10Eq.lab.p, id: 71 + round },
+          { type: 'pointerup', p: l10Eq.lab.p, id: 71 + round },
+        ]);
+      }
+      await client.eval(`window.__jellygo.stepSim(3)`);
+      await sleep(200);
+      const poll = await tutState();
+      if (poll.stepId === 'enemy-chance') break;
+    }
+    await client.eval(`window.__jellygo.getInput().sendFraction = 0.5`);
+    await sleep(350);
+    const l10Tut2 = await tutState();
+    assert(l10Tut2.stepId === 'enemy-chance', `S5-T2 l10 support sends did not finish fill step: ${JSON.stringify(l10Tut2)}`);
+    console.log('✓ S5-T2 l10 three transforms + fill hint verified');
+
+    await client.setViewport(852, 393, true);
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(450);
+    await client.screenshot(path.join(SHOT_DIR, 'tutorial-l1-phone.png'));
+    const l1Phone = await tutState();
+    assert(l1Phone.active && l1Phone.stepId === 'select-building', `S5-T2 l1 phone tutorial inactive: ${JSON.stringify(l1Phone)}`);
+    await client.eval(`window.__jellygo.loadLevel('l10')`);
+    await sleep(450);
+    await client.screenshot(path.join(SHOT_DIR, 'tutorial-l10-phone.png'));
+    console.log('✓ S5-T2 phone-landscape tutorial captures taken (l1, l10)');
+
+    const flowState = () => client.eval(`window.__jellygo.getFlowState()`);
+    const waitForFlow = async (expr, label, timeoutMs = 30000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < timeoutMs) {
+        try {
+          if (await client.eval(expr)) return;
+        } catch {}
+        await sleep(250);
+      }
+      throw new Error(`S5 flow wait timed out: ${label}`);
+    };
+
+    await client.setViewport(1280, 720, false);
+    await client.eval(`localStorage.clear()`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(500);
+    const titleBoot = await client.eval(`(() => ({
+      flow: window.__jellygo.getFlowState(),
+      titleVisible: !document.querySelector('.jg-title-screen').classList.contains('hidden'),
+      playText: document.querySelector('.jg-title-play')?.textContent,
+      elapsed: window.__jellygo.getSim().elapsedTime,
+    }))()`);
+    assert(titleBoot.flow.screen === 'title' && titleBoot.titleVisible && titleBoot.playText === 'START',
+      `S5-T3 title did not show on fresh boot: ${JSON.stringify(titleBoot)}`);
+    await sleep(650);
+    const titleElapsed2 = await client.eval(`window.__jellygo.getSim().elapsedTime`);
+    assert(titleElapsed2 === titleBoot.elapsed, `S5-T3 sim not paused behind title: ${titleBoot.elapsed} -> ${titleElapsed2}`);
+    await client.screenshot(path.join(SHOT_DIR, 'title.png'));
+    await client.eval(`document.querySelector('.jg-title-credits-btn')?.click()`);
+    await sleep(250);
+    const creditsState = await client.eval(`(() => ({
+      visible: !document.querySelector('.jg-credits-panel').classList.contains('hidden'),
+      text: document.querySelector('.jg-credits-panel')?.textContent,
+    }))()`);
+    assert(creditsState.visible && creditsState.text.includes('Game was developed by'),
+      `S5-T3 credits panel wrong: ${JSON.stringify(creditsState)}`);
+    await client.screenshot(path.join(SHOT_DIR, 'title-credits.png'));
+    await client.eval(`document.querySelector('.jg-credits-close')?.click()`);
+    await sleep(200);
+    const creditsClosed = await client.eval(`document.querySelector('.jg-credits-panel').classList.contains('hidden')`);
+    assert(creditsClosed, 'S5-T3 credits close failed');
+    const sfxBefore = await client.eval(`window.__jellygo.getAudio().sfxEnabled`);
+    await client.eval(`document.querySelector('.jg-title-audio[data-k="sfx"]')?.click()`);
+    await sleep(200);
+    const sfxAfter = await client.eval(`window.__jellygo.getAudio().sfxEnabled`);
+    assert(sfxAfter === !sfxBefore, `S5-T3 title SFX toggle failed: ${sfxBefore} -> ${sfxAfter}`);
+    await client.eval(`document.querySelector('.jg-title-audio[data-k="sfx"]')?.click()`);
+    await client.eval(`document.querySelector('.jg-title-hats-btn')?.click()`);
+    await sleep(300);
+    const hatsFromTitle = await client.eval(`Boolean(document.querySelector('.jg-hat-card'))`);
+    assert(hatsFromTitle, 'S5-T3 hats shortcut did not open hats modal');
+    await client.eval(`document.querySelector('.jg-close-btn')?.click()`);
+    await sleep(250);
+    const backAtTitle = await client.eval(`(() => ({
+      title: !document.querySelector('.jg-title-screen').classList.contains('hidden'),
+      flow: window.__jellygo.getFlowState().screen,
+    }))()`);
+    assert(backAtTitle.title && backAtTitle.flow === 'title', `S5-T3 hats close did not return to title: ${JSON.stringify(backAtTitle)}`);
+    await client.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await sleep(250);
+    const afterTitleEscape = await client.eval(`window.__jellygo.getFlowState().screen`);
+    assert(afterTitleEscape === 'title', `S5-T5 Escape on title changed screen: ${afterTitleEscape}`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=l16`);
+    await sleep(400);
+    const deepLink = await client.eval(`(() => ({
+      flow: window.__jellygo.getFlowState(),
+      titleHidden: document.querySelector('.jg-title-screen').classList.contains('hidden'),
+      level: window.__jellygo.getSim().level.id,
+    }))()`);
+    assert(deepLink.flow.screen === 'game' && deepLink.titleHidden && deepLink.level === 'l16',
+      `S5-T3 ?level=l16 did not bypass title: ${JSON.stringify(deepLink)}`);
+    console.log('✓ S5-T3 title/credits/audio/hats + deep-link bypass verified');
+
+    await client.setViewport(852, 393, true);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(450);
+    await client.screenshot(path.join(SHOT_DIR, 'title-phone.png'));
+    await client.setViewport(1280, 720, false);
+
+    await client.eval(`localStorage.clear()`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(450);
+    const lifetimeBefore = await client.eval(`JSON.stringify(window.__jellygo.getSave().state.lifetime)`);
+    await client.eval(`document.querySelector('.jg-title-play')?.click()`);
+    await sleep(600);
+    const storyEarly = await flowState();
+    assert(storyEarly.screen === 'story' && storyEarly.storyPhase === 'cards' && storyEarly.storySeen === true,
+      `S5-T4 story did not start on fresh Play: ${JSON.stringify(storyEarly)}`);
+    const storyCardVisible = await client.eval(`!document.querySelector('.jg-story-screen').classList.contains('hidden') && !document.querySelector('.jg-story-card').classList.contains('hidden')`);
+    assert(storyCardVisible, 'S5-T4 before-cards not visible');
+    await tutPointer([
+      { type: 'pointerdown', p: { x: 640, y: 360 }, id: 71 },
+      { type: 'pointermove', p: { x: 300, y: 300 }, id: 71 },
+      { type: 'pointerup', p: { x: 300, y: 300 }, id: 71 },
+    ]);
+    await sleep(200);
+    const storySpamSel = await client.eval(`window.__jellygo.getInput().selectedIds`);
+    assert(storySpamSel.length === 0, `S5-T4 pointer spam during cards dispatched selection: ${JSON.stringify(storySpamSel)}`);
+    await client.eval(`document.querySelector('.jg-story-skip')?.click()`);
+    await sleep(450);
+    const storySkipped = await client.eval(`(() => ({
+      flow: window.__jellygo.getFlowState(),
+      levelsOpen: Boolean(document.querySelector('.jg-lvl-card[data-lid="l1"]')),
+      storyHidden: document.querySelector('.jg-story-screen').classList.contains('hidden'),
+      seen: window.__jellygo.getSave().state.storySeen,
+      lifetime: JSON.stringify(window.__jellygo.getSave().state.lifetime),
+    }))()`);
+    assert(storySkipped.flow.screen === 'levels' && storySkipped.levelsOpen && storySkipped.storyHidden && storySkipped.seen,
+      `S5-T4 skip did not land on level select: ${JSON.stringify(storySkipped)}`);
+    assert(storySkipped.lifetime === lifetimeBefore, `S5-T4 story polluted lifetime: ${lifetimeBefore} -> ${storySkipped.lifetime}`);
+    await client.eval(`document.querySelector('.jg-lvl-card[data-lid="l1"]')?.click()`);
+    await sleep(450);
+    const firstRunGame = await client.eval(`(() => ({
+      flow: window.__jellygo.getFlowState(),
+      level: window.__jellygo.getSim().level.id,
+      tut: window.__jellygo.getTutorial().debugState(),
+    }))()`);
+    assert(firstRunGame.flow.screen === 'game' && firstRunGame.level === 'l1' && firstRunGame.tut.active && firstRunGame.tut.stepId === 'select-building',
+      `S5-T5 first-run title->story->levels->l1 tutorial broken: ${JSON.stringify(firstRunGame)}`);
+    await client.eval(`document.querySelector('.jg-level-pill')?.click()`);
+    await sleep(300);
+    const pillLevelsOpen = await client.eval(`Boolean(document.querySelector('.jg-lvl-card[data-lid="l1"]'))`);
+    assert(pillLevelsOpen, 'S5-T5 in-game level pill did not open levels');
+    await client.eval(`document.querySelector('.jg-modal .jg-close-btn')?.click()`);
+    await sleep(300);
+    const pillElapsed0 = await client.eval(`window.__jellygo.getSim().elapsedTime`);
+    let pillElapsed1 = pillElapsed0;
+    for (let i = 0; i < 20 && pillElapsed1 <= pillElapsed0; i++) {
+      await sleep(300);
+      pillElapsed1 = await client.eval(`window.__jellygo.getSim().elapsedTime`);
+    }
+    const pillAfter = await client.eval(`(() => ({
+      flow: window.__jellygo.getFlowState(),
+      titleHidden: document.querySelector('.jg-title-screen').classList.contains('hidden'),
+      elapsed: window.__jellygo.getSim().elapsedTime,
+    }))()`);
+    assert(pillAfter.flow.screen === 'game' && pillAfter.titleHidden && pillAfter.elapsed > pillElapsed0,
+      `S5-T5 pill close did not resume gameplay: ${JSON.stringify(pillAfter)}`);
+    console.log('✓ S5-T4 skip-early + S5-T5 first-run flow and pill resume verified');
+
+    await client.eval(`localStorage.clear()`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(450);
+    await client.eval(`document.querySelector('.jg-title-play')?.click()`);
+    await waitForFlow(`window.__jellygo.getFlowState().storyPhase === 'demo'`, 'story demo phase', 30000);
+    await tutPointer([
+      { type: 'pointerdown', p: { x: 300, y: 300 }, id: 81 },
+      { type: 'pointermove', p: { x: 900, y: 500 }, id: 81 },
+      { type: 'pointerup', p: { x: 900, y: 500 }, id: 81 },
+    ]);
+    await sleep(300);
+    const demoSpam = await client.eval(`(() => ({
+      sel: window.__jellygo.getInput().selectedIds,
+      demo: window.__jellygo.getSim().storyDemo,
+    }))()`);
+    assert(demoSpam.sel.length === 0 && demoSpam.demo === true, `S5-T4 demo input gate leaked: ${JSON.stringify(demoSpam)}`);
+    await client.screenshot(path.join(SHOT_DIR, 'story-demo.png'));
+    await client.eval(`window.__jellygo.stepSim(13)`);
+    await sleep(400);
+    const demoAfter = await flowState();
+    assert(demoAfter.storyPhase === 'after' && demoAfter.elapsed >= 12.3,
+      `S5-T4 demo did not finish at >=12.3s sim: ${JSON.stringify(demoAfter)}`);
+    await sleep(3200);
+    const demoDone = await flowState();
+    assert(demoDone.screen === 'levels', `S5-T4 full run did not land on levels: ${JSON.stringify(demoDone)}`);
+    await client.eval(`document.querySelector('.jg-modal .jg-close-btn')?.click()`);
+    await sleep(350);
+    const backTitleFlow = await flowState();
+    assert(backTitleFlow.screen === 'title', `S5-T5 levels-from-title close did not return to title: ${JSON.stringify(backTitleFlow)}`);
+    await client.eval(`document.querySelector('.jg-title-play')?.click()`);
+    await sleep(450);
+    const secondPlay = await flowState();
+    assert(secondPlay.screen === 'levels' && secondPlay.storyPhase === 'none',
+      `S5-T4 second Play replayed story: ${JSON.stringify(secondPlay)}`);
+    console.log('✓ S5-T4 full demo (>=12s), skip paths, no-replay verified');
+
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=story`);
+    await sleep(450);
+    const manualStory = await client.eval(`(() => ({
+      flow: window.__jellygo.getFlowState(),
+      level: window.__jellygo.getSim().level.id,
+      demo: window.__jellygo.getSim().storyDemo,
+      status: window.__jellygo.getSim().status,
+    }))()`);
+    assert(manualStory.flow.screen === 'game' && manualStory.level === 'story' && manualStory.demo === false && manualStory.status === 'playing',
+      `S5-T4 ?level=story manual play broken: ${JSON.stringify(manualStory)}`);
+    console.log('✓ S5-T4 ?level=story manual play preserved (storyDemo only from flow)');
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
