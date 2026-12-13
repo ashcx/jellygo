@@ -205,6 +205,7 @@ export interface SimEvent {
     | 'bonus_landed'
     | 'bonus_activated'
     | 'boss_idle'
+    | 'building_help'
     | 'victory'
     | 'defeat'
     | 'decay'

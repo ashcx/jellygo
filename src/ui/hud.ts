@@ -1060,7 +1060,13 @@ export class HudController {
     // 3. Right thumb contextual Upgrade button (tap empty space clears selection)
     const sel = this.input.selectedIds;
     const selBldg = sel.length === 1 ? this.sim.buildingMap.get(sel[0]) : undefined;
-    const showUpg = Boolean(selBldg && selBldg.owner === 'blue' && this.sim.upgradeExists(selBldg) && this.modalOpen === 'none');
+    const showUpg = Boolean(
+      selBldg &&
+        selBldg.owner === 'blue' &&
+        this.sim.upgradeExists(selBldg) &&
+        this.sim.getUpgradeCost(selBldg.type, selBldg.level + 1) < 10000 &&
+        this.modalOpen === 'none',
+    );
     const upgCost = showUpg && selBldg ? this.sim.getUpgradeCost(selBldg.type, selBldg.level + 1) : 0;
     const upgCan = showUpg && selBldg ? this.sim.canUpgrade(selBldg) : false;
     const rightKey = `${showUpg ? `${upgCost}:${upgCan}` : 'no'}`;
@@ -1207,6 +1213,7 @@ export class HudController {
       const offeredSpecs = allowedTransform ? specs.filter((s) => s.type === allowedTransform) : specs;
       for (const s of offeredSpecs) {
         const cost = this.sim.getUpgradeCost(s.type, 0);
+        if (cost >= 10000) continue;
         out.push({
           id: s.type,
           label: `${s.label} (${cost})`,
@@ -1225,7 +1232,7 @@ export class HudController {
 
     if (this.sim.upgradeExists(b)) {
       const cost = this.sim.getUpgradeCost(b.type, b.level + 1);
-      out.push({
+      if (cost < 10000) out.push({
         id: 'upgrade',
         label: `Upgrade (${cost})`,
         icon: 'icon_upgrade',
