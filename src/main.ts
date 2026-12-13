@@ -3,7 +3,7 @@ import buildingsRaw from './data/buildings.json';
 import levelsRaw from './data/levels.json';
 import { AIManager } from './game/ai';
 import { SoundManager } from './game/audio';
-import { achievementById, endingForVictory, evaluateUnlocks } from './game/achievements';
+import { achievementById, evaluateUnlocks } from './game/achievements';
 import { SaveStore, sanitizeQuality } from './game/save';
 import { GameSimulation } from './game/simulation';
 import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, QualityLevel, WeaponType } from './game/types';
@@ -112,10 +112,8 @@ async function boot(): Promise<void> {
     recordedSim = sim;
     const snap = sim.getSnapshot();
     if (sim.status === 'victory') {
-      const ending = endingForVictory(sim.level.id, save.state.achievements);
       save.recordVictory(sim.level.id, snap.score, snap.stars, snap.elapsedTime, snap.factionTotals.blue);
       collectUnlocks(sim.level.id);
-      if (ending) hud?.setEndingOnNextVictory(true);
     } else {
       save.recordDefeat(snap.elapsedTime, snap.factionTotals.blue);
     }

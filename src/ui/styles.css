@@ -686,21 +686,6 @@
   top: 69%;
 }
 
-.jg-p-skip-btn {
-  position: absolute;
-  left: 14%;
-  width: 72%;
-  top: 61%;
-  height: 5.5%;
-  border-radius: 8px;
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  background: linear-gradient(180deg, rgba(84, 52, 152, 0.92), rgba(45, 22, 98, 0.96));
-  color: #ffd200;
-  font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: 3.8cqw;
-  cursor: pointer;
-}
-
 .jg-d-skip-btn {
   position: absolute;
   left: 16%;
@@ -774,153 +759,6 @@
 }
 
 /* PauseMenu_mc (198.7 x 239.25 exact aspect) with integrated SFX & Music Settings */
-.jg-pause-card {
-  aspect-ratio: 198.7 / 239.25;
-  width: min(310px, 86vw, calc(86vh * 198.7 / 239.25));
-}
-
-.jg-pause-card .jg-swf-btn {
-  left: 14%;
-  width: 72%;
-  height: 13.5%;
-}
-
-.jg-p-resume {
-  top: 15%;
-}
-
-.jg-p-restart {
-  top: 31%;
-}
-
-.jg-p-levels {
-  top: 47%;
-}
-
-.jg-p-audio-row {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 68%;
-  height: 13%;
-  box-sizing: border-box;
-  border-top: 1.5px dashed rgba(255, 255, 255, 0.28);
-  padding-top: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8%;
-}
-
-.jg-audio-toggle {
-  flex: 1;
-  height: 100%;
-  border-radius: 12px;
-  padding: 0 6px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 4.5cqw;
-  line-height: 1;
-  transition: transform 0.12s ease, filter 0.14s ease, opacity 0.14s ease;
-}
-
-.jg-audio-toggle svg {
-  width: 6.2cqw;
-  height: 6.2cqw;
-  flex-shrink: 0;
-}
-
-.jg-audio-toggle.active {
-  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
-  border-color: #ffffff;
-}
-
-.jg-audio-toggle.muted {
-  opacity: 0.55;
-  filter: grayscale(0.45);
-}
-
-.jg-audio-toggle:active {
-  transform: scale(0.95);
-}
-
-.jg-quality-row {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 61%;
-  height: 6.5%;
-  display: flex;
-  align-items: center;
-  gap: 4%;
-}
-
-.jg-quality-label {
-  font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: 3.8cqw;
-  color: #ffd200;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
-}
-
-.jg-quality-btn {
-  flex: 1;
-  height: 100%;
-  border-radius: 8px;
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  background: linear-gradient(180deg, rgba(84, 52, 152, 0.9), rgba(45, 22, 98, 0.95));
-  color: #ffd200;
-  font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: 3.6cqw;
-  line-height: 1.05;
-  cursor: pointer;
-  padding: 0 2px;
-}
-
-.jg-quality-btn.active {
-  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
-  color: #ffffff;
-}
-
-.jg-pause-card:has(.jg-p-skip-btn) .jg-quality-row {
-  top: 67.5%;
-}
-
-.jg-pause-card:has(.jg-p-skip-btn) .jg-p-audio-row {
-  top: 74.5%;
-  height: 8.5%;
-}
-
-.jg-pause-foot-row {
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 83.5%;
-  height: 10%;
-  display: flex;
-  gap: 5%;
-}
-
-.jg-pause-foot-btn {
-  flex: 1;
-  border-radius: 10px;
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  background: linear-gradient(180deg, rgba(84, 52, 152, 0.9), rgba(45, 22, 98, 0.95));
-  color: #ffd200;
-  font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: 3.6cqw;
-  line-height: 1.05;
-  cursor: pointer;
-  padding: 0 2px;
-}
-
-.jg-pause-foot-btn.active {
-  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
-  color: #ffffff;
-}
-
 .jg-badge-dot {
   position: absolute;
   top: 2%;
@@ -1926,5 +1764,427 @@
   }
   .jg-power-seg {
     font-size: 11px;
+  }
+}
+
+/* Full-screen Level Picker (Flash LevelScreen) */
+.jg-ls-page {
+  width: min(1120px, 97vw);
+  max-height: 96dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 20px;
+}
+
+.jg-ls-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.jg-ls-main {
+  display: flex;
+  gap: 18px;
+  min-height: 0;
+  flex: 1;
+}
+
+.jg-ls-gridwrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.jg-ls-tier-banner {
+  font-size: 15px;
+  color: #ffd200;
+  letter-spacing: 0.6px;
+  margin-bottom: 8px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.jg-ls-grid {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.jg-ls-tile {
+  position: relative;
+  height: 92px;
+}
+
+.jg-ls-tile.armed {
+  border-color: #ffb020;
+  box-shadow: 0 0 0 3px rgba(255, 176, 32, 0.55);
+}
+
+.jg-ls-flag {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  color: #ff3b30;
+  font-size: 20px;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.jg-ls-tier-badge {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: rgba(255, 255, 255, 0.75);
+  text-transform: uppercase;
+}
+
+.jg-ls-side {
+  flex: none;
+  width: 330px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.jg-ls-polaroid {
+  width: 100%;
+  padding: 10px 10px 26px;
+  background: #fdfdf8;
+  border: none;
+  border-radius: 6px;
+  transform: rotate(-2deg);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.jg-ls-polaroid .jg-minimap {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  display: block;
+  border-radius: 3px;
+}
+
+.jg-ls-polaroid.is-locked .jg-minimap {
+  filter: grayscale(0.85);
+}
+
+.jg-ls-info {
+  font-size: 14px;
+  color: #ffffff;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.jg-ls-side-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.jg-ls-grassbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin: 0 -8px -6px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #5da33a 0%, #3f7a26 100%);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+}
+
+.jg-ls-menu,
+.jg-ls-play {
+  min-width: 130px;
+  min-height: 48px;
+  padding: 10px 26px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 18px;
+  color: #ffffff;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 4px 10px rgba(10, 30, 5, 0.45);
+}
+
+.jg-ls-menu {
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+}
+
+.jg-ls-play {
+  background: linear-gradient(180deg, #ff6b5e 0%, #d92c1e 100%);
+}
+
+.jg-ls-play:disabled {
+  filter: grayscale(0.8) brightness(0.75);
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .jg-ls-main {
+    flex-direction: column;
+  }
+  .jg-ls-side {
+    order: -1;
+    width: 100%;
+    align-items: stretch;
+  }
+  .jg-ls-polaroid {
+    width: min(320px, 82vw);
+    margin: 0 auto;
+  }
+  .jg-ls-tile {
+    height: 66px;
+  }
+  .jg-ls-page {
+    padding: 12px 14px;
+  }
+}
+
+/* Pause card + sliding options drawer (Flash PauseMenu_mc / Options_mc) */
+.jg-flash-pause-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.jg-pause-card2 {
+  aspect-ratio: 198.7 / 239.25;
+  width: min(330px, 86vw, calc(80vh * 198.7 / 239.25));
+}
+
+.jg-pause-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5%;
+  margin: 0;
+  text-align: center;
+  font-size: 9cqw;
+  color: #ffd200;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.jg-pause-link {
+  position: absolute;
+  left: 12%;
+  width: 76%;
+  height: 12.5%;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 6.4cqw;
+  letter-spacing: 0.4px;
+  text-shadow: 0 1px 2px rgba(20, 5, 50, 0.7);
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.12s ease;
+}
+
+.jg-pause-link:hover,
+.jg-pause-link:focus-visible {
+  color: #ffd200;
+  transform: scale(1.05);
+  outline: none;
+}
+
+.jg-pause-link[data-act='resume'] {
+  top: 17%;
+}
+
+.jg-pause-link[data-act='next-or-skip'] {
+  top: 35%;
+}
+
+.jg-pause-link[data-act='achievements'] {
+  top: 53%;
+}
+
+.jg-pause-link[data-act='quit'] {
+  top: 71%;
+}
+
+.jg-options-drawer {
+  width: min(330px, 86vw);
+  margin-top: -6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.jg-options-body {
+  width: 92%;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.35s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: linear-gradient(180deg, rgba(84, 52, 152, 0.96), rgba(45, 22, 98, 0.97));
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 0 0 12px 12px;
+  box-sizing: border-box;
+}
+
+.jg-options-drawer.open .jg-options-body {
+  max-height: 120px;
+  padding: 8px;
+}
+
+.jg-opt-pill {
+  min-height: 42px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, rgba(34, 15, 76, 0.9), rgba(20, 8, 48, 0.92));
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+}
+
+.jg-opt-pill .jg-audio-label {
+  pointer-events: none;
+}
+
+.jg-options-tab {
+  margin-top: -1px;
+  min-height: 36px;
+  padding: 6px 26px;
+  border-radius: 0 0 14px 14px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-top: none;
+  background: linear-gradient(180deg, #f2789f 0%, #d94f70 100%);
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(60, 5, 25, 0.6);
+  box-shadow: 0 5px 12px rgba(6, 5, 24, 0.5);
+}
+
+.jg-options-tab:hover {
+  filter: brightness(1.1);
+}
+
+/* Level 45/75 EndScreen splash + total information card */
+.jg-endscreen-splash {
+  position: relative;
+  width: min(860px, 94vw);
+  text-align: center;
+  cursor: pointer;
+  padding: 24px 12px;
+}
+
+.jg-endscreen-banner {
+  display: inline-block;
+  font-size: clamp(44px, 11vw, 96px);
+  color: #ffffff;
+  background: linear-gradient(180deg, #ff8fb3 0%, #e75480 60%, #c9375e 100%);
+  border: 4px solid #ffffff;
+  border-radius: 999px;
+  padding: 10px 52px 16px;
+  text-shadow: 0 3px 0 rgba(120, 10, 45, 0.55);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  animation: jg-endscreen-pop 0.6s ease both;
+}
+
+@keyframes jg-endscreen-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.jg-endscreen-jellies {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.jg-endscreen-jellies img {
+  height: clamp(90px, 22vh, 170px);
+  width: auto;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
+  animation: jg-endscreen-bounce 0.7s ease-in-out infinite alternate;
+}
+
+.jg-endscreen-jellies img:nth-child(2) {
+  height: clamp(120px, 28vh, 220px);
+  animation-delay: 0.15s;
+}
+
+.jg-endscreen-jellies img:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes jg-endscreen-bounce {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-12px);
+  }
+}
+
+.jg-endscreen-hint {
+  margin-top: 14px;
+  font-size: 17px;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.jg-endscreen-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.jg-endscreen-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(20, 8, 48, 0.35));
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  text-align: center;
+}
+
+.jg-endscreen-tile img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.jg-endscreen-tile-label {
+  font-size: 11.5px;
+  line-height: 1.1;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.jg-endscreen-tile strong {
+  font-size: 17px;
+  color: #ffd200;
+}
+
+@media (max-width: 560px) {
+  .jg-endscreen-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }

@@ -126,6 +126,10 @@ export class HudController {
   private victoryBeatUntil: number | null = null;
   private resultAnimToken = 0;
   private levelsPage = 0;
+  private previewedLevelId = 'l1';
+  private levelsMarkerId = 'l1';
+  private touchArmedLevelId: string | null = null;
+  private previewRevertTimer: number | null = null;
 
   // Cached DOM references
   private levelBtn!: HTMLButtonElement;
@@ -149,7 +153,7 @@ export class HudController {
   private achToastVisible = '';
   private achPage = 0;
   private achievementsReturn: 'pause' | 'levels' | 'none' = 'pause';
-  private endingOnNextVictory = false;
+  private endingTimers: number[] = [];
   private tutorialStripEl!: HTMLElement;
   private tutorialTextEl!: HTMLElement;
   private tutorialProfEl!: HTMLImageElement;
@@ -514,6 +518,9 @@ export class HudController {
     if (this.modalOpen === 'pause') {
       this.syncPauseAudioUI();
     }
+    if (this.modalOpen === 'levels') {
+      this.syncLsAudioPills();
+    }
     this.titleSfxBtn?.classList.toggle('off', !sfx);
     this.titleMusicBtn?.classList.toggle('off', !music);
   }
@@ -599,7 +606,7 @@ export class HudController {
         this.closeAchievements();
         return true;
       case 'ending':
-        this.openLevelsModal();
+        this.closeEndingToAchievements();
         return true;
       case 'restart':
         this.closeRestartConfirm(false);
@@ -1300,50 +1307,126 @@ export class HudController {
   }
 
   private drawLevelPreview(levelId: string): void {
+    this.previewedLevelId = levelId;
     const canvas = this.modalBackdrop.querySelector<HTMLCanvasElement>('.jg-minimap');
-    const label = this.modalBackdrop.querySelector('.jg-ls-preview-label');
+    const infoEl = this.modalBackdrop.querySelector('.jg-ls-info');
+    const playBtn = this.modalBackdrop.querySelector<HTMLButtonElement>('[data-act="ls-play"]');
+    const polaroid = this.modalBackdrop.querySelector('.jg-ls-polaroid');
     const level = this.levels.find((l) => l.id === levelId);
-    if (!canvas || !level) return;
-    if (label) label.textContent = `Level ${level.index}`;
+    if (!level) return;
+    const locked = this.save ? !this.save.isUnlocked(levelId) : false;
+    const skipped = this.save?.isSkipped(levelId) ?? false;
+    const stars = skipped ? 0 : this.bestStarsFor(levelId);
+    const best = this.save?.state.topScores[levelId] ?? 0;
+    const tier = level.index <= 30 ? 'Easy' : level.index <= 60 ? 'Normal' : 'Hard';
+    if (infoEl) {
+      infoEl.textContent = locked
+        ? `Level ${level.index} · ${tier} · Locked`
+        : `Level ${level.index} · ${tier} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} · Best ${best}`;
+    }
+    if (playBtn) {
+      playBtn.textContent = locked ? `Locked (Lvl ${level.index})` : `Play Lvl ${level.index}`;
+      playBtn.disabled = locked;
+    }
+    polaroid?.classList.toggle('is-locked', locked);
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const W = canvas.width;
     const H = canvas.height;
-    ctx.fillStyle = '#101736';
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#7ec3ee');
+    grad.addColorStop(0.55, '#3a7bd5');
+    grad.addColorStop(1, '#1d3f7a');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
+
     const xs = level.buildings.map((b) => b.x);
     const ys = level.buildings.map((b) => b.y);
     for (const w of level.walls) {
       xs.push(w.x1, w.x2);
       ys.push(w.y1, w.y2);
     }
-    const minX = (xs.length ? Math.min(...xs) : 0) - 30;
-    const maxX = (xs.length ? Math.max(...xs) : 800) + 30;
-    const minY = (ys.length ? Math.min(...ys) : 0) - 30;
-    const maxY = (ys.length ? Math.max(...ys) : 600) + 30;
-    const px = (x: number) => ((x - minX) / Math.max(1, maxX - minX)) * W;
-    const py = (y: number) => ((y - minY) / Math.max(1, maxY - minY)) * H;
-    ctx.strokeStyle = '#8b93ad';
-    ctx.lineWidth = 2;
+    const minX = (xs.length ? Math.min(...xs) : 0) - 46;
+    const maxX = (xs.length ? Math.max(...xs) : 800) + 46;
+    const minY = (ys.length ? Math.min(...ys) : 0) - 46;
+    const maxY = (ys.length ? Math.max(...ys) : 600) + 46;
+    const s = Math.min(W / Math.max(1, maxX - minX), H / Math.max(1, maxY - minY));
+    const ox = (W - (maxX - minX) * s) / 2 - minX * s;
+    const oy = (H - (maxY - minY) * s) / 2 - minY * s;
+    const px = (x: number) => x * s + ox;
+    const py = (y: number) => y * s + oy;
+
+    ctx.fillStyle = 'rgba(46, 125, 50, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(W / 2, H * 0.82, W * 0.42, H * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#4a3673';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(4, 7 * s);
     for (const w of level.walls) {
       ctx.beginPath();
       ctx.moveTo(px(w.x1), py(w.y1));
       ctx.lineTo(px(w.x2), py(w.y2));
       ctx.stroke();
     }
-    const locked = this.save ? !this.save.isUnlocked(levelId) : false;
+
     for (const b of level.buildings) {
+      const cx = px(b.x);
+      const cy = py(b.y);
+      const r = (b.type === 'boss' ? 26 : b.type === 'fort' ? 17 : b.type === 'lab' ? 15 : 13) * (0.7 + b.scale * 0.45);
+      ctx.fillStyle = locked ? '#6b7280' : FACTION_CSS[b.owner];
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(px(b.x), py(b.y), b.type === 'boss' ? 7 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = locked ? '#555b70' : FACTION_CSS[b.owner];
+      if (b.type === 'lab') {
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy + r * 0.8);
+        ctx.lineTo(cx - r, cy + r * 0.8);
+        ctx.closePath();
+      } else if (b.type === 'fort') {
+        ctx.rect(cx - r, cy - r * 0.85, r * 2, r * 1.7);
+      } else if (b.type === 'barracks') {
+        ctx.roundRect(cx - r, cy - r * 0.8, r * 2, r * 1.6, r * 0.35);
+      } else {
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      }
       ctx.fill();
+      ctx.stroke();
+      if (b.type === 'boss') {
+        ctx.fillStyle = '#ffd200';
+        ctx.beginPath();
+        ctx.arc(cx, cy - r * 0.9, r * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+
     if (locked) {
-      ctx.fillStyle = 'rgba(255,210,0,0.9)';
-      ctx.font = 'bold 13px sans-serif';
+      ctx.fillStyle = 'rgba(8, 8, 24, 0.5)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ffd200';
+      ctx.font = 'bold 34px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('LOCKED', W / 2, H / 2);
+      ctx.fillText('LOCKED', W / 2, H / 2 + 12);
     }
+  }
+
+  private launchLevelFromPicker(levelId: string): void {
+    if (this.save && !this.save.isUnlocked(levelId)) {
+      this.cb.onErrorSound?.();
+      return;
+    }
+    this.cb.onButtonSound();
+    this.closeModal();
+    this.cb.onSelectLevel(levelId);
+  }
+
+  private syncLsAudioPills(): void {
+    const sfx = this.modalBackdrop.querySelector('[data-act="ls-sfx"]');
+    const music = this.modalBackdrop.querySelector('[data-act="ls-music"]');
+    if (sfx) sfx.textContent = this.sfxEnabled ? 'Sound on' : 'Sound off';
+    if (music) music.textContent = this.musicEnabled ? 'Music on' : 'Music off';
   }
 
   public openLevelsModal(): void {
@@ -1351,9 +1434,11 @@ export class HudController {
     this.resultAnimToken++;
     this.modalOpen = 'levels';
     this.modalBackdrop.classList.remove('hidden');
+    this.touchArmedLevelId = null;
 
     const all = this.levels.filter((l) => l.id !== 'story').sort((a, b) => a.index - b.index);
     const marker = this.save?.markerLevel() ?? this.sim.level.id;
+    this.levelsMarkerId = marker;
     const markerNum = Number.parseInt(marker.slice(1), 10);
     this.levelsPage = Number.isFinite(markerNum)
       ? Math.max(0, Math.min(LEVEL_PAGES - 1, Math.floor((markerNum - 1) / LEVELS_PER_PAGE)))
@@ -1363,56 +1448,87 @@ export class HudController {
       const list = all.slice(this.levelsPage * LEVELS_PER_PAGE, this.levelsPage * LEVELS_PER_PAGE + LEVELS_PER_PAGE);
       const total = this.save?.totalScore() ?? 0;
       const newHats = this.save?.state.newHats ?? false;
+      const tierFor = (index: number) => (index <= 30 ? 'Easy' : index <= 60 ? 'Normal' : 'Hard');
 
       this.modalBackdrop.innerHTML = `
-        <div class="jg-modal jg-modal-wide jg-levels-modal">
-          <div class="jg-modal-head">
+        <div class="jg-modal jg-ls-page">
+          <div class="jg-ls-head">
             <h2>Select Level</h2>
             <span class="jg-total-score">Total Score: ${total}</span>
-            <button class="jg-tab" data-act="ls-achievements" title="Achievements">Achievements</button>
-            <button class="jg-tab jg-ls-hats-btn" data-act="ls-hats" title="Choose Hat">
-              Hats${newHats ? '<span class="jg-badge-dot jg-badge-inline"></span>' : ''}
-            </button>
-            <button class="jg-close-btn">✕</button>
+            <button class="jg-tab" data-act="ls-sfx">Sound on</button>
+            <button class="jg-tab" data-act="ls-music">Music on</button>
           </div>
-          <div class="jg-level-grid">
-            ${list
-              .map((l) => {
-                const locked = this.save ? !this.save.isUnlocked(l.id) : false;
-                const skipped = this.save?.isSkipped(l.id) ?? false;
-                const stars = skipped ? 0 : this.bestStarsFor(l.id);
-                const starHtml =
-                  stars > 0
-                    ? `<span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>`
-                    : skipped
-                      ? '<span class="tag">SKIPPED</span>'
-                      : locked
-                        ? '<span class="tag lock-tag">🔒</span>'
-                        : '';
-                const cur = l.id === marker ? 'current' : '';
-                return `
-                  <button class="jg-lvl-card ${cur} ${locked ? 'locked' : ''} ${skipped ? 'skipped' : ''}" data-lid="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
-                    <span class="num">${l.index}</span>
-                    ${starHtml}
-                  </button>
-                `;
-              })
-              .join('')}
+          <div class="jg-ls-main">
+            <div class="jg-ls-gridwrap">
+              <div class="jg-ls-tier-banner">${tierFor(list[0]?.index ?? 1)} · Levels ${list[0]?.index ?? 1}-${list[list.length - 1]?.index ?? 15}</div>
+              <div class="jg-level-grid jg-ls-grid">
+                ${list
+                  .map((l) => {
+                    const locked = this.save ? !this.save.isUnlocked(l.id) : false;
+                    const skipped = this.save?.isSkipped(l.id) ?? false;
+                    const stars = skipped ? 0 : this.bestStarsFor(l.id);
+                    const starHtml =
+                      stars > 0
+                        ? `<span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>`
+                        : skipped
+                          ? '<span class="tag">SKIPPED</span>'
+                          : locked
+                            ? '<span class="tag lock-tag">LOCKED</span>'
+                            : '<span class="stars dim">☆☆☆</span>';
+                    const cur = l.id === marker ? 'current' : '';
+                    const flag = l.id === marker ? '<span class="jg-ls-flag" title="Current level">⚑</span>' : '';
+                    return `
+                      <button class="jg-lvl-card jg-ls-tile ${cur} ${locked ? 'locked' : ''} ${skipped ? 'skipped' : ''} ${this.touchArmedLevelId === l.id ? 'armed' : ''}" data-lid="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
+                        ${flag}
+                        <span class="num">${l.index}</span>
+                        ${starHtml}
+                        <span class="jg-ls-tier-badge">${tierFor(l.index)}</span>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+              <div class="jg-ach-foot">
+                <button class="jg-tab" data-act="ls-prev" ${this.levelsPage === 0 ? 'disabled' : ''}>‹</button>
+                ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot ${i === this.levelsPage ? 'active' : ''}" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
+                <button class="jg-tab" data-act="ls-next" ${this.levelsPage === LEVEL_PAGES - 1 ? 'disabled' : ''}>›</button>
+              </div>
+            </div>
+            <aside class="jg-ls-side">
+              <button class="jg-ls-polaroid" data-act="ls-polaroid" title="Play previewed level">
+                <canvas class="jg-minimap" width="560" height="420"></canvas>
+              </button>
+              <div class="jg-ls-info">Level ${markerNum || 1}</div>
+              <div class="jg-ls-side-btns">
+                <button class="jg-tab" data-act="ls-achievements" title="Achievements">Achievements</button>
+                <button class="jg-tab jg-ls-hats-btn" data-act="ls-hats" title="Choose Hat">
+                  Hats${newHats ? '<span class="jg-badge-dot jg-badge-inline"></span>' : ''}
+                </button>
+              </div>
+            </aside>
           </div>
-          <div class="jg-ls-preview">
-            <canvas class="jg-minimap" width="320" height="150"></canvas>
-            <span class="jg-ls-preview-label">Level ${markerNum || 1}</span>
-          </div>
-          <div class="jg-ach-foot">
-            <button class="jg-tab" data-act="ls-prev" ${this.levelsPage === 0 ? 'disabled' : ''}>‹</button>
-            ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot ${i === this.levelsPage ? 'active' : ''}" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
-            <button class="jg-tab" data-act="ls-next" ${this.levelsPage === LEVEL_PAGES - 1 ? 'disabled' : ''}>›</button>
+          <div class="jg-ls-grassbar">
+            <button class="jg-ls-menu" data-act="ls-menu">Menu</button>
+            <button class="jg-ls-play" data-act="ls-play">Play</button>
           </div>
         </div>
       `;
+      this.syncLsAudioPills();
 
-      this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
+      this.modalBackdrop.querySelector('[data-act="ls-menu"]')!.addEventListener('click', () => {
         this.closeLevelsBack();
+      });
+      this.modalBackdrop.querySelector('[data-act="ls-play"]')!.addEventListener('click', () => {
+        this.launchLevelFromPicker(this.previewedLevelId);
+      });
+      this.modalBackdrop.querySelector('[data-act="ls-polaroid"]')!.addEventListener('click', () => {
+        this.launchLevelFromPicker(this.previewedLevelId);
+      });
+      this.modalBackdrop.querySelector('[data-act="ls-sfx"]')!.addEventListener('click', () => {
+        this.cb.onToggleSfx();
+      });
+      this.modalBackdrop.querySelector('[data-act="ls-music"]')!.addEventListener('click', () => {
+        this.cb.onToggleMusic();
       });
       this.modalBackdrop.querySelector('[data-act="ls-achievements"]')!.addEventListener('click', () => {
         this.cb.onButtonSound();
@@ -1425,6 +1541,7 @@ export class HudController {
       });
       const go = (page: number, dir: 'left' | 'right') => {
         this.levelsPage = Math.max(0, Math.min(LEVEL_PAGES - 1, page));
+        this.touchArmedLevelId = null;
         this.cb.onScrollSound?.(dir);
         render();
       };
@@ -1436,27 +1553,56 @@ export class HudController {
           if (p !== this.levelsPage) go(p, p < this.levelsPage ? 'left' : 'right');
         });
       });
-      const grid = this.modalBackdrop.querySelector('.jg-level-grid')!;
-      grid.addEventListener('mouseover', (e) => {
-        const card = (e.target as Element | null)?.closest?.('.jg-lvl-card') as HTMLElement | null;
-        if (card?.dataset.lid) this.drawLevelPreview(card.dataset.lid);
+
+      const grid = this.modalBackdrop.querySelector('.jg-ls-grid')!;
+      const cancelRevert = () => {
+        if (this.previewRevertTimer !== null) {
+          window.clearTimeout(this.previewRevertTimer);
+          this.previewRevertTimer = null;
+        }
+      };
+      grid.addEventListener('pointerover', (e) => {
+        if ((e as PointerEvent).pointerType !== 'mouse') return;
+        const card = (e.target as Element).closest('.jg-ls-tile') as HTMLElement | null;
+        if (card?.dataset.lid) {
+          cancelRevert();
+          this.drawLevelPreview(card.dataset.lid);
+        }
+      });
+      grid.addEventListener('pointerout', (e) => {
+        const pe = e as PointerEvent;
+        if (pe.pointerType !== 'mouse') return;
+        if (pe.relatedTarget && grid.contains(pe.relatedTarget as Node)) return;
+        cancelRevert();
+        this.previewRevertTimer = window.setTimeout(() => {
+          this.previewRevertTimer = null;
+          this.drawLevelPreview(this.levelsMarkerId);
+        }, 1000);
       });
       grid.addEventListener('focusin', (e) => {
-        const card = (e.target as Element | null)?.closest?.('.jg-lvl-card') as HTMLElement | null;
+        const card = (e.target as Element).closest('.jg-ls-tile') as HTMLElement | null;
         if (card?.dataset.lid) this.drawLevelPreview(card.dataset.lid);
       });
-      this.modalBackdrop.querySelectorAll('.jg-lvl-card').forEach((el) => {
-        el.addEventListener('click', () => {
-          const lid = (el as HTMLElement).dataset.lid!;
-          if (this.save && !this.save.isUnlocked(lid)) {
-            this.cb.onErrorSound?.();
-            return;
-          }
-          this.cb.onButtonSound();
-          this.closeModal();
-          this.cb.onSelectLevel(lid);
-        });
+      grid.addEventListener('click', (e) => {
+        const card = (e.target as Element).closest('.jg-ls-tile') as HTMLElement | null;
+        if (!card?.dataset.lid) return;
+        const lid = card.dataset.lid;
+        const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+        if (!isCoarse) {
+          this.launchLevelFromPicker(lid);
+          return;
+        }
+        if (this.touchArmedLevelId !== lid) {
+          this.touchArmedLevelId = lid;
+          this.modalBackdrop.querySelectorAll('.jg-ls-tile').forEach((el) => {
+            el.classList.toggle('armed', (el as HTMLElement).dataset.lid === lid);
+          });
+          this.drawLevelPreview(lid);
+          return;
+        }
+        this.launchLevelFromPicker(lid);
       });
+
       this.drawLevelPreview(marker);
     };
 
@@ -1537,65 +1683,61 @@ export class HudController {
     if (this.victoryBeatUntil !== null) return;
     this.modalOpen = 'pause';
     this.modalBackdrop.classList.remove('hidden');
+    const canSkip = Boolean(this.save?.canSkip(this.sim.level.id));
+    const nextIdx = this.sim.level.index + 1;
+    const hasNext = nextIdx <= 75 && this.sim.level.id !== 'story';
+    const nextLabel = canSkip
+      ? `Skip Level (${this.save?.skipTokens() ?? 0} left)`
+      : hasNext
+        ? 'Next Level'
+        : null;
     this.modalBackdrop.innerHTML = `
-      <div class="jg-flash-card jg-pause-card">
-        <img class="jg-panel-bg" src="./assets/ui/pause_panel.svg" alt="Paused" />
-        <button class="jg-swf-btn jg-p-resume" data-act="resume" title="Resume">
-          <img src="./assets/ui/btn_resume.svg" alt="Resume" />
-        </button>
-        <button class="jg-swf-btn jg-p-restart" data-act="restart" title="Restart">
-          <img src="./assets/ui/btn_restart.svg" alt="Restart" />
-        </button>
-        <button class="jg-swf-btn jg-p-levels" data-act="levels" title="Level Select">
-          <img src="./assets/ui/btn_quit.svg" alt="Levels" />
-        </button>
-        ${this.save?.canSkip(this.sim.level.id) ? `<button class="jg-p-skip-btn" data-act="skip-level" title="Skip this level">Skip Level (${this.save.skipTokens()} left)</button>` : ''}
-        <div class="jg-quality-row">
-          <span class="jg-quality-label">Quality</span>
-          <button class="jg-quality-btn" data-q="low" title="Low quality">Low</button>
-          <button class="jg-quality-btn" data-q="med" title="Medium quality">Med</button>
-          <button class="jg-quality-btn" data-q="high" title="High quality">High</button>
+      <div class="jg-flash-pause-shell">
+        <div class="jg-flash-card jg-pause-card2">
+          <img class="jg-panel-bg" src="./assets/ui/pause_panel.svg" alt="Pause" />
+          <h2 class="jg-pause-title">Pause</h2>
+          <button class="jg-pause-link" data-act="resume">Resume</button>
+          ${nextLabel ? `<button class="jg-pause-link" data-act="next-or-skip">${nextLabel}</button>` : ''}
+          <button class="jg-pause-link" data-act="achievements">Achievements</button>
+          <button class="jg-pause-link" data-act="quit">Quit</button>
         </div>
-        <div class="jg-p-audio-row">
-          <button class="jg-audio-toggle" data-act="toggle-sfx" title="Toggle Sound Effects">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" fill="currentColor"/>
-            </svg>
-            <span class="jg-audio-label">SFX ON</span>
-          </button>
-          <button class="jg-audio-toggle" data-act="toggle-music" title="Toggle Background Music">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" fill="currentColor"/>
-            </svg>
-            <span class="jg-audio-label">MUSIC ON</span>
-          </button>
-        </div>
-        <div class="jg-pause-foot-row">
-          <button class="jg-pause-foot-btn" data-act="achievements" title="Achievements">Achievements</button>
-          <button class="jg-pause-foot-btn" data-act="toggle-sandbox" title="Unlock All (sandbox)"><span class="jg-foot-label">Unlock All ON</span></button>
+        <div class="jg-options-drawer">
+          <div class="jg-options-body">
+            <button class="jg-opt-pill" data-act="toggle-music"><span class="jg-audio-label">MUSIC ON</span></button>
+            <button class="jg-opt-pill" data-act="toggle-sfx"><span class="jg-audio-label">SFX ON</span></button>
+          </div>
+          <button class="jg-options-tab" data-act="toggle-options">options</button>
         </div>
       </div>
     `;
     this.syncPauseAudioUI();
-    this.syncQualityUI();
-    this.modalBackdrop.querySelectorAll('.jg-quality-btn').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.cb.onButtonSound();
-        this.cb.onQualityChange?.(el.getAttribute('data-q') as QualityLevel);
-      });
-    });
     this.modalBackdrop.querySelector('[data-act="resume"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
       this.cb.onTogglePause();
     });
-    this.modalBackdrop.querySelector('[data-act="restart"]')!.addEventListener('click', () => {
+    this.modalBackdrop.querySelector('[data-act="next-or-skip"]')?.addEventListener('click', () => {
       this.cb.onButtonSound();
-      this.closeModal();
-      this.cb.onRestart();
+      if (canSkip) {
+        this.cb.onSkipLevel();
+      } else {
+        this.closeModal();
+        this.cb.onSelectLevel(`l${nextIdx}`);
+      }
     });
-    this.modalBackdrop.querySelector('[data-act="levels"]')!.addEventListener('click', () => {
+    this.modalBackdrop.querySelector('[data-act="achievements"]')!.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.openAchievementsModal('pause');
+    });
+    this.modalBackdrop.querySelector('[data-act="quit"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
       this.openLevelsModal();
+    });
+    const drawer = this.modalBackdrop.querySelector('.jg-options-drawer')!;
+    const tab = this.modalBackdrop.querySelector<HTMLButtonElement>('[data-act="toggle-options"]')!;
+    tab.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      const open = drawer.classList.toggle('open');
+      tab.textContent = open ? 'close ×' : 'options';
     });
     this.modalBackdrop.querySelector('[data-act="toggle-sfx"]')!.addEventListener('click', () => {
       this.cb.onToggleSfx();
@@ -1605,19 +1747,6 @@ export class HudController {
       this.cb.onButtonSound();
       this.cb.onToggleMusic();
     });
-    this.modalBackdrop.querySelector('[data-act="achievements"]')!.addEventListener('click', () => {
-      this.cb.onButtonSound();
-      this.openAchievementsModal('pause');
-    });
-    this.modalBackdrop.querySelector('[data-act="skip-level"]')?.addEventListener('click', () => {
-      this.cb.onButtonSound();
-      this.cb.onSkipLevel();
-    });
-    this.modalBackdrop.querySelector('[data-act="toggle-sandbox"]')!.addEventListener('click', () => {
-      this.cb.onButtonSound();
-      this.cb.onToggleSandbox();
-    });
-    this.syncPauseSandboxUI();
   }
 
   public setQuality(quality: QualityLevel): void {
@@ -1659,72 +1788,104 @@ export class HudController {
     }
   }
 
-  public setEndingOnNextVictory(on: boolean): void {
-    this.endingOnNextVictory = on;
+  private clearEndingTimers(): void {
+    for (const t of this.endingTimers) window.clearTimeout(t);
+    this.endingTimers = [];
   }
 
-  private openEndingModal(): void {
+  private openEndScreenModal(): void {
+    this.clearEndingTimers();
     this.achToastQueue.length = 0;
     this.hideToast();
     this.modalOpen = 'ending';
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.innerHTML = `
+      <div class="jg-endscreen-splash" data-act="endscreen-advance">
+        <div class="jg-endscreen-banner">Victory!</div>
+        <div class="jg-endscreen-jellies">
+          <img src="./assets/buildings/lab_l2_color.svg" alt="" />
+          <img src="./assets/buildings/barracks_l4_color.svg" alt="" />
+          <img src="./assets/buildings/fort_l4_color.svg" alt="" />
+        </div>
+        <div class="jg-endscreen-hint">Tap to continue</div>
+      </div>
+    `;
+    const splash = this.modalBackdrop.querySelector<HTMLElement>('.jg-endscreen-splash')!;
+    const readyAt = performance.now() + 1000;
+    splash.addEventListener('click', () => {
+      if (performance.now() < readyAt) return;
+      this.cb.onButtonSound();
+      this.openEndingStats();
+    });
+    this.endingTimers.push(
+      window.setTimeout(() => {
+        if (this.modalOpen === 'ending') this.openEndingStats();
+      }, 3800),
+    );
+  }
+
+  private openEndingStats(): void {
+    this.clearEndingTimers();
+    this.modalOpen = 'ending';
+    this.modalBackdrop.classList.remove('hidden');
     const lt = this.save?.state.lifetime;
-    const starTotal = Object.values(this.save?.state.bestStars ?? {}).reduce((acc, v) => acc + v, 0);
     const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    const rows: Array<[string, string]> = lt
+    const star = './assets/ui/star.svg';
+    const tiles: Array<[string, string, string]> = lt
       ? [
-          ['Barracks created', String(lt.created_barracks)],
-          ['Forts created', String(lt.created_forts)],
-          ['Labs created', String(lt.created_labs)],
-          ['Upgrades', String(lt.upgrades)],
-          ['Upgrades cost', String(lt.upgrades_cost)],
-          ['Jellies produced', String(lt.jellies_produced)],
-          ['Jellies killed', String(lt.jellies_killed)],
-          ['Killed by forts', String(lt.jellies_killed_fort)],
-          ['Lab freezes', String(lt.lab_freezes)],
-          ['Lab captures', String(lt.lab_captures)],
-          ['Lab infects', String(lt.lab_infects)],
-          ['Bonuses', String(lt.bonuses)],
-          ['Neutrals captured', String(lt.captured_neutral)],
-          ['Buildings captured', String(lt.captured_total)],
-          ['Maxed barracks', String(lt.maxed_barracks)],
-          ['Maxed forts', String(lt.maxed_forts)],
-          ['Maxed labs', String(lt.maxed_labs)],
-          ['Moves', String(lt.moves)],
-          ['Jellies survived', String(lt.jellies_survived)],
-          ['Time', fmtTime(lt.time)],
-          ['Score', String(lt.score)],
-          ['Stars', String(starTotal)],
+          ['Created barracks', String(lt.created_barracks), './assets/sprites/icon_barracks.svg'],
+          ['Created forts', String(lt.created_forts), './assets/sprites/icon_fort.svg'],
+          ['Created labs', String(lt.created_labs), './assets/sprites/icon_lab.svg'],
+          ['Total upgrades', String(lt.upgrades), './assets/sprites/icon_upgrade.svg'],
+          ['Upgrades cost', String(lt.upgrades_cost), star],
+          ['Jellies produced', String(lt.jellies_produced), star],
+          ['Enemies killed', String(lt.jellies_killed), star],
+          ['Killed by forts', String(lt.jellies_killed_fort), './assets/sprites/icon_fort.svg'],
+          ['Freeze used', String(lt.lab_freezes), './assets/sprites/icon_freeze.svg'],
+          ['Infect used', String(lt.lab_infects), './assets/sprites/icon_infect.svg'],
+          ['Capture used', String(lt.lab_captures), './assets/sprites/icon_capture.svg'],
+          ['Bonuses', String(lt.bonuses), './assets/sprites/bonus_production.svg'],
+          ['Neutrals captured', String(lt.captured_neutral), star],
+          ['Buildings captured', String(lt.captured_total), star],
+          ['Time played', fmtTime(lt.time), star],
+          ['Total score', String(lt.score), star],
         ]
       : [];
     this.modalBackdrop.innerHTML = `
-      <div class="jg-modal jg-modal-wide jg-ending-modal">
+      <div class="jg-modal jg-ending-modal jg-endscreen-card">
         <div class="jg-modal-head">
-          <h2>The End!</h2>
-          <button class="jg-close-btn" data-act="ending-close">✕</button>
+          <h2>Total information</h2>
         </div>
         <p class="jg-ending-sub">Lifetime statistics after beating ${this.sim.level.id.toUpperCase()}</p>
-        <div class="jg-ending-grid">
-          ${rows.map(([label, value]) => `<div class="jg-ending-row"><span>${label}</span><strong>${value}</strong></div>`).join('')}
+        <div class="jg-endscreen-grid">
+          ${tiles
+            .map(
+              ([label, value, icon]) => `
+                <div class="jg-endscreen-tile">
+                  <img src="${icon}" alt="" />
+                  <span class="jg-endscreen-tile-label">${label}</span>
+                  <strong>${value}</strong>
+                </div>`,
+            )
+            .join('')}
         </div>
-        <button class="jg-tab jg-ending-btn" data-act="ending-close">Level Select</button>
+        <button class="jg-tab jg-ending-btn" data-act="ending-close">Close</button>
       </div>
     `;
-    this.modalBackdrop.querySelectorAll('[data-act="ending-close"]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.cb.onButtonSound();
-        this.openLevelsModal();
-      });
+    this.modalBackdrop.querySelector('[data-act="ending-close"]')!.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.closeEndingToAchievements();
     });
+  }
+
+  private closeEndingToAchievements(): void {
+    this.clearEndingTimers();
+    this.openAchievementsModal('levels');
   }
 
   private openResultModal(victory: boolean, snap: SimSnapshot): void {
     this.resultAnimToken++;
-    if (victory && this.endingOnNextVictory) {
-      this.endingOnNextVictory = false;
-      this.openEndingModal();
-      return;
-    }
+    const isFinale = victory && (this.sim.level.id === 'l45' || this.sim.level.id === 'l75');
     this.modalOpen = victory ? 'victory' : 'defeat';
     this.modalBackdrop.classList.remove('hidden');
 
@@ -1785,6 +1946,10 @@ export class HudController {
       if (nextBtn) {
         nextBtn.addEventListener('click', () => {
           this.cb.onButtonSound();
+          if (isFinale) {
+            this.openEndScreenModal();
+            return;
+          }
           this.closeModal();
           this.cb.onSelectLevel(`l${nextIdx}`);
         });
@@ -1796,6 +1961,10 @@ export class HudController {
       });
       this.modalBackdrop.querySelector('[data-act="levels"]')!.addEventListener('click', () => {
         this.cb.onButtonSound();
+        if (isFinale) {
+          this.openEndScreenModal();
+          return;
+        }
         this.openLevelsModal();
       });
 
