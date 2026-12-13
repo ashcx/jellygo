@@ -305,6 +305,7 @@ async function boot(): Promise<void> {
     if (sim && sim.level.id === 'story') sim.storyDemo = false;
     hud.hideStory();
     paused = true;
+    audio.stopMusic();
     audio.resetLevelAudio();
     hud.openLevelsFromTitle();
   }
