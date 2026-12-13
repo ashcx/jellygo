@@ -2726,7 +2726,6 @@ async function main() {
       `S5-fix title Hats card centre click did not select hat: ${JSON.stringify(hatsPicked)}`);
     console.log('✓ S5-fix real-pointer title Hats card centre click selects hat and returns to title:', hatsPicked);
 
-    // S6-T1 unit flight dressing on desktop l16: bubble only in launch/arrive, squash in flight, count exact when settled.
     await client.setViewport(1280, 720, false);
     await client.eval(`window.__jellygo.loadLevel('l16')`);
     await sleep(500);
@@ -2806,7 +2805,6 @@ async function main() {
       phases: [...t1phases], samples: t1samples.length, ratioSpread: Number((Math.max(...t1ratios) - Math.min(...t1ratios)).toFixed(3)), firstLaunchShown: t1launch[0].shownCount, n: t1launch[0].n,
     });
 
-    // S6-T2 building state cues: l9 level-start cheer once, l11 sleep Zzz then capture clears, l15 help panic inbound then clears.
     await client.setViewport(1280, 720, false);
     await client.eval(`window.__jellygo.loadLevel('l9')`);
     const t2cheer1 = await client.eval(`window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.owner === 'blue' && c.rejoicing)`);
@@ -2929,7 +2927,6 @@ async function main() {
     assert(t2aggSawBoth, 'S6-T2 aggregate units never airborne together');
     console.log('✓ S6-T2 help is per-unit: two sub-threshold hostiles summing over 90% never trigger it:', t2aggSetup);
 
-    // S6-T3 final-blow beat: scripted final capture on l1, no modal at +0.3s, modal >=0.6s, spam inert; defeat immediate; l45 ending after beat.
     await client.setViewport(852, 393, true);
     await client.eval(`window.__jellygo.loadLevel('l1')`);
     await sleep(500);
@@ -3048,7 +3045,6 @@ async function main() {
     assert(!await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`), 'S6-T3 l45 first victory must route to ending, not victory card');
     console.log('✓ S6-T3 l45 ending modal appears only after the beat:', t3EndingMs);
 
-    // S6-T4 victory roll-up: numbers count sequentially to exact finals, stars reveal in order, ticks/chimes fire; reduced motion instant.
     // rAF is frozen and driven with absolute synthetic timestamps so mid-count sampling and the capture are deterministic under SwiftShader.
     await client.setViewport(852, 393, true);
     await client.eval(`window.__jellygo.loadLevel('l1')`);
@@ -3179,7 +3175,6 @@ async function main() {
     console.log('✓ S6-T4 reduced-motion shows final values immediately:', { t4ReducedFirst, t4FinalsR });
     await client.send('Emulation.setEmulatedMedia', { features: [] });
 
-    // S6-T5 quality setting: DSF=2 so caps are measurable; pause Low/Med/High, particle counts, persistence, older-save default.
     await client.eval(`localStorage.clear()`);
     await client.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
     await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=l19&fps=1`);
@@ -3254,7 +3249,6 @@ async function main() {
     assert(t5OldQ === 'high' && t5OldVer === 2, `S6-T5 older save must default High at v2: q=${t5OldQ} v=${t5OldVer}`);
     console.log('✓ S6-T5 older save without quality field defaults to High, version stays 2');
 
-    // S6-T6 PWA: the production build stamps the SW cache name with a content hash; fresh profile must hold exactly that cache.
     let t6Caches = [];
     for (let i = 0; i < 20; i++) {
       t6Caches = await client.eval(`caches ? caches.keys() : []`).catch(() => []);

@@ -1087,8 +1087,6 @@ export class HudController {
     // 5. Radial Action Ring around tapped/selected single friendly building
     this.syncRadialMenu();
 
-    // 6. Victory / Defeat modal trigger. Victory holds a 0.7s final-blow beat first
-    // (AS3 class_30 delay) with input locked; defeat opens immediately as before.
     if (!this.resultShown) {
       if (snap.status === 'victory' && (this.modalOpen === 'none' || this.modalOpen === 'victory')) {
         if (this.victoryBeatUntil === null) {
