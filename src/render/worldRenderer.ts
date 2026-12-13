@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import buildingVisualsRaw from '../data/building_visuals.json';
 import { BURST_DURATION, FORT_RANGE, LAUNCH_DURATION, GameSimulation } from '../game/simulation';
 import { buildingStrength } from '../game/pathfinding';
@@ -173,6 +173,8 @@ export class WorldRenderer {
   private readonly atmoLayer = new Container();
   private readonly leftMarginSprite = new Sprite();
   private readonly rightMarginSprite = new Sprite();
+  private readonly topMarginSprite = new Sprite();
+  private readonly bottomMarginSprite = new Sprite();
   private readonly atmoRays = new Graphics();
   private readonly bubblesLayer = new Container();
 
@@ -237,7 +239,14 @@ export class WorldRenderer {
   constructor(assets: AssetRegistry) {
     this.assets = assets;
 
-    this.atmoLayer.addChild(this.leftMarginSprite, this.rightMarginSprite, this.atmoRays, this.bubblesLayer);
+    this.atmoLayer.addChild(
+      this.leftMarginSprite,
+      this.rightMarginSprite,
+      this.topMarginSprite,
+      this.bottomMarginSprite,
+      this.atmoRays,
+      this.bubblesLayer,
+    );
 
     this.bgSprite.width = 800;
     this.bgSprite.height = 600;
@@ -303,6 +312,17 @@ export class WorldRenderer {
       this.bgSprite.height = 600;
       this.leftMarginSprite.texture = this.bgBundle.leftWing;
       this.rightMarginSprite.texture = this.bgBundle.rightWing;
+      const srcTex = this.bgBundle.center;
+      const fw = srcTex.frame.width;
+      const fh = srcTex.frame.height;
+      this.topMarginSprite.texture = new Texture({
+        source: srcTex.source,
+        frame: new Rectangle(srcTex.frame.x, srcTex.frame.y, fw, fh * 0.18),
+      });
+      this.bottomMarginSprite.texture = new Texture({
+        source: srcTex.source,
+        frame: new Rectangle(srcTex.frame.x, srcTex.frame.y + fh * 0.82, fw, fh * 0.18),
+      });
       this.layoutWidescreenMargins();
     } catch {
       // Fallback cleanly
@@ -579,6 +599,26 @@ export class WorldRenderer {
     this.rightMarginSprite.y = this.worldY;
     this.rightMarginSprite.width = rightW;
     this.rightMarginSprite.height = worldH;
+
+    const hasVerticalVoid = this.worldY > 4 && this.bgBundle;
+    const topH = hasVerticalVoid ? this.worldY : 0;
+    const bottomY = this.worldY + worldH;
+    const bottomH = hasVerticalVoid ? Math.max(0, this.vh - bottomY) : 0;
+    const srcFrame = this.bgBundle?.center.frame;
+    const fw = srcFrame ? srcFrame.width : 800;
+    const fh18 = srcFrame ? srcFrame.height * 0.18 : 108;
+    this.topMarginSprite.visible = topH > 2;
+    if (this.topMarginSprite.visible) {
+      this.topMarginSprite.x = this.worldX;
+      this.topMarginSprite.y = this.worldY;
+      this.topMarginSprite.scale.set(worldW / fw, -topH / fh18);
+    }
+    this.bottomMarginSprite.visible = bottomH > 2;
+    if (this.bottomMarginSprite.visible) {
+      this.bottomMarginSprite.x = this.worldX;
+      this.bottomMarginSprite.y = bottomY;
+      this.bottomMarginSprite.scale.set(worldW / fw, -bottomH / fh18);
+    }
 
     this.atmoRays.clear();
   }
@@ -1078,6 +1118,8 @@ export class WorldRenderer {
       const shownCount = this.displayedUnitCount(u);
       if (uv.countText.text !== String(shownCount)) {
         uv.countText.text = String(shownCount);
+        uv.countText.style.fontSize = shownCount >= 100 ? 11 : 14;
+        uv.countText.style.stroke = { color: 0x16283f, width: 2 };
       }
     }
     for (const [id, uv] of this.unitViews) {

@@ -221,14 +221,10 @@ export class HudController {
       <div class="jg-top-right">
         <button class="jg-top-circle jg-speed-btn" title="Speed (F)">1×</button>
         <button class="jg-top-circle jg-restart-btn" title="Restart (R)" aria-label="Restart">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.1A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/>
-          </svg>
+          <img src="./assets/ui/btn_quick_restart.svg" alt="" />
         </button>
-        <button class="jg-top-circle jg-pause-btn" title="Pause / Settings (P)" aria-label="Pause and Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19.14 12.94a7.99 7.99 0 0 0 .06-.94c0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.12 7.12 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.07.63-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.26.41.48.41h3.84c.22 0 .43-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" fill="currentColor"/>
-          </svg>
+        <button class="jg-top-circle jg-pause-btn" title="Pause (P)" aria-label="Pause">
+          <img src="./assets/ui/btn_pause.svg" alt="" />
         </button>
       </div>
 
@@ -789,11 +785,17 @@ export class HudController {
     this.tutorialSkipEl.classList.remove('hidden');
     if (text === null) {
       this.tutorialStripEl.classList.add('hidden');
+      this.root.classList.remove('has-tutorial');
+      this.root.style.setProperty('--jg-tut-h', '0px');
       this.stopProfSwap();
       return;
     }
-    this.tutorialStripEl.classList.remove('hidden');
     if (this.tutorialTextEl.textContent !== text) this.tutorialTextEl.textContent = text;
+    this.root.style.removeProperty('--jg-tut-h');
+    this.tutorialStripEl.classList.remove('hidden');
+    const stripH = this.tutorialStripEl.getBoundingClientRect().height;
+    this.root.style.setProperty('--jg-tut-h', `${stripH}px`);
+    this.root.classList.add('has-tutorial');
     this.startProfSwap();
   }
 
@@ -802,15 +804,28 @@ export class HudController {
     this.tutorialBubbleEl.classList.add('hidden');
     this.tutorialHighlightEl.classList.add('hidden');
     this.tutorialSkipEl.classList.add('hidden');
+    this.root.classList.remove('has-tutorial');
+    this.root.style.removeProperty('--jg-tut-h');
     this.stopProfSwap();
   }
 
   public setTutorialBubble(text: string, target: BuildingEntity | null): void {
+    const bubble = this.tutorialBubbleEl;
     if (!target) {
-      this.tutorialBubbleEl.classList.add('hidden');
       this.tutorialHighlightEl.classList.add('hidden');
+      if (!text) {
+        bubble.classList.add('hidden');
+        return;
+      }
+      bubble.classList.remove('below');
+      bubble.classList.add('banner');
+      bubble.classList.remove('hidden');
+      if (bubble.textContent !== text) bubble.textContent = text;
+      bubble.style.left = '';
+      bubble.style.top = '';
       return;
     }
+    bubble.classList.remove('banner');
     const screen = this.renderer.worldToScreen(target.x, target.y);
     const ringSize = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, target.baseScale) * 96));
     const ring = this.tutorialHighlightEl;
@@ -820,14 +835,29 @@ export class HudController {
     ring.style.width = `${ringSize}px`;
     ring.style.height = `${ringSize}px`;
     if (!text) {
-      this.tutorialBubbleEl.classList.add('hidden');
+      bubble.classList.add('hidden');
       return;
     }
-    const bubble = this.tutorialBubbleEl;
     bubble.classList.remove('hidden');
     if (bubble.textContent !== text) bubble.textContent = text;
-    const bx = Math.max(104, Math.min(window.innerWidth - 104, screen.x));
-    const by = Math.max(84, screen.y - ringSize / 2 - 34);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const halfW = Math.min(120, bubble.offsetWidth / 2 || 110);
+    const bubbleH = bubble.offsetHeight || 44;
+    const radialOpen = this.input.radialTargetId === target.id;
+    const clearance = radialOpen ? 132 : 0;
+    let by = screen.y - ringSize / 2 - 34 - clearance;
+    let below = false;
+    if (by - bubbleH < 64) {
+      by = screen.y + ringSize / 2 + 34;
+      below = true;
+      if (by + bubbleH > vh - 8) {
+        by = Math.max(72, vh - bubbleH - 8);
+        below = false;
+      }
+    }
+    bubble.classList.toggle('below', below);
+    const bx = Math.max(halfW + 8, Math.min(vw - halfW - 8, screen.x));
     bubble.style.left = `${bx}px`;
     bubble.style.top = `${by}px`;
   }
@@ -933,11 +963,13 @@ export class HudController {
     const pos = this.renderer.worldToScreen(previewTarget.x, previewTarget.y);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const cardScale = Math.max(0.8, Math.min(1, this.renderer.worldScale));
+    const cardScale = Math.max(0.85, this.renderer.worldScale);
     const halfW = (114 * cardScale) / 2;
     const cardH = 63 * cardScale;
     const cardLeft = Math.max(halfW + 6, Math.min(vw - halfW - 6, pos.x));
-    const cardTop = Math.min(vh - cardH - 6, pos.y + INFO_CARD_TOP_UNITS * this.panelScale(previewTarget));
+    const selected = this.input.selectedIds.includes(previewTarget.id);
+    const topUnits = INFO_CARD_TOP_UNITS + (selected ? 12 : 0);
+    const cardTop = Math.min(vh - cardH - 6, pos.y + topUnits * this.panelScale(previewTarget));
 
     const activePreview = this.previewSpec && this.previewSpec.buildingId === previewTarget.id ? this.previewSpec : null;
     const diffCol = (cur: number, next: number) => (cur === next ? '#ffffff' : cur < next ? '#00ff00' : '#ff0000');
@@ -1000,8 +1032,16 @@ export class HudController {
     this.updateTooltip(target, Boolean(radialTarget && target.id === radialTarget.id));
   }
 
+  private lastUiScale = -1;
+
   public updateFrame(snap: SimSnapshot): void {
     if (!this.sim) return;
+
+    const uiScale = Math.max(0.75, Math.min(2.0, this.renderer.worldScale * 0.92));
+    if (Math.abs(uiScale - this.lastUiScale) > 0.001) {
+      this.lastUiScale = uiScale;
+      this.root.style.setProperty('--jg-ui-scale', uiScale.toFixed(3));
+    }
 
     // 1. Original JellyBar_mc segments (memoized so DOM updates only when totals change)
     const factions = FACTION_ORDER.filter((f) => f !== 'neutral' && snap.factionTotals[f] > 0);
@@ -1829,9 +1869,10 @@ export class HudController {
       return;
     }
 
-    // Defeat panel (1:1 DefeatMenu_mc)
+    // Defeat panel (1:1 DefeatMenu_mc); compact crop when Skip Level is unavailable
+    const canSkipDefeat = Boolean(this.save?.canSkip(this.sim.level.id));
     this.modalBackdrop.innerHTML = `
-      <div class="jg-flash-card jg-defeat-card">
+      <div class="jg-flash-card jg-defeat-card ${canSkipDefeat ? '' : 'jg-defeat-compact'}">
         <img class="jg-panel-bg" src="./assets/ui/defeat_panel.svg" alt="Defeat" />
         <button class="jg-swf-btn jg-d-restart" data-act="replay" title="Restart">
           <img src="./assets/ui/btn_restart.svg" alt="Restart" />
