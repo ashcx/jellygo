@@ -2307,7 +2307,8 @@
 }
 
 .jg-endscreen-jellies img {
-  height: clamp(80px, 20vh, 150px);
+  height: clamp(120px, 27vh, 210px);
+  transform: scale(1.5);
 }
 
 @media (max-height: 500px) {
@@ -2327,5 +2328,34 @@
   .jg-hat-arrow {
     width: 44px;
     height: 44px;
+  }
+}
+
+.jg-ach-icon img {
+  transform: scale(2.1);
+}
+
+@media (max-width: 720px) {
+  .jg-ls-main {
+    flex: none;
+  }
+  .jg-ls-polaroid {
+    width: min(240px, 62vw);
+  }
+  .jg-ls-side {
+    gap: 6px;
+  }
+}
+
+@media (max-height: 500px) {
+  .jg-ls-tile {
+    height: 54px;
+  }
+  .jg-ls-polaroid {
+    width: min(210px, 54vw);
+  }
+  .jg-ls-page {
+    gap: 8px;
+    padding: 10px 14px;
   }
 }
