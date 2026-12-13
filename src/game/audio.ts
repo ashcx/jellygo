@@ -48,7 +48,7 @@ const SFX_FILES = [
 ] as const;
 
 export type SfxName = (typeof SFX_FILES)[number];
-export type MusicTrack = 1 | 2 | 3 | 'story';
+export type MusicTrack = 1 | 2 | 3 | 'story' | 'menu';
 
 const MUSIC_BASE_VOLUME = 0.35;
 
@@ -164,7 +164,12 @@ export class SoundManager {
       return;
     }
     this.stopMusic();
-    const src = track === 'story' ? './assets/sounds/story_music.mp3' : `./assets/sounds/music${track}.mp3`;
+    const src =
+      track === 'story'
+        ? './assets/sounds/story_music.mp3'
+        : track === 'menu'
+          ? './assets/sounds/menu_screen.mp3'
+          : `./assets/sounds/music${track}.mp3`;
     const audio = new Audio(src);
     audio.dataset.track = String(track);
     audio.loop = true;

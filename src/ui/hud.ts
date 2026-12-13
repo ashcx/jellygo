@@ -34,9 +34,24 @@ export interface HudCallbacks {
   onRestartConfirmed: () => void;
   onButtonHoverSound: () => void;
   onScrollSound?: (direction: 'left' | 'right') => void;
+  onSkipTutorial?: () => void;
+  onTitlePlay?: () => void;
+  onReturnToTitle?: () => void;
+  onSkipStory?: () => void;
 }
 
-export type HudModal = 'none' | 'levels' | 'hats' | 'pause' | 'victory' | 'defeat' | 'restart' | 'achievements' | 'ending';
+export type HudModal =
+  | 'none'
+  | 'levels'
+  | 'hats'
+  | 'pause'
+  | 'victory'
+  | 'defeat'
+  | 'restart'
+  | 'achievements'
+  | 'ending'
+  | 'title'
+  | 'story';
 
 /**
  * Fixed action-button slots in building-local units, from the SWF panels that the original
@@ -123,6 +138,23 @@ export class HudController {
   private achPage = 0;
   private achievementsReturn: 'pause' | 'levels' | 'none' = 'pause';
   private endingOnNextVictory = false;
+  private tutorialStripEl!: HTMLElement;
+  private tutorialTextEl!: HTMLElement;
+  private tutorialProfEl!: HTMLImageElement;
+  private tutorialBubbleEl!: HTMLElement;
+  private tutorialHighlightEl!: HTMLElement;
+  private tutorialSkipEl!: HTMLButtonElement;
+  private profSwapTimer: number | null = null;
+  private profRestoreTimer: number | null = null;
+  private titleEl!: HTMLElement;
+  private creditsEl!: HTMLElement;
+  private titleHatsBadgeEl!: HTMLElement;
+  private titleSfxBtn!: HTMLButtonElement;
+  private titleMusicBtn!: HTMLButtonElement;
+  private storyScreenEl!: HTMLElement;
+  private storyCardEl!: HTMLElement;
+  private hatsReturnToTitle = false;
+  private levelsOpenedFromTitle = false;
 
   private lastRadialKey = '';
   private lastPowerKey = '';
@@ -233,6 +265,34 @@ export class HudController {
       </div>
       <div class="jg-radial-layer"></div>
       <div class="jg-tooltip hidden"></div>
+      <div class="jg-tutorial-highlight hidden"></div>
+      <div class="jg-tutorial-bubble hidden"></div>
+      <div class="jg-tutorial-strip hidden">
+        <span class="jg-tutorial-text"></span>
+        <img class="jg-tutorial-professor" src="./assets/tutorial/professor-1.png" alt="" />
+      </div>
+      <button class="jg-tutorial-skip hidden">Skip Tutorial</button>
+      <div class="jg-title-screen hidden">
+        <div class="jg-title-frame">
+          <img class="jg-title-bg" src="./assets/ui/menu-screen.jpg" alt="JellyGo!" />
+          <button class="jg-title-play jg-hotspot" aria-label="Start">START</button>
+          <button class="jg-title-credits-btn jg-hotspot" aria-label="Credits">Credits</button>
+          <button class="jg-title-audio jg-hotspot" data-k="sfx" aria-label="Sound FX">SFX</button>
+          <button class="jg-title-audio jg-hotspot" data-k="music" aria-label="Music">MUSIC</button>
+          <button class="jg-title-hats-btn">Hats<span class="jg-badge-dot jg-badge-inline jg-title-hats-badge hidden"></span></button>
+        </div>
+        <div class="jg-credits-panel hidden">
+          <span class="jg-sr-only">Game was developed by Avox Games</span>
+          <div class="jg-credits-frame">
+            <img src="./assets/ui/credits-screen.jpg" alt="Game was developed by Avox Games" />
+            <button class="jg-credits-close" aria-label="Close credits">Close</button>
+          </div>
+        </div>
+      </div>
+      <div class="jg-story-screen hidden">
+        <div class="jg-story-card"></div>
+        <button class="jg-story-skip">Skip</button>
+      </div>
       <div class="jg-modal-backdrop hidden"></div>
       <div class="jg-portrait-guard">
         <div class="jg-pg-card">
@@ -265,6 +325,60 @@ export class HudController {
     this.restartBtnEl = this.root.querySelector('.jg-restart-btn')!;
     this.restartPopEl = this.root.querySelector('.jg-restart-pop')!;
     this.achToastEl = this.root.querySelector('.jg-ach-toast')!;
+    this.tutorialStripEl = this.root.querySelector('.jg-tutorial-strip')!;
+    this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.png')";
+    this.tutorialTextEl = this.root.querySelector('.jg-tutorial-text')!;
+    this.tutorialProfEl = this.root.querySelector('.jg-tutorial-professor') as HTMLImageElement;
+    this.tutorialBubbleEl = this.root.querySelector('.jg-tutorial-bubble')!;
+    this.tutorialHighlightEl = this.root.querySelector('.jg-tutorial-highlight')!;
+    this.tutorialSkipEl = this.root.querySelector('.jg-tutorial-skip') as HTMLButtonElement;
+    this.tutorialSkipEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.cb.onSkipTutorial?.();
+    });
+    this.titleEl = this.root.querySelector('.jg-title-screen')!;
+    this.creditsEl = this.root.querySelector('.jg-credits-panel')!;
+    this.titleHatsBadgeEl = this.root.querySelector('.jg-title-hats-badge')!;
+    this.titleSfxBtn = this.root.querySelector('.jg-title-audio[data-k="sfx"]') as HTMLButtonElement;
+    this.titleMusicBtn = this.root.querySelector('.jg-title-audio[data-k="music"]') as HTMLButtonElement;
+    this.storyScreenEl = this.root.querySelector('.jg-story-screen')!;
+    this.storyCardEl = this.root.querySelector('.jg-story-card')!;
+    this.root.querySelector('.jg-title-play')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.cb.onTitlePlay?.();
+    });
+    this.root.querySelector('.jg-title-credits-btn')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.creditsEl.classList.remove('hidden');
+    });
+    this.root.querySelector('.jg-credits-close')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.creditsEl.classList.add('hidden');
+    });
+    this.root.querySelector('.jg-title-hats-btn')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.hatsReturnToTitle = true;
+      this.hatsReturnToLevels = false;
+      this.openHatsModal(false);
+    });
+    this.titleSfxBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onToggleSfx();
+    });
+    this.titleMusicBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onToggleMusic();
+    });
+    this.root.querySelector('.jg-story-skip')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.cb.onSkipStory?.();
+    });
 
     this.portraitGuardEl.querySelector('.jg-pg-dismiss')!.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -373,6 +487,10 @@ export class HudController {
     this.radialContainer.innerHTML = '';
     this.tooltipEl.classList.add('hidden');
     this.bonusCountdownEl.classList.add('hidden');
+    this.hideTutorial();
+    this.levelsOpenedFromTitle = false;
+    this.hideTitle();
+    this.hideStory();
 
     const label = sim.level.id === 'story' ? 'STORY' : `LVL ${sim.level.index}`;
     this.levelBtn.querySelector('.jg-level-label')!.textContent = label;
@@ -384,6 +502,64 @@ export class HudController {
     if (this.modalOpen === 'pause') {
       this.syncPauseAudioUI();
     }
+    this.titleSfxBtn?.classList.toggle('off', !sfx);
+    this.titleMusicBtn?.classList.toggle('off', !music);
+  }
+
+  public showTitle(): void {
+    this.modalOpen = 'title';
+    this.modalBackdrop.classList.add('hidden');
+    this.creditsEl.classList.add('hidden');
+    this.titleEl.classList.remove('hidden');
+    this.titleHatsBadgeEl.classList.toggle('hidden', !(this.save?.state.newHats ?? false));
+    this.setAudioFlags(this.sfxEnabled, this.musicEnabled);
+  }
+
+  public hideTitle(): void {
+    this.titleEl.classList.add('hidden');
+    this.creditsEl.classList.add('hidden');
+    if (this.modalOpen === 'title') this.modalOpen = 'none';
+  }
+
+  public openLevelsFromTitle(): void {
+    this.levelsOpenedFromTitle = true;
+    this.openLevelsModal();
+  }
+
+  public showStoryCard(kind: 0 | 1 | 2 | 3 | 4 | 'after'): void {
+    this.modalOpen = 'story';
+    this.root.classList.add('story-active');
+    this.storyScreenEl.classList.remove('hidden');
+    this.storyScreenEl.classList.remove('demo');
+    this.storyCardEl.classList.remove('hidden');
+    if (kind === 'after') {
+      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-after.png')";
+      this.storyCardEl.style.backgroundSize = 'contain';
+      this.storyCardEl.style.backgroundPosition = 'center';
+    } else if (kind === 0) {
+      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-before-1.png')";
+      this.storyCardEl.style.backgroundSize = 'contain';
+      this.storyCardEl.style.backgroundPosition = 'center';
+    } else {
+      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-before.png')";
+      this.storyCardEl.style.backgroundSize = '200% 200%';
+      this.storyCardEl.style.backgroundPosition =
+        kind === 1 ? '0% 0%' : kind === 2 ? '100% 0%' : kind === 3 ? '0% 100%' : '100% 100%';
+    }
+  }
+
+  public showStoryDemo(): void {
+    this.modalOpen = 'story';
+    this.root.classList.add('story-active');
+    this.storyScreenEl.classList.remove('hidden');
+    this.storyScreenEl.classList.add('demo');
+    this.storyCardEl.classList.add('hidden');
+  }
+
+  public hideStory(): void {
+    this.root.classList.remove('story-active');
+    this.storyScreenEl.classList.add('hidden');
+    if (this.modalOpen === 'story') this.modalOpen = 'none';
   }
 
   public setSpeed(speed: number): void {
@@ -419,6 +595,11 @@ export class HudController {
       case 'restart':
         this.closeRestartConfirm(false);
         return true;
+      case 'story':
+        this.cb.onSkipStory?.();
+        return true;
+      case 'title':
+        return false;
       default:
         return false;
     }
@@ -426,12 +607,23 @@ export class HudController {
 
   private closeLevelsBack(): void {
     this.closeModal();
+    if (this.levelsOpenedFromTitle) {
+      this.levelsOpenedFromTitle = false;
+      this.cb.onReturnToTitle?.();
+      return;
+    }
     if (this.sim && this.sim.status !== 'playing') {
       this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
     }
   }
 
   private finishHats(): void {
+    if (this.hatsReturnToTitle) {
+      this.hatsReturnToTitle = false;
+      this.closeModal();
+      this.showTitle();
+      return;
+    }
     if (this.hatsReturnToVictory && this.sim && this.sim.status !== 'playing') {
       this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
     } else if (this.hatsReturnToLevels) {
@@ -564,6 +756,76 @@ export class HudController {
 
   public updateHint(_mode: InputMode): void {
     // Original canvas keeps the upper sky uncluttered
+  }
+
+  public showTutorialStrip(text: string | null): void {
+    this.tutorialSkipEl.classList.remove('hidden');
+    if (text === null) {
+      this.tutorialStripEl.classList.add('hidden');
+      this.stopProfSwap();
+      return;
+    }
+    this.tutorialStripEl.classList.remove('hidden');
+    if (this.tutorialTextEl.textContent !== text) this.tutorialTextEl.textContent = text;
+    this.startProfSwap();
+  }
+
+  public hideTutorial(): void {
+    this.tutorialStripEl.classList.add('hidden');
+    this.tutorialBubbleEl.classList.add('hidden');
+    this.tutorialHighlightEl.classList.add('hidden');
+    this.tutorialSkipEl.classList.add('hidden');
+    this.stopProfSwap();
+  }
+
+  public setTutorialBubble(text: string, target: BuildingEntity | null): void {
+    if (!target) {
+      this.tutorialBubbleEl.classList.add('hidden');
+      this.tutorialHighlightEl.classList.add('hidden');
+      return;
+    }
+    const screen = this.renderer.worldToScreen(target.x, target.y);
+    const ringSize = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, target.baseScale) * 96));
+    const ring = this.tutorialHighlightEl;
+    ring.classList.remove('hidden');
+    ring.style.left = `${screen.x}px`;
+    ring.style.top = `${screen.y}px`;
+    ring.style.width = `${ringSize}px`;
+    ring.style.height = `${ringSize}px`;
+    if (!text) {
+      this.tutorialBubbleEl.classList.add('hidden');
+      return;
+    }
+    const bubble = this.tutorialBubbleEl;
+    bubble.classList.remove('hidden');
+    if (bubble.textContent !== text) bubble.textContent = text;
+    const bx = Math.max(104, Math.min(window.innerWidth - 104, screen.x));
+    const by = Math.max(84, screen.y - ringSize / 2 - 34);
+    bubble.style.left = `${bx}px`;
+    bubble.style.top = `${by}px`;
+  }
+
+  private startProfSwap(): void {
+    if (this.profSwapTimer !== null) return;
+    this.profSwapTimer = window.setInterval(() => {
+      if (this.tutorialStripEl.classList.contains('hidden')) return;
+      this.tutorialProfEl.src = Math.random() < 0.5 ? './assets/tutorial/professor-2.png' : './assets/tutorial/professor-3.png';
+      this.profRestoreTimer = window.setTimeout(() => {
+        this.tutorialProfEl.src = './assets/tutorial/professor-1.png';
+      }, 1400);
+    }, 6500);
+  }
+
+  private stopProfSwap(): void {
+    if (this.profSwapTimer !== null) {
+      window.clearInterval(this.profSwapTimer);
+      this.profSwapTimer = null;
+    }
+    if (this.profRestoreTimer !== null) {
+      window.clearTimeout(this.profRestoreTimer);
+      this.profRestoreTimer = null;
+    }
+    this.tutorialProfEl.src = './assets/tutorial/professor-1.png';
   }
 
   /** Screen pixels per building-local unit for the action panel and info card. */
