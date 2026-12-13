@@ -2188,3 +2188,245 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Hats filmstrip carousel (Flash HatsMenu_mc) */
+.jg-hats-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jg-hat-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.jg-hat-arrow {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(180deg, #ffb020 0%, #e07b00 100%);
+  color: #ffffff;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 4px 10px rgba(20, 10, 40, 0.45);
+}
+
+.jg-hat-polaroid {
+  position: relative;
+  width: min(240px, 58vw);
+  aspect-ratio: 1 / 1.08;
+  background: #fdfdf8;
+  border-radius: 8px;
+  transform: rotate(-3deg);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jg-hat-jelly {
+  width: 72%;
+  height: auto;
+}
+
+.jg-hat-featured {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44%;
+  height: auto;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+}
+
+.jg-hat-ribbon {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ff3b30;
+  color: #ffd200;
+  border: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.jg-hat-name {
+  text-align: center;
+  font-size: 22px;
+  color: #ffd200;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.jg-hat-req-big {
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.88);
+  min-height: 18px;
+}
+
+.jg-hat-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 4px 10px;
+  background: rgba(16, 6, 40, 0.55);
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+}
+
+.jg-hat-thumb {
+  flex: none;
+  width: 70px;
+  min-height: 76px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(84, 52, 152, 0.85), rgba(45, 22, 98, 0.92));
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.jg-hat-thumb img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.jg-hat-thumb .no-hat {
+  font-size: 20px;
+  line-height: 40px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.jg-hat-thumb.current {
+  border-color: #ffb020;
+  box-shadow: 0 0 0 2px rgba(255, 176, 32, 0.5);
+}
+
+.jg-hat-thumb.equipped {
+  border-color: #ffd200;
+}
+
+.jg-hat-thumb.locked img {
+  filter: grayscale(1) brightness(0.55);
+}
+
+.jg-hat-foot {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+
+.jg-hat-select {
+  min-width: 150px;
+  min-height: 46px;
+  padding: 8px 30px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 17px;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.jg-hat-select:disabled {
+  filter: grayscale(0.85) brightness(0.7);
+  cursor: not-allowed;
+}
+
+/* Achievements comic rows (Flash AchievementsMenu_mc) */
+.jg-ach-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 9px;
+  min-height: 74px;
+  padding: 8px 9px;
+}
+
+.jg-ach-icon {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(10, 4, 30, 0.35));
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.jg-ach-icon img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.jg-ach-card .jg-ach-medal svg {
+  width: 30px;
+  height: 30px;
+}
+
+.jg-ach-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.jg-ach-card strong {
+  font-size: 15px;
+  color: #ffd200;
+}
+
+.jg-ach-card.locked .jg-ach-icon img {
+  filter: grayscale(1) brightness(0.6);
+}
+
+@media (max-height: 500px) {
+  .jg-ach-card {
+    min-height: 58px;
+    padding: 6px 8px;
+  }
+  .jg-ach-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .jg-ach-icon img {
+    width: 32px;
+    height: 32px;
+  }
+  .jg-ach-card strong {
+    font-size: 13px;
+  }
+  .jg-hat-polaroid {
+    width: min(170px, 52vw);
+  }
+}
