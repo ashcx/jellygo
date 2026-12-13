@@ -11,6 +11,20 @@ node scripts/verify_browser.mjs (JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-5)
   demo/no-replay/manual ?level=story, S5-T5 first-run flow + level-pill resume.
 ?level=l16 deep link boots straight into gameplay (verified in S5-T3 scenario).
 
+Fix round (gate findings 1-10, commits 85d233b..f44539d on sprint-5-tutorials-story):
+npx tsc --noEmit -> exit 0
+npm run build -> exit 0 (built successfully)
+npm run test:sim -> exit 0 (test:sim ok; winnability l1-l20 all victory; soak checks pass)
+JG_EVIDENCE_DIR=/tmp/opencode/s5_verify_fix node scripts/verify_browser.mjs
+  -> run 1 exit 1: new Hats scenario asserted DOM removal of hat cards after picking;
+     closeModal only hides the backdrop. Assertion fixed to visibility (test bug, not app bug).
+  -> run 2 (documented retry) exit 0: ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND
+     0 FAILED REQUESTS. All pre-existing scenarios green (S5-T2 l1/l2/l3/l8/l10 tutorials,
+     S5-T3 title, S5-T4 story, S5-T5 flow) plus new S5-fix real-pointer scenarios:
+     l10 lock (Space/ALL/chain/tap-target/wrong-type convert), painted title START +
+     inert More games, title Hats card centre click, forced l1 victory hides tutorial
+     overlays. Logs: /tmp/opencode/s5_verify_fix_run1.log, /tmp/opencode/s5_verify_fix_run2.log.
+
 Design note (user-directed redo): title and credits use the extracted original
 MenuScreen/Credits_mc frames as full-frame art with transparent hotspots over the
 painted START/Credits/SFX/MUSIC/Close buttons; Hats is a small native pill (no
