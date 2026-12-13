@@ -1,0 +1,18 @@
+S6-T6 PWA cache versioning and device checklist
+
+What changed
+- public/sw.js cache name is now a placeholder stamped at build time: scripts/stamp-sw.mjs (run at the end of npm run build, dev flow untouched) hashes all dist files except sw.js (sha256, first 8 hex) and replaces __BUILD_HASH__ with the stamp, giving CACHE_NAME='jellygo-<hash>'. The activate handler already deletes every cache not equal to CACHE_NAME, so old stamped caches are cleaned on upgrade. Re-running the stamp rewrites an existing 8-hex stamp.
+- docs/sprint-evidence/sprint-6/device-checklist.md records pass/untestable-here verdicts with methods for iOS gesture audio-unlock, resize mid-game, wake-lock absence, real-device FPS method, and portrait guard on foldables.
+
+Build-flip procedure (Accept evidence)
+- Build A (clean tree): stamp-sw CACHE_NAME=jellygo-2f2a5fc7 (264 files hashed); dist/sw.js verified by grep.
+- Trivial output-affecting change (one CSS hex digit in src/ui/styles.css), Build B: CACHE_NAME=jellygo-217648e5 (differs, as required).
+- Change reverted with git checkout, Build C: CACHE_NAME=jellygo-2f2a5fc7 again (deterministic content hash).
+- Browser (headless Chrome, CDP): after unregistering the stale jellygo-v1 service worker from earlier builds and clearing caches, a fresh load registered the stamped build, caches.keys() = ["jellygo-2f2a5fc7"], page controlled. The main verify suite also asserts a /^jellygo-[0-9a-f]{8}$/ cache exists (fresh profile per run).
+
+Resize and portrait probes (device-checklist evidence)
+- Resize 852x393 -> 1280x720 mid-game on l19: sim stays playing, elapsed advances, layout reflows (t6-resize-desktop.png inspected).
+- Portrait 393x852: Rotate to Landscape guard visible with Continue button (t6-portrait-guard.png inspected). No text clipping in either capture.
+
+Verify
+- npm run build (with stamp) exit 0 three times as above; npx tsc --noEmit clean; full verify_browser.mjs run for the sprint gate includes the stamped-cache assertion and the usual 0 console errors / 0 failed requests bar.

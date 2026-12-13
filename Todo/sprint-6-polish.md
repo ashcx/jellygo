@@ -61,7 +61,7 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
   - Accept: **Given** pause on `l19`, **when** switching High→Low, **then** renderer resolution drops to 1, particle spawn counts drop measurably (probe counter), setting persists across reload, and Low→High restores; **given** an older save without the field, **then** quality defaults High with no migration error.
   - Verify: `node scripts/verify_browser.mjs` → quality toggle scenario (resolution values, persistence, older-save default) green; FPS numbers recorded with benchmark caveats (SwiftShader vs hardware) in evidence.
   - Evidence: `docs/sprint-evidence/sprint-6/t5.txt`
-- [ ] **S6-T6 — PWA cache versioning and device checklist** (route: refactoring)
+- [x] **S6-T6 — PWA cache versioning and device checklist** (route: refactoring)
   - Files: `public/sw.js`, `vite.config.ts` or `scripts/`, `docs/sprint-evidence/sprint-6/device-checklist.md` (may write)
   - Shape: cache name includes a build-derived version (vite stamp or explicit `CACHE_VERSION` substituted at build/preview via a small script wired into `npm run build` without changing dev flow); old caches still cleaned on activate. Device checklist doc: iOS Safari gesture audio-unlock (title Play click starts music), viewport/resize mid-game, wake-lock absence acceptable, real-device frame rate measurement method (FPS pill, hardware GPU note), portrait guard on foldables.
   - Accept: **Given** two consecutive production builds with a code change between them, **when** `dist/sw.js` is inspected, **then** cache names differ and the activate handler deletes the previous cache; **given** the checklist, **then** each item has a pass/fail/untestable-here entry with method.
@@ -121,3 +121,7 @@ Status: done. Sequential count-up (200ms fields, 600ms score) landing exactly on
 ### 2026-12-13 — S6-T5 quality setting
 
 Status: done. Optional `quality` on SaveStateV2 (version stays 2, older saves default High), pause Low/Med/High applied live (resolution caps 2/1.5/1, particle scale 1/0.5/0.25, Low drops bubble/cue/ambient dressing). Verify: full `verify_browser.mjs` passed at DSF=2 on l19 (resolution 2→1→1.5→2, burst particles 16→4→8→16, persists across reload, older-save default High). FPS under SwiftShader at DSF=2: High 2.4 FPS vs Low 19.0 FPS with JS under 0.4ms both ways, so the limiter is software raster, not JS. T3 beat re-measured page-side at 709ms in the same run. Evidence: `docs/sprint-evidence/sprint-6/t5.txt`, `t5-pause-phone.png` (inspected). Next: S6-T6.
+
+### 2026-12-13 — S6-T6 PWA cache versioning
+
+Status: done. `scripts/stamp-sw.mjs` wired into `npm run build` stamps `dist/sw.js` with a content hash (dev flow unchanged, activate cleanup unchanged). Build A `jellygo-2f2a5fc7`, one-hex CSS change Build B `jellygo-217648e5`, reverted Build C back to `2f2a5fc7`. Browser: stamped cache present and controlling on a fresh profile; resize mid-game and portrait guard probed with captures inspected. Verify: full `verify_browser.mjs` passed including the stamped-cache assertion. Evidence: `docs/sprint-evidence/sprint-6/t6.txt`, `device-checklist.md`, `t6-resize-desktop.png`, `t6-portrait-guard.png`. Next: S6-T7.
