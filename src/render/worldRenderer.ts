@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import buildingVisualsRaw from '../data/building_visuals.json';
-import { BURST_DURATION, FORT_RANGE, GameSimulation } from '../game/simulation';
+import { BURST_DURATION, FORT_RANGE, LAUNCH_DURATION, GameSimulation } from '../game/simulation';
 import {
   FACTION_HEX,
   type BonusStat,
@@ -30,6 +30,9 @@ interface BuildingVisualSpec {
 }
 
 const buildingVisuals = buildingVisualsRaw as Record<string, BuildingVisualSpec>;
+
+const SQUASH_CYCLE = 39 / 35;
+const SQUASH_AMP = 0.087;
 
 const WEAPON_COLORS: Record<WeaponType, number> = {
   freeze: 0x00dcff,
@@ -109,6 +112,7 @@ interface UnitNodeView {
   root: Container;
   fillSprite: Sprite;
   glassSprite: Sprite;
+  bubbleSprite: Sprite;
   countText: Text;
 }
 
@@ -171,6 +175,7 @@ export class WorldRenderer {
   public worldY = 0;
 
   public aimDebug: { lines: number; halo: boolean } = { lines: 0, halo: false };
+  public flightDressing = true;
 
   private animTime = 0;
   private hadBonusBeam = false;
@@ -870,6 +875,11 @@ export class WorldRenderer {
         fillSprite.anchor.set(0.5);
         const glassSprite = new Sprite(this.assets.sprites.get('jelly_glass'));
         glassSprite.anchor.set(0.5);
+        const bubbleSprite = new Sprite(this.assets.sprites.get('jelly_bubble'));
+        bubbleSprite.anchor.set(0.5);
+        bubbleSprite.scale.set(1.35);
+        bubbleSprite.alpha = 0.9;
+        bubbleSprite.visible = false;
         const countText = new Text({
           text: String(u.n),
           resolution: 2,
@@ -882,9 +892,9 @@ export class WorldRenderer {
         });
         countText.anchor.set(0.5);
         countText.y = 0;
-        root.addChild(fillSprite, glassSprite, countText);
+        root.addChild(fillSprite, glassSprite, bubbleSprite, countText);
         this.unitsLayer.addChild(root);
-        uv = { root, fillSprite, glassSprite, countText };
+        uv = { root, fillSprite, glassSprite, bubbleSprite, countText };
         this.unitViews.set(u.id, uv);
       }
 
@@ -899,11 +909,24 @@ export class WorldRenderer {
       }
       const burstScale =
         u.phase === 'bursting' ? Math.max(0.2, 1 - 0.8 * Math.min(1, u.phaseTimer / BURST_DURATION)) : 1;
-      uv.root.scale.set(scaleFactor * (0.85 + 0.15 * launchFade) * burstScale);
+      // Squash-stretch loop (AS3 class_169.method_481): 1.0 -> (0.913,1.087) -> (1.087,0.913) -> 1.0
+      // over 39 frames at 35fps (~1.11s), applied to units in flight.
+      let squashX = 1;
+      let squashY = 1;
+      if (u.phase === 'moving') {
+        const wobble = Math.sin(((u.age % SQUASH_CYCLE) / SQUASH_CYCLE) * Math.PI * 2) * SQUASH_AMP;
+        squashX = 1 - wobble;
+        squashY = 1 + wobble;
+      }
+      const baseScale = scaleFactor * (0.85 + 0.15 * launchFade) * burstScale;
+      uv.root.scale.set(baseScale * squashX, baseScale * squashY);
       uv.root.alpha = launchFade;
       uv.fillSprite.tint = FACTION_HEX[u.owner];
-      if (uv.countText.text !== String(u.n)) {
-        uv.countText.text = String(u.n);
+      uv.bubbleSprite.visible =
+        (u.phase === 'launching' || u.phase === 'arriving') && this.flightDressing;
+      const shownCount = this.displayedUnitCount(u);
+      if (uv.countText.text !== String(shownCount)) {
+        uv.countText.text = String(shownCount);
       }
     }
     for (const [id, uv] of this.unitViews) {
@@ -984,6 +1007,43 @@ export class WorldRenderer {
 
     // 7. Tactical Input Overlay (Chain-Swipe Ribbon, Live Dotted Arrows, Marquee Box)
     this.drawTacticalOverlay(preview);
+  }
+
+  private displayedUnitCount(u: { n: number; phase: string; phaseTimer: number }): number {
+    if (u.phase !== 'launching' || u.n <= 1) return u.n;
+    const t = Math.max(0, Math.min(1, u.phaseTimer / LAUNCH_DURATION));
+    return Math.max(1, Math.round(1 + (u.n - 1) * t));
+  }
+
+  public getUnitDressingState(): Array<{
+    id: number;
+    phase: string;
+    bubbleVisible: boolean;
+    scaleX: number;
+    scaleY: number;
+    shownCount: number;
+    n: number;
+    x: number;
+    y: number;
+  }> {
+    if (!this.sim) return [];
+    return this.sim.units.flatMap((u) => {
+      const uv = this.unitViews.get(u.id);
+      if (!uv) return [];
+      return [
+        {
+          id: u.id,
+          phase: u.phase,
+          x: u.x,
+          y: u.y,
+          bubbleVisible: uv.bubbleSprite.visible,
+          scaleX: uv.root.scale.x,
+          scaleY: uv.root.scale.y,
+          shownCount: this.displayedUnitCount(u),
+          n: u.n,
+        },
+      ];
+    });
   }
 
   private updateFx(dt: number): void {

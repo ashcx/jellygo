@@ -1,0 +1,17 @@
+S6-T1 unit flight dressing (renderer only: src/render/worldRenderer.ts)
+
+What changed
+- Launching/arriving units wrapped in preloaded jelly_bubble.svg sprite (1.35 scale, asset sheen at native <=0.3 alpha); hidden in moving/bursting.
+- Squash-stretch loop on moving units from AS3 class_169.method_481 timing: (0.913,1.087)/(1.087,0.913) extremes over 39 frames at 35fps (~1.11s), phase from unit age.
+- Launch count text tweens 1->n across LAUNCH_DURATION (0.9s) via rounded displayed count; exact n in every non-launching phase. Bursting keeps shrink-to-0.2 with no bubble.
+- getUnitDressingState() probe for the driver (phase, bubbleVisible, scaleX/Y, shownCount vs n, x/y).
+
+Verify (desktop l16, scripted dispatch strengthened to n=300 so a fort cannot zero it mid-flight; target n=1)
+- Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6 node scripts/verify_browser.mjs -> ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+- S6-T1 line: phases [launching, moving, arriving], samples 557, squash ratio spread 0.351, first launching shownCount 12 of n=300; every settled sample shownCount==n; bubble visible in all launch/arrive samples and no moving/bursting samples.
+- npm run test:sim ok (unchanged).
+- Captures inspected: unit-flight.png (launching at source, tweened count 62/300 over building count, bubble sheen on wrap), t1-midflight.png (moving unit count 300 exact beside neutral, no bubble). No unintentional clipping/overlap at 1280x720.
+
+Decisions
+- Bubble scale 1.35 so the wrap reads outside the jelly silhouette; asset alpha untouched.
+- Squash gated to moving phase per sprint shape; launch/arrive keep existing fade scale.

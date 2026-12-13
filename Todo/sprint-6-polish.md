@@ -31,7 +31,7 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
 
 ## Tasks
 
-- [ ] **S6-T1 — Unit flight dressing** (route: visual-parity)
+- [x] **S6-T1 — Unit flight dressing** (route: visual-parity)
   - Files: `src/render/worldRenderer.ts`, `src/render/textures.ts`, `scripts/verify_browser.mjs` (may write)
   - Shape: renderer-only. Wrap launching/arriving units in preloaded `jelly_bubble.svg` (currently unused) following AS3 phase timing (launch 0.9s `var_303`, arrive 0.34s `var_297`); squash-stretch loop from `class_169.method_481` frame tweens (scale 1.0→(0.913,1.087)→(1.087,0.913)→1.0 over 39 frames ≈1.11s at 35fps) applied to moving units; launch count tween 1→n over the launch phase (text already updates per frame — smooth via displayed count rounding to tweened value, final value exact at phase end). Bursting units (Sprint 1) keep shrink-to-0.2 without bubble.
   - Accept: **Given** a unit launched on desktop `l16`, **when** captured at launch+0.3s/mid-flight/arrival frames, **then** bubble wrap is visible only in launch/arrive phases, mid-flight shows squash variation across frames, and count text equals exact `n` at every settled frame (probe via sim state vs screenshot).
@@ -101,3 +101,7 @@ Expanded from outline at sprint entry, including the user-requested final-blow i
 ### 2026-12-13 — Entry baseline (S6 owner)
 
 Status: entry criteria ticked. Evidence: `docs/sprint-evidence/sprint-6/baseline.txt`, `baseline-l19.png`. Build and `npm run test:sim` green at `a7be35f`. FPS pill on `l19`: 31.1 FPS, 0.14ms JS under SwiftShader (limiter is software raster, JS is 0.14ms of a 32ms frame). Forced `l1` victory modal appears in 11ms (instant). `sw.js` cache is static `jellygo-v1`. All seven candidates rechecked and none already covered, so nothing dropped. Next: S6-T1.
+
+### 2026-12-13 — S6-T1 unit flight dressing
+
+Status: done. Renderer-only: bubble wrap in launch/arrive phases, AS3 squash loop in flight, launch count tween 1→n with exact settled counts. Verify: full `verify_browser.mjs` passed (557 samples, squash spread 0.351, first launch shown 12/300), `test:sim` ok. Evidence: `docs/sprint-evidence/sprint-6/t1.txt`, `unit-flight.png`, `t1-midflight.png` (inspected). Scenario note: test unit strengthened to n=300 because a fort zeroed the plain unit mid-flight on l16 before arrival. Next: S6-T2.
