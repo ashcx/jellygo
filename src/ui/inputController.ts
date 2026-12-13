@@ -193,7 +193,7 @@ export class InputController {
    * falling back to all blue buildings only if player owns zero Houses and zero Barracks.
    */
   public selectAllProducers(): void {
-    if (!this.sim) return;
+    if (!this.sim || this.tutorialLockActive) return;
     const blue = this.sim.buildings.filter((b) => b.owner === 'blue' && !this.sim.isBusy(b));
     const producers = blue.filter((b) => b.type === 'house' || b.type === 'barracks');
     const chosen = producers.length > 0 ? producers : blue;
@@ -266,6 +266,7 @@ export class InputController {
 
     for (const b of this.sim.buildings) {
       if (b.owner !== 'blue' || b.busyTimer > 0 || this.chainIds.includes(b.id)) continue;
+      if (!this.tutorialAllows(b)) continue;
       const isProducer = b.type === 'house' || b.type === 'barracks' || b.type === 'boss';
       if (!isProducer) continue;
 
@@ -335,7 +336,7 @@ export class InputController {
     //    OR rapid follow-up tap (< 650ms) on the target of an attack just launched for 0ms 100% dump
     if (hit && hit.owner !== 'blue') {
       if (this.selectedIds.length > 0) {
-        this.dispatchFromIds(this.selectedIds, hit);
+        if (!this.tutorialLockActive) this.dispatchFromIds(this.selectedIds, hit);
         this.dragKind = 'none';
         return;
       }
@@ -396,7 +397,7 @@ export class InputController {
       }
       if (hit && hit.owner === 'blue' && !(hit.busyTimer > 0) && !this.chainIds.includes(hit.id)) {
         const isProducer = hit.type === 'house' || hit.type === 'barracks' || hit.type === 'boss';
-        if (isProducer && !this.chainStartedOnNonProducer) {
+        if (isProducer && !this.chainStartedOnNonProducer && this.tutorialAllows(hit)) {
           this.chainIds.push(hit.id);
         }
       }
