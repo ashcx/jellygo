@@ -1313,6 +1313,7 @@ export class HudController {
 
   public openLevelsModal(): void {
     if (this.victoryBeatUntil !== null) return;
+    this.resultAnimToken++;
     this.modalOpen = 'levels';
     this.modalBackdrop.classList.remove('hidden');
 
@@ -1444,6 +1445,7 @@ export class HudController {
   }
 
   public openHatsModal(returnToVictory: boolean): void {
+    this.resultAnimToken++;
     this.hatsReturnToVictory = returnToVictory;
     if (returnToVictory) this.hatsReturnToLevels = false;
     this.modalOpen = 'hats';
@@ -1765,15 +1767,16 @@ export class HudController {
       if (!reducedMotion) {
         const token = ++this.resultAnimToken;
         const fields = [
-          { el: this.modalBackdrop.querySelector('.jg-v-left')!, final: snap.factionTotals.blue, delay: 0, dur: 200 },
-          { el: this.modalBackdrop.querySelector('.jg-v-upgrades')!, final: snap.upgradesCost, delay: 200, dur: 200 },
+          { el: this.modalBackdrop.querySelector('.jg-v-left')!, final: snap.factionTotals.blue, delay: 0, dur: 200, prev: 0 },
+          { el: this.modalBackdrop.querySelector('.jg-v-upgrades')!, final: snap.upgradesCost, delay: 200, dur: 200, prev: 0 },
           {
             el: this.modalBackdrop.querySelector('.jg-v-killed')!,
             final: snap.enemiesKilled + snap.enemiesKilledFort,
             delay: 400,
             dur: 200,
+            prev: 0,
           },
-          { el: this.modalBackdrop.querySelector('.jg-v-score')!, final: snap.score, delay: 600, dur: 600 },
+          { el: this.modalBackdrop.querySelector('.jg-v-score')!, final: snap.score, delay: 600, dur: 600, prev: 0 },
         ];
         const starImgs = [...this.modalBackdrop.querySelectorAll('.jg-v-star')];
         const earnedIdx = starImgs.flatMap((el, i) => (el.hasAttribute('data-earned') ? [i] : []));
@@ -1787,8 +1790,12 @@ export class HudController {
           for (const f of fields) {
             const t = Math.max(0, Math.min(1, (elapsed - f.delay) / f.dur));
             if (t < 1) done = false;
-            if (t > 0 && t < 1) counting = true;
-            f.el.textContent = String(Math.round(f.final * t));
+            const shownNum = Math.round(f.final * t);
+            if (shownNum !== f.prev) {
+              if (shownNum !== f.final) counting = true;
+              f.prev = shownNum;
+            }
+            f.el.textContent = String(shownNum);
           }
           earnedIdx.forEach((starIdx, pos) => {
             const img = starImgs[starIdx];
