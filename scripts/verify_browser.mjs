@@ -2973,6 +2973,7 @@ async function main() {
           card: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card')),
           lock: document.querySelector('.jg-hud')?.classList.contains('jg-beat-lock') ?? false,
           fight: c?.fight ?? null,
+          beatImpact: c?.beatImpact ?? null,
           units: s.units.length,
           tutHidden: document.querySelector('.jg-tutorial-strip')?.classList.contains('hidden') ?? null,
           rejoicing: window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.owner === 'blue' && c.rejoicing).map((c) => c.id),
@@ -3008,6 +3009,7 @@ async function main() {
     assert(t3Watch && t3Watch.cap !== null && t3Watch.modal !== null, `S6-T3 page-side beat watcher missed stamps: ${JSON.stringify(t3Watch)}`);
     assert(t3At300 && t3At300.card === false && t3At300.lock === true, `S6-T3 no beat lock at +0.3s: ${JSON.stringify(t3At300)}`);
     assert(t3At300.fight === true, 'S6-T3 fight squash not active on fallen building at +0.3s');
+    assert(t3At300.beatImpact === true, 'S6-T3 held beat impact not active on fallen building at +0.3s');
     assert(t3At300.tutHidden === true, 'S6-T3 tutorial strip visible during beat');
     assert(t3At300.topBlue.every((id) => t3At300.rejoicing.includes(id)), `S6-T2 victory rejoice missing on strongest blue: ${JSON.stringify(t3At300)}`);
     assert(t3UnitsAfter === t3UnitsBefore, `S6-T3 pointer spam dispatched during beat: ${t3UnitsBefore} -> ${t3UnitsAfter}`);
