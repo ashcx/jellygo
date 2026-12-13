@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS } from '../game/achievements';
+import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, hatForAchievement } from '../game/achievements';
 import type { GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -721,11 +721,17 @@ export class HudController {
             ${pageItems
               .map((def) => {
                 const got = unlocked.has(def.id);
+                const hatId = hatForAchievement(def.id);
+                const icon = hatId
+                  ? `<img src="./assets/hats/${hatId}.svg" alt="" />`
+                  : `<span class="jg-ach-medal">${medal}</span>`;
                 return `
                   <div class="jg-ach-card ${got ? 'unlocked' : 'locked'}" data-ach="${def.id}">
-                    <span class="jg-ach-medal">${medal}</span>
-                    <strong>${def.id}</strong>
-                    <span class="jg-ach-req">${def.requirement}</span>
+                    <span class="jg-ach-icon">${icon}</span>
+                    <span class="jg-ach-text">
+                      <strong>${def.id}</strong>
+                      <span class="jg-ach-req">${def.requirement}</span>
+                    </span>
                   </div>`;
               })
               .join('')}
@@ -1633,40 +1639,73 @@ export class HudController {
     this.modalBackdrop.classList.remove('hidden');
     if (this.save?.state.newHats) this.save.setNewHats(false);
 
-    this.modalBackdrop.innerHTML = `
-      <div class="jg-modal jg-modal-wide">
+    let featuredIdx = Math.max(0, HAT_LIST.findIndex((h) => h.id === this.currentHat));
+
+    const render = () => {
+      const featured = HAT_LIST[featuredIdx];
+      const locked = this.hatLocked(featured.id);
+      const equipped = this.currentHat === featured.id;
+      this.modalBackdrop.innerHTML = `
+      <div class="jg-modal jg-modal-wide jg-hats-modal">
         <div class="jg-modal-head">
           <h2>Choose Hat</h2>
           <button class="jg-close-btn">✕</button>
         </div>
-        <div class="jg-hat-grid">
-          ${HAT_LIST.map((h) => {
-            const cur = this.currentHat === h.id ? 'current' : '';
-            const locked = this.hatLocked(h.id) ? 'locked' : '';
-            const preview = h.id
-              ? `<img src="./assets/hats/${h.id}.svg" alt="${h.label}" />`
-              : `<span class="no-hat">—</span>`;
+        <div class="jg-hat-stage">
+          <button class="jg-hat-arrow" data-act="hat-prev" aria-label="Previous hat">‹</button>
+          <div class="jg-hat-polaroid">
+            ${equipped ? '<span class="jg-hat-ribbon">★</span>' : ''}
+            <img class="jg-hat-jelly" src="./assets/buildings/barracks_l2_color.svg" alt="" />
+            ${featured.id ? `<img class="jg-hat-featured" src="./assets/hats/${featured.id}.svg" alt="${featured.label}" />` : ''}
+          </div>
+          <button class="jg-hat-arrow" data-act="hat-next" aria-label="Next hat">›</button>
+        </div>
+        <div class="jg-hat-name">${featured.label}</div>
+        <div class="jg-hat-req-big">${this.hatRequirementText(featured.id)}</div>
+        <div class="jg-hat-strip">
+          ${HAT_LIST.map((h, i) => {
+            const isLocked = this.hatLocked(h.id);
             return `
-              <button class="jg-hat-card ${cur} ${locked}" data-hat="${h.id}" ${locked ? 'aria-disabled="true"' : ''}>
-                ${preview}
+              <button class="jg-hat-thumb ${i === featuredIdx ? 'current' : ''} ${isLocked ? 'locked' : ''} ${this.currentHat === h.id ? 'equipped' : ''}" data-hat-idx="${i}" title="${h.label}">
+                ${h.id ? `<img src="./assets/hats/${h.id}.svg" alt="${h.label}" />` : '<span class="no-hat">—</span>'}
                 <span>${h.label}</span>
-                <span class="jg-hat-req">${this.hatRequirementText(h.id)}</span>
-              </button>
-            `;
+              </button>`;
           }).join('')}
+        </div>
+        <div class="jg-hat-foot">
+          <button class="jg-hat-select" data-act="hat-select" ${locked ? 'disabled' : ''}>${equipped ? 'Equipped' : 'SELECT'}</button>
+          <button class="jg-tab" data-act="hat-close">Close</button>
         </div>
       </div>
     `;
 
-    const finish = () => this.finishHats();
-
-    this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
-      this.cb.onButtonSound();
-      finish();
-    });
-    this.modalBackdrop.querySelectorAll('.jg-hat-card').forEach((el) => {
-      el.addEventListener('click', () => {
-        const hat = (el as HTMLElement).dataset.hat ?? '';
+      const finish = () => this.finishHats();
+      this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        finish();
+      });
+      this.modalBackdrop.querySelector('[data-act="hat-close"]')!.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        finish();
+      });
+      const step = (delta: number, dir: 'left' | 'right') => {
+        featuredIdx = (featuredIdx + delta + HAT_LIST.length) % HAT_LIST.length;
+        this.cb.onScrollSound?.(dir);
+        render();
+        const strip = this.modalBackdrop.querySelector<HTMLElement>('.jg-hat-strip');
+        strip?.querySelector('.jg-hat-thumb.current')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+      };
+      this.modalBackdrop.querySelector('[data-act="hat-prev"]')!.addEventListener('click', () => step(-1, 'left'));
+      this.modalBackdrop.querySelector('[data-act="hat-next"]')!.addEventListener('click', () => step(1, 'right'));
+      this.modalBackdrop.querySelectorAll('.jg-hat-thumb').forEach((el) => {
+        el.addEventListener('click', () => {
+          featuredIdx = Number((el as HTMLElement).dataset.hatIdx);
+          this.cb.onButtonSound();
+          render();
+        });
+      });
+      this.modalBackdrop.querySelector<HTMLButtonElement>('[data-act="hat-select"]')!.addEventListener('click', () => {
+        const hat = HAT_LIST[featuredIdx].id;
         if (this.hatLocked(hat)) {
           this.cb.onErrorSound?.();
           return;
@@ -1676,7 +1715,9 @@ export class HudController {
         this.cb.onSelectHat(hat);
         finish();
       });
-    });
+    };
+
+    render();
   }
 
   private openPauseModal(): void {
