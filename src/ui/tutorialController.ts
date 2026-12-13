@@ -115,7 +115,13 @@ export class TutorialController {
 
   public update(): void {
     const sim = this.sim;
-    if (!sim || !this.isActive()) return;
+    if (!sim) return;
+    if (sim.status !== 'playing') {
+      this.input.setTutorialLock(false, null);
+      this.hud.hideTutorial();
+      return;
+    }
+    if (!this.isActive()) return;
     const def = TUTORIALS[sim.level.id];
 
     let guard = 0;
