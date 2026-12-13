@@ -2891,6 +2891,97 @@ async function main() {
     assert(!await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`), 'S6-T3 l45 first victory must route to ending, not victory card');
     console.log('✓ S6-T3 l45 ending modal appears only after the beat:', t3EndingMs);
 
+    // S6-T4 victory roll-up: numbers count sequentially to exact finals, stars reveal in order, ticks/chimes fire; reduced motion instant.
+    // rAF is frozen and driven with absolute synthetic timestamps so mid-count sampling and the capture are deterministic under SwiftShader.
+    await client.setViewport(852, 393, true);
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(400);
+    const t4TicksBefore = await client.eval(`window.__jellygo.getAudio().playCounts['result_tick'] ?? 0`);
+    const t4GoodBefore = await client.eval(`window.__jellygo.getAudio().playCounts['good'] ?? 0`);
+    await client.eval(`(() => {
+      window.__rafQ = [];
+      window.__rafOrig = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => { window.__rafQ.push(cb); return window.__rafQ.length; };
+      const s = window.__jellygo.getSim();
+      for (const b of s.buildings) { b.owner = 'blue'; b.n = 25; }
+      s.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    const t4Finals = await client.eval(`(() => { const sn = window.__jellygo.getSim().getSnapshot(); return { blue: sn.factionTotals.blue, upgrades: sn.upgradesCost, killed: sn.enemiesKilled + sn.enemiesKilledFort, score: sn.score, stars: sn.stars }; })()`);
+    const t4ReadModal = () => client.eval(`(() => {
+      const q = (sel) => document.querySelector(sel)?.textContent ?? null;
+      return {
+        card: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card')),
+        left: q('.jg-v-left'), upgrades: q('.jg-v-upgrades'), killed: q('.jg-v-killed'), score: q('.jg-v-score'),
+        earned: document.querySelectorAll('.jg-v-star.earned').length,
+      };
+    })()`);
+    const t4Drive = (off) => client.eval(`(() => {
+      const cb = window.__rafQ.shift();
+      if (!cb) return false;
+      cb(window.__t4base + ${off});
+      return true;
+    })()`);
+    let t4Card = false;
+    for (let i = 0; i < 80 && !t4Card; i++) {
+      await client.eval(`window.__jellygo.stepSim(1 / 60)`);
+      t4Card = (await t4ReadModal()).card;
+      if (!t4Card) await sleep(50);
+    }
+    assert(t4Card, 'S6-T4 victory card never appeared after beat');
+    await client.eval(`window.__t4base = performance.now()`);
+    const t4samples = [await t4ReadModal()];
+    let t4Mid = null;
+    for (const off of [0, 150, 300, 450, 600, 750, 900, 1050]) {
+      assert(await t4Drive(off), 'S6-T4 no roll-up frame queued');
+      const st = await t4ReadModal();
+      t4samples.push(st);
+      if (Number(st.score) > 0 && Number(st.score) < t4Finals.score) { t4Mid = st; break; }
+    }
+    assert(t4Mid !== null, `S6-T4 no strictly-mid score frame: ${JSON.stringify(t4samples.map((s) => s.score))}`);
+    await client.screenshot(path.join(SHOT_DIR, 'victory-rollup.png'));
+    for (const off of [1400, 1650, 1900, 2200]) {
+      await t4Drive(off);
+      t4samples.push(await t4ReadModal());
+    }
+    await client.eval(`(() => { const q = window.__rafQ || []; window.__rafQ = []; window.requestAnimationFrame = window.__rafOrig; for (const cb of q) window.__rafOrig(cb); })()`);
+    const t4Last = t4samples[t4samples.length - 1];
+    const t4TicksAfter = await client.eval(`window.__jellygo.getAudio().playCounts['result_tick'] ?? 0`);
+    const t4GoodAfter = await client.eval(`window.__jellygo.getAudio().playCounts['good'] ?? 0`);
+    assert(t4Finals.score > 0 && t4Finals.blue > 0, `S6-T4 finals must be positive: ${JSON.stringify(t4Finals)}`);
+    assert(t4Last.score === String(t4Finals.score) && t4Last.left === String(t4Finals.blue) &&
+      t4Last.upgrades === String(t4Finals.upgrades) && t4Last.killed === String(t4Finals.killed),
+      `S6-T4 finals mismatch: ${JSON.stringify({ t4Last, t4Finals })}`);
+    assert(t4Last.earned === t4Finals.stars, `S6-T4 earned stars ${t4Last.earned} != ${t4Finals.stars}`);
+    const t4Seq = t4samples.map((s) => s.earned);
+    assert(t4Seq.every((v, i) => i === 0 || v >= t4Seq[i - 1]), 'S6-T4 stars did not reveal left-to-right');
+    assert(t4TicksAfter > t4TicksBefore, 'S6-T4 result_tick never played during counting');
+    assert(t4GoodAfter - t4GoodBefore >= 1, 'S6-T4 good chime never played at star landing');
+    console.log('✓ S6-T4 roll-up counts to exact finals, stars in order, tick+chime fired:', {
+      finals: t4Finals, midScore: t4Mid.score, tickDelta: t4TicksAfter - t4TicksBefore, goodDelta: t4GoodAfter - t4GoodBefore,
+    });
+
+    await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(400);
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      for (const b of s.buildings) { b.owner = 'blue'; b.n = 25; }
+      s.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    const t4FinalsR = await client.eval(`(() => { const sn = window.__jellygo.getSim().getSnapshot(); return { score: sn.score, stars: sn.stars }; })()`);
+    let t4ReducedFirst = null;
+    for (let i = 0; i < 80; i++) {
+      const st = await t4ReadModal();
+      if (st.card) { t4ReducedFirst = st; break; }
+      await sleep(50);
+    }
+    assert(t4ReducedFirst && t4ReducedFirst.score === String(t4FinalsR.score) && t4ReducedFirst.earned === t4FinalsR.stars,
+      `S6-T4 reduced-motion values not instant: ${JSON.stringify({ t4ReducedFirst, t4FinalsR })}`);
+    console.log('✓ S6-T4 reduced-motion shows final values immediately:', { t4ReducedFirst, t4FinalsR });
+    await client.send('Emulation.setEmulatedMedia', { features: [] });
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');

@@ -1,0 +1,14 @@
+S6-T4 victory sequence (after the S6-T3 beat, victory modal only)
+
+What changed
+- HudController.openResultModal victory branch: jellies/upgrades/killed count up sequentially (200ms each), score counts over 600ms after them, all driven by one rAF loop keyed to a cancel token (bumped on attach/new modal so a closed or replaced modal never animates stale DOM). Values land exactly on snapshot numbers at t=1.
+- result_tick sounds while fields count (throttled by SoundManager 70ms dedup), good chime as each earned star reveals left-to-right starting after the numbers (1300ms + 220ms per star); unearned stars stay dim.
+- prefers-reduced-motion: final values and earned stars render immediately, no ticks or chimes.
+- Main wires onResultTick -> result_tick and onStarChime -> good. Defeat panel untouched. Ending modal untouched (routes before victory branch).
+
+Verify
+- Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6 node scripts/verify_browser.mjs -> ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+- Forced l1 victory (finals blue 50, upgrades 0, killed 0, score 1000, stars 3): driven frames showed a strictly-mid score (266 in-suite, 540 in probe), finals landed exactly (50/0/0/1000, 3 earned), earned count monotonic left-to-right, result_tick delta 1 and good delta 1 play counts during the driven sequence (probe: tick 1, good 1).
+- Reduced-motion emulation: first visible frame already showed score 1000 and 3 earned stars.
+- rAF freeze/drive note: the scenario freezes requestAnimationFrame and drives absolute synthetic timestamps because real-time sampling plus screenshot latency under SwiftShader skipped the mid-count window; on restore, queued callbacks are flushed back to native rAF (abandoning Pixi's queued ticker frame once froze the ticker and stalled the reduced-motion poll; fixed and recorded here).
+- Capture victory-rollup.png inspected at 852x393: mid-count score 266 with stars still dim, numbers readable, no clipping. The large red disc on the Hats button is the pre-existing Sprint 4 new-hats badge dot (22% width, top-right, pulsing), left unchanged as a verified intentional choice.

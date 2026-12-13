@@ -49,7 +49,7 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
   - Accept: **Given** scripted final capture on `l1` (last red building flipped by arrival), **when** the capture resolves, **then** no victory modal is present at +0.3s, impact FX/squash is visible on the fallen building in the +0.3s capture, the victory modal appears at ≥0.6s, and pointer spam during the beat dispatches nothing; **given** forced defeat, **then** defeat modal timing is unchanged (no 0.7s beat).
   - Verify: `node scripts/verify_browser.mjs` → timestamped beat assertions (modal presence at +0.3s/+0.8s via real elapsed checks) + captures; `npm run test:sim` ok.
   - Evidence: `docs/sprint-evidence/sprint-6/t3.txt`, `final-blow-beat.png`
-- [ ] **S6-T4 — Victory sequence** (route: feature)
+- [x] **S6-T4 — Victory sequence** (route: feature)
   - Files: `src/ui/hud.ts`, `src/game/audio.ts`, `src/ui/styles.css`, `scripts/verify_browser.mjs` (may write)
   - Shape: after the T3 beat: player rejoice cue (from T2), then result modal numbers count up sequentially (jellies/upgrades/killed/score) driven like AS3 `class_121` (0.2s each, score 0.6s timeline, `result_tick.mp3` extracted in Sprint 2), stars reveal in sequence with `good`-family chime at their landing frames (AS3 `stars_mc.gotoAndStop(stars+1)` on timeline complete). Values must land exactly on snapshot numbers; reduced-motion users (prefers-reduced-motion) get instant final values. Defeat panel unchanged.
   - Accept: **Given** a victory on `l1`, **when** the modal opens after the beat, **then** numbers visibly count up and settle exactly on snapshot values, stars appear left-to-right ending at the correct count, and tick sounds fire during counting (audio state asserted via `getAudio()` play counts); **given** reduced-motion emulation, **then** final values show immediately.
@@ -113,3 +113,7 @@ Status: done. Native renderer cues: Zzz sleep after 5s neutral idle, flashing "!
 ### 2026-12-13 — S6-T3 final-blow beat
 
 Status: done. Victory-only 700ms beat with fight squash on the fallen building, input locked (pointer spam and P inert), defeat immediate, l45 ending routes after the beat. Earlier verify waits converted from fixed sleeps to visible-backdrop polls (stale hidden modal DOM). Verify: full `verify_browser.mjs` passed; beat measured 1605ms poll-to-poll in-suite (1267ms in probe) over the 11ms baseline, defeat 6ms. Evidence: `docs/sprint-evidence/sprint-6/t3.txt`, `final-blow-beat.png` (inspected). Next: S6-T4.
+
+### 2026-12-13 — S6-T4 victory sequence
+
+Status: done. Sequential count-up (200ms fields, 600ms score) landing exactly on snapshot values, stars reveal left-to-right with good chimes, result_tick during counting, reduced-motion instant finals. Verify: full `verify_browser.mjs` passed (mid score 266 in-suite, finals 50/0/0/1000 with 3 stars, reduced-motion instant). Evidence: `docs/sprint-evidence/sprint-6/t4.txt`, `victory-rollup.png` (inspected; red Hats badge disc is the pre-existing Sprint 4 dot, unchanged). Next: S6-T5.

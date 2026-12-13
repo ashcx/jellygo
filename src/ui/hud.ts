@@ -40,6 +40,8 @@ export interface HudCallbacks {
   onTitlePlay?: () => void;
   onReturnToTitle?: () => void;
   onSkipStory?: () => void;
+  onResultTick?: () => void;
+  onStarChime?: () => void;
 }
 
 export type HudModal =
@@ -118,6 +120,7 @@ export class HudController {
   private hatsReturnToLevels = false;
   private resultShown = false;
   private victoryBeatUntil: number | null = null;
+  private resultAnimToken = 0;
   private levelsPage = 0;
 
   // Cached DOM references
@@ -490,6 +493,7 @@ export class HudController {
     this.restartPopEl.classList.add('hidden');
     document.removeEventListener('pointerdown', this.onRestartOutside);
     this.resultShown = false;
+    this.resultAnimToken++;
     this.victoryBeatUntil = null;
     this.root.classList.remove('jg-beat-lock');
     this.modalBackdrop.classList.add('hidden');
@@ -1650,6 +1654,7 @@ export class HudController {
   }
 
   private openResultModal(victory: boolean, snap: SimSnapshot): void {
+    this.resultAnimToken++;
     if (victory && this.endingOnNextVictory) {
       this.endingOnNextVictory = false;
       this.openEndingModal();
@@ -1665,21 +1670,23 @@ export class HudController {
     const hasNext = victory && nextIdx <= 75;
 
     if (victory) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const starEls = [1, 2, 3]
         .map(
           (i) =>
-            `<img class="jg-v-star ${snap.stars >= i ? 'earned' : 'dim'}" src="./assets/ui/star.svg" alt="" />`,
+            `<img class="jg-v-star ${snap.stars >= i && reducedMotion ? 'earned' : 'dim'}"${snap.stars >= i ? ' data-earned="1"' : ''} src="./assets/ui/star.svg" alt="" />`,
         )
         .join('');
+      const shown = (final: number) => (reducedMotion ? final : 0);
 
       this.modalBackdrop.innerHTML = `
         <div class="jg-flash-card jg-victory-card">
           <img class="jg-panel-bg" src="./assets/ui/victory_panel.svg" alt="Victory" />
-          <div class="jg-v-stat jg-v-left">${snap.factionTotals.blue}</div>
-          <div class="jg-v-stat jg-v-upgrades">${snap.upgradesCost}</div>
-          <div class="jg-v-stat jg-v-killed">${snap.enemiesKilled + snap.enemiesKilledFort}</div>
+          <div class="jg-v-stat jg-v-left">${shown(snap.factionTotals.blue)}</div>
+          <div class="jg-v-stat jg-v-upgrades">${shown(snap.upgradesCost)}</div>
+          <div class="jg-v-stat jg-v-killed">${shown(snap.enemiesKilled + snap.enemiesKilledFort)}</div>
           <div class="jg-v-stat jg-v-time">${timeStr}</div>
-          <div class="jg-v-score">${snap.score}</div>
+          <div class="jg-v-score">${shown(snap.score)}</div>
           <div class="jg-v-stars">${starEls}</div>
 
           <button class="jg-swf-btn jg-v-hats ${this.save?.state.newHats ? 'has-badge' : ''}" data-act="hats" title="Choose Hat">
@@ -1726,6 +1733,55 @@ export class HudController {
         this.cb.onButtonSound();
         this.openLevelsModal();
       });
+
+      if (!reducedMotion) {
+        const token = ++this.resultAnimToken;
+        const fields = [
+          { el: this.modalBackdrop.querySelector('.jg-v-left')!, final: snap.factionTotals.blue, delay: 0, dur: 200 },
+          { el: this.modalBackdrop.querySelector('.jg-v-upgrades')!, final: snap.upgradesCost, delay: 200, dur: 200 },
+          {
+            el: this.modalBackdrop.querySelector('.jg-v-killed')!,
+            final: snap.enemiesKilled + snap.enemiesKilledFort,
+            delay: 400,
+            dur: 200,
+          },
+          { el: this.modalBackdrop.querySelector('.jg-v-score')!, final: snap.score, delay: 600, dur: 600 },
+        ];
+        const starImgs = [...this.modalBackdrop.querySelectorAll('.jg-v-star')];
+        const earnedIdx = starImgs.flatMap((el, i) => (el.hasAttribute('data-earned') ? [i] : []));
+        const t0 = performance.now();
+        let lastTickAt = 0;
+        const step = (now: number) => {
+          if (token !== this.resultAnimToken) return;
+          const elapsed = now - t0;
+          let done = true;
+          let counting = false;
+          for (const f of fields) {
+            const t = Math.max(0, Math.min(1, (elapsed - f.delay) / f.dur));
+            if (t < 1) done = false;
+            if (t > 0 && t < 1) counting = true;
+            f.el.textContent = String(Math.round(f.final * t));
+          }
+          earnedIdx.forEach((starIdx, pos) => {
+            const img = starImgs[starIdx];
+            if (elapsed >= 1300 + pos * 220) {
+              if (img.classList.contains('dim')) {
+                img.classList.remove('dim');
+                img.classList.add('earned');
+                this.cb.onStarChime?.();
+              }
+            } else {
+              done = false;
+            }
+          });
+          if (counting && now - lastTickAt >= 90) {
+            lastTickAt = now;
+            this.cb.onResultTick?.();
+          }
+          if (!done) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }
       return;
     }
 

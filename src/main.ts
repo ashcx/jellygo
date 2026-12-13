@@ -221,6 +221,8 @@ async function boot(): Promise<void> {
     onTitlePlay: () => titlePlay(),
     onReturnToTitle: () => returnToTitle(),
     onSkipStory: () => skipStory(),
+    onResultTick: () => audio.play('result_tick', 0.5),
+    onStarChime: () => audio.play('good', 0.7),
   });
 
   tutorial = new TutorialController(hud, input, {
