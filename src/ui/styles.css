@@ -479,6 +479,7 @@
 /* Modal Backdrop */
 .jg-modal-backdrop {
   position: fixed;
+  z-index: 41;
   inset: 0;
   background: rgba(8, 4, 22, 0.52);
   backdrop-filter: blur(2px);
@@ -1582,34 +1583,34 @@
 }
 
 .jg-title-play {
-  left: 11.5%;
-  top: 80%;
-  width: 25%;
-  height: 14%;
+  left: 12.2%;
+  top: 75.3%;
+  width: 20.8%;
+  height: 10.6%;
   border-radius: 16px;
 }
 
 .jg-title-credits-btn {
-  left: 32.5%;
-  top: 68.5%;
-  width: 17.5%;
-  height: 12.5%;
+  left: 30.6%;
+  top: 65.6%;
+  width: 11.5%;
+  height: 8.5%;
   border-radius: 14px;
 }
 
 .jg-title-audio {
-  top: 85%;
-  width: 5%;
-  height: 7.5%;
+  top: 84%;
+  width: 3.1%;
+  height: 4.5%;
   border-radius: 6px;
 }
 
 .jg-title-audio[data-k='sfx'] {
-  left: 49.3%;
+  left: 50.4%;
 }
 
 .jg-title-audio[data-k='music'] {
-  left: 54.8%;
+  left: 54.7%;
 }
 
 .jg-title-audio.off::after {
