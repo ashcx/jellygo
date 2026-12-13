@@ -64,11 +64,11 @@ Sprint 2 (modal/hotkey discipline, sounds: good/dialog/menu/level/story), Sprint
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence, and the Log has an entry for each.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-5/checks.txt`; `?level=l16` deep link boots straight into gameplay.
-- [ ] Real surface driven: tutorial steps on `l1/l3/l8/l10`, title, story skip-at-0.5s + full demo, second-Play no-repeat — captures at desktop + phone landscape, 0 console errors.
-- [ ] Contracts preserved: `tutorials.json` format frozen in T1; `SaveStateV2` shape unchanged (`storySeen` already in schema); Sprint 4 story-stat guard verified through the new flow.
-- [ ] deslop and no-comments passed on the diff.
+- [x] Every task ticked with evidence, and the Log has an entry for each.
+- [x] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-5/checks.txt`; `?level=l16` deep link boots straight into gameplay.
+- [x] Real surface driven: tutorial steps on `l1/l3/l8/l10`, title, story skip-at-0.5s + full demo, second-Play no-repeat — captures at desktop + phone landscape, 0 console errors.
+- [x] Contracts preserved: `tutorials.json` format frozen in T1; `SaveStateV2` shape unchanged (`storySeen` already in schema); Sprint 4 story-stat guard verified through the new flow.
+- [x] deslop and no-comments passed on the diff.
 - [x] Interrogate completed, `docs/sprint-evidence/sprint-5/interrogate.md` saved with a verdict. PASS, diversity not established (provider credits), disclosed.
 - [x] Swarm live lanes passed (lock recovery, story phase skips, demo spam, resize storms; victory-overlay fail found and fixed with regression).
 - [x] PR: none opened (local-only). Local branch `sprint-5-tutorials-story` recorded as the PR stand-in.
