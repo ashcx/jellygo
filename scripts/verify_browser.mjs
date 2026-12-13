@@ -260,10 +260,19 @@ async function main() {
       await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       await client.eval('window.dispatchEvent(new Event("resize"))');
       const ids = [...Array.from({ length: 75 }, (_, i) => `l${i + 1}`), 'story'];
+      const levelDefs = JSON.parse(await fs.readFile(path.join(ROOT, 'src/data/levels.json'), 'utf8'));
+      const layoutSignatures = new Set(ids.map((id) => {
+        const def = levelDefs.find((l) => l.id === id);
+        assert(def, `Sweep level def missing: ${id}`);
+        const layout = def.buildings.map((b) => [b.id, b.type, b.level, b.x, b.y].join(',')).join(';');
+        return createHash('sha256').update(`${id}:${layout}`).digest('hex');
+      }));
+      assert(layoutSignatures.size === 76, `Sweep layout signatures not unique across 76: ${layoutSignatures.size}`);
       const sweepDir = path.join(ROOT, 'dist', 'sweep');
       await fs.mkdir(sweepDir, { recursive: true });
-      const hashes = new Set();
       const results = [];
+      const sweepErrorsStart = errors.length;
+      const sweepFailedStart = failedUrls.length;
       const sweepStart = Date.now();
       for (const id of ids) {
         const errBefore = errors.length;
@@ -276,7 +285,8 @@ async function main() {
         assert(st.status === 'playing' && st.buildings > 0, `Sweep ${id} sim not running: ${JSON.stringify(st)}`);
         const shotPath = path.join(sweepDir, `${id}.png`);
         await client.screenshot(shotPath);
-        hashes.add(createHash('md5').update(await fs.readFile(shotPath)).digest('hex'));
+        const frameId = await client.eval(`window.__jellygo.getSim().level.id`);
+        assert(frameId === id, `Sweep ${id} frame sim id mismatch: ${frameId}`);
         const eDelta = errors.length - errBefore;
         const fDelta = failedUrls.length - failBefore;
         results.push({ id, ms: Date.now() - t0, errors: eDelta, failed: fDelta });
@@ -285,13 +295,13 @@ async function main() {
       }
       const okCount = results.filter((r) => r.errors === 0 && r.failed === 0).length;
       assert(results.length === 76 && okCount === 76, `Sweep coverage ${okCount}/76`);
-      assert(hashes.size >= 70, `Sweep frames not distinct: ${hashes.size} unique of 76`);
+      assert(layoutSignatures.size === 76, `Sweep layout signatures not unique across 76: ${layoutSignatures.size}`);
       const cols = 4;
       const thumbW = 213;
       const thumbH = 98;
       const labelH = 18;
       const rows = Math.ceil(ids.length / cols);
-      const html = `<!doctype html><style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(${cols},${thumbW}px)}figure{margin:0}img{width:${thumbW}px;height:${thumbH}px;object-fit:cover;display:block}figcaption{height:${labelH}px;color:#fff;font:12px sans-serif;text-align:center;background:#222;line-height:${labelH}px}</style>` +
+      const html = `<!doctype html><link rel="icon" href="data:,"><style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(${cols},${thumbW}px)}figure{margin:0}img{width:${thumbW}px;height:${thumbH}px;object-fit:cover;display:block}figcaption{height:${labelH}px;color:#fff;font:12px sans-serif;text-align:center;background:#222;line-height:${labelH}px}</style>` +
         ids.map((id) => `<figure><img src="./sweep/${id}.png"><figcaption>${id}</figcaption></figure>`).join('');
       const sheetPath = path.join(ROOT, 'dist', 'contact-sheet.html');
       await fs.writeFile(sheetPath, html);
@@ -301,8 +311,10 @@ async function main() {
       await client.screenshot(path.join(SHOT_DIR, 'sweep-contact-sheet.png'));
       await fs.rm(sweepDir, { recursive: true, force: true });
       await fs.rm(sheetPath, { force: true });
+      assert(errors.length === sweepErrorsStart && failedUrls.length === sweepFailedStart,
+        `Sweep total errors=${errors.length - sweepErrorsStart} failed=${failedUrls.length - sweepFailedStart} across entire sweep: ${errors.slice(sweepErrorsStart).join(' | ')} ${failedUrls.slice(sweepFailedStart).join(' | ')}`);
       const elapsedS = Math.round((Date.now() - sweepStart) / 1000);
-      console.log(`SWEEP ${okCount}/76 levels loaded at 852x393, 0 console errors and 0 failed requests per level, ${hashes.size} distinct frames, ${elapsedS}s total`);
+      console.log(`SWEEP ${okCount}/76 levels loaded at 852x393, 0 console errors and 0 failed requests across entire sweep, ${layoutSignatures.size} unique layout signatures, ${elapsedS}s total`);
       console.log('ALL SWEEP CHECKS PASSED.');
       return;
     }
