@@ -1,0 +1,451 @@
+{
+  "audit_meta": {
+    "source_swf": "/home/user/jellygo/original_flash_game/JellyGo_original.swf",
+    "renamed_swf": "/home/user/jellygo/decompiled/JellyGo_renamed.swf",
+    "walkthrough_video": "/home/user/jellygo/reference_videos/Jelly Go 1-75 complete walkthrough.mp4",
+    "walkthrough_video_meta": {
+      "width": 512,
+      "height": 360,
+      "fps": 30,
+      "duration_sec": 6371.733333,
+      "codec": "h264"
+    },
+    "swf_stage": {
+      "width": 800,
+      "height": 600,
+      "fps": 35,
+      "frames": 3
+    }
+  },
+  "reference_screenshots": {
+    "extracted_from_video": {
+      "ref_l1_tutorial.png": {
+        "path": "/home/user/jellygo/docs/audit-report/reference/ref_l1_tutorial.png",
+        "timestamp_sec": 5.0,
+        "resolution": "512x360",
+        "shows": "Level 1 tutorial strip, professor mascot, 'select your building' bubble + arrow, building Info_mc 2x2 stat grid (1.2, 30, 1, 50), bottom power bar, bottom-right restart/pause circles."
+      },
+      "ref_l3_upgrade_info.png": {
+        "path": "/home/user/jellygo/docs/audit-report/reference/ref_l3_upgrade_info.png",
+        "timestamp_sec": 38.0,
+        "resolution": "512x360",
+        "shows": "Level 3 tutorial ('With each upgrade...'), tilted photo cards, 'Upgrades' Level 1-5 banner, 'price' callout + radial upgrade button (30), 'production' callout + building Info_mc stat card (0.8, 20, 1, 50)."
+      },
+      "ref_l5_fort.png": {
+        "path": "/home/user/jellygo/docs/audit-report/reference/ref_l5_fort.png",
+        "timestamp_sec": 103.0,
+        "resolution": "512x360",
+        "shows": "Level 5 Fort tutorial, 'Strong Defense' card, dashed 'fort's range' ring + bubble, Fort Info_mc stat grid (0, 60, 3, 30) with 'no production', 'strong defense', 'low speed' callout pills."
+      },
+      "ref_l8_lab.png": {
+        "path": "/home/user/jellygo/docs/audit-report/reference/ref_l8_lab.png",
+        "timestamp_sec": 222.0,
+        "resolution": "512x360",
+        "shows": "Level 8 Lab tutorial (Freeze/Capture/Infect icons + photo cards) with radial weapon button (15 + Freeze icon) on Lab."
+      },
+      "ref_l9_lab_weapons.png": {
+        "path": "/home/user/jellygo/docs/audit-report/reference/ref_l9_lab_weapons.png",
+        "timestamp_sec": 260.0,
+        "resolution": "512x360",
+        "shows": "Level 9 upgraded Lab radial menu showing all 3 weapon buttons (Freeze 15, Capture 50, Infect 30) + upgrade arrow, 'click to charge the weapon' bubble, and active blue Lab charge bar beneath the building."
+      },
+      "ref_pause.png": {
+        "path": "/home/user/jellygo/docs/audit-report/reference/ref_pause.png",
+        "timestamp_sec": 3209.5,
+        "resolution": "512x360",
+        "shows": "Original PauseMenu_mc overlay (Pause, Resume, Skip level x 5, Achievements, More games, Quit) with expanded Options_mc drawer (quality low/med/high, music on/off, sound on/off, close tab)."
+      },
+      "ref_victory.png": {
+        "path": "/home/user/jellygo/docs/audit-report/reference/ref_victory.png",
+        "timestamp_sec": 90.0,
+        "resolution": "512x360",
+        "shows": "Original VictoryMenu_mc (Level 4 Victory, 3 stars, 'New hats available' ribbon, Jellies left, Upgrades, Enemies killed, Game time, Level score, Hats, PLAY NEXT, More games, Quit) without browser chrome."
+      }
+    },
+    "missing_from_video": {
+      "ref_preloader.png": {
+        "present_in_video": false,
+        "reason": "Walkthrough video has 4.96s of solid black frames (0.0s-4.967s) and cuts directly to Level 1 gameplay at 5.0s; JellyGo! walkthrough - Level 75.mp4 also starts directly in Level 75 gameplay.",
+        "svg_fallback_dir": "/home/user/jellygo/decompiled/sprites_svg/DefineSprite_31_Preloader_mc__-St",
+        "svg_dimensions": "805.5px x 606.05px (800x600 stage)"
+      },
+      "ref_title.png": {
+        "present_in_video": false,
+        "reason": "Neither walkthrough video visits MenuScreen; 1-75 begins directly at Level 1.",
+        "svg_fallback_dir": "/home/user/jellygo/decompiled/sprites_svg/DefineSprite_113_MenuScreen__-Sm",
+        "svg_dimensions": "910.75px x 657.6px (800x600 stage with edge bleed)"
+      },
+      "ref_story_1.png": {
+        "present_in_video": false,
+        "reason": "Neither walkthrough video plays Story_mc ('before' 4 comic panels + 12.3s demo + 'after').",
+        "svg_fallback_dir": "/home/user/jellygo/decompiled/sprites_svg/DefineSprite_2236_Story_mc__-Cl",
+        "svg_dimensions": "752.2px x 564.5px",
+        "prestory_panels_dir": "/home/user/jellygo/decompiled/sprites_svg/DefineSprite_2222_UI_fla.PreStory_mc_155__-1r._-81"
+      },
+      "ref_story_2.png": {
+        "present_in_video": false,
+        "reason": "Same as ref_story_1.png; Story_mc 'after' sequence is sprite 2235 (frame 2 of DefineSprite_2236_Story_mc__-Cl).",
+        "svg_fallback_dir": "/home/user/jellygo/decompiled/sprites_svg/DefineSprite_2236_Story_mc__-Cl",
+        "svg_dimensions": "752.2px x 564.5px"
+      },
+      "ref_level_select.png": {
+        "present_in_video": false,
+        "reason": "Walkthrough advances linearly via Victory 'PLAY NEXT' and never opens LevelScreen.",
+        "svg_fallback_dir": "/home/user/jellygo/decompiled/sprites_svg/DefineSprite_2466_LevelScreen__-PH",
+        "svg_dimensions": "804.15px x 600.0px (800x600 stage)"
+      }
+    }
+  },
+  "font_audit": {
+    "public_fonts": {
+      "JellyCalibriBold.ttf": {
+        "path": "/home/user/jellygo/public/assets/fonts/JellyCalibriBold.ttf",
+        "source_decompiled_ttf": "/home/user/jellygo/decompiled/fonts/635_Calibri.ttf",
+        "sha256_prefix": "cec73d344ee59f83",
+        "size_bytes": 7424,
+        "swf_font_id": 635,
+        "swf_define_font3": {
+          "name": "Calibri",
+          "bold": true,
+          "italic": false,
+          "numGlyphs": 11,
+          "code_table": ".0123456789"
+        },
+        "ttf_units_per_em": 1024,
+        "ttf_num_glyphs": 15,
+        "ttf_non_empty_gids": [
+          0,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ],
+        "ttf_empty_gids": [
+          1,
+          2,
+          3
+        ],
+        "cmap_mapped_non_empty": {
+          "0x2e": {
+            "char": ".",
+            "gid": 14
+          },
+          "0x30": {
+            "char": "0",
+            "gid": 13
+          },
+          "0x31": {
+            "char": "1",
+            "gid": 12
+          },
+          "0x32": {
+            "char": "2",
+            "gid": 11
+          },
+          "0x33": {
+            "char": "3",
+            "gid": 10
+          },
+          "0x34": {
+            "char": "4",
+            "gid": 9
+          },
+          "0x35": {
+            "char": "5",
+            "gid": 8
+          },
+          "0x36": {
+            "char": "6",
+            "gid": 7
+          },
+          "0x37": {
+            "char": "7",
+            "gid": 6
+          },
+          "0x38": {
+            "char": "8",
+            "gid": 5
+          },
+          "0x39": {
+            "char": "9",
+            "gid": 4
+          }
+        },
+        "cmap_mapped_empty": {
+          "0x20": {
+            "char": " ",
+            "gid": 3
+          }
+        },
+        "has_ascii_letters": false
+      },
+      "JellyCalibriReg.ttf": {
+        "path": "/home/user/jellygo/public/assets/fonts/JellyCalibriReg.ttf",
+        "source_decompiled_ttf": "/home/user/jellygo/decompiled/fonts/2491_Calibri.ttf",
+        "sha256_prefix": "d071b2b21a338c98",
+        "size_bytes": 7424,
+        "swf_font_id": 2491,
+        "swf_define_font3": {
+          "name": "Calibri",
+          "bold": false,
+          "italic": false,
+          "numGlyphs": 11,
+          "code_table": ".0123456789"
+        },
+        "ttf_units_per_em": 1024,
+        "ttf_num_glyphs": 15,
+        "ttf_non_empty_gids": [
+          0,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ],
+        "ttf_empty_gids": [
+          1,
+          2,
+          3
+        ],
+        "cmap_mapped_non_empty": {
+          "0x2e": {
+            "char": ".",
+            "gid": 14
+          },
+          "0x30": {
+            "char": "0",
+            "gid": 13
+          },
+          "0x31": {
+            "char": "1",
+            "gid": 12
+          },
+          "0x32": {
+            "char": "2",
+            "gid": 11
+          },
+          "0x33": {
+            "char": "3",
+            "gid": 10
+          },
+          "0x34": {
+            "char": "4",
+            "gid": 9
+          },
+          "0x35": {
+            "char": "5",
+            "gid": 8
+          },
+          "0x36": {
+            "char": "6",
+            "gid": 7
+          },
+          "0x37": {
+            "char": "7",
+            "gid": 6
+          },
+          "0x38": {
+            "char": "8",
+            "gid": 5
+          },
+          "0x39": {
+            "char": "9",
+            "gid": 4
+          }
+        },
+        "cmap_mapped_empty": {
+          "0x20": {
+            "char": " ",
+            "gid": 3
+          }
+        },
+        "has_ascii_letters": false
+      },
+      "KomikaDisplay.ttf": {
+        "path": "/home/user/jellygo/public/assets/fonts/KomikaDisplay.ttf",
+        "source_decompiled_ttf": "/home/user/jellygo/decompiled/fonts/120_Komika Display.ttf",
+        "sha256_prefix": "a113d163953e86a9",
+        "size_bytes": 63504,
+        "swf_font_id": 120,
+        "swf_define_font3": {
+          "name": "Komika Display",
+          "bold": false,
+          "italic": false,
+          "numGlyphs": 96
+        },
+        "ttf_units_per_em": 1024,
+        "ttf_num_glyphs": 99,
+        "ttf_non_empty_gids_count": 95,
+        "ttf_empty_gids_count": 4,
+        "cmap_mapped_non_empty_range": "0x21..0x7e (all 94 printable ASCII glyphs ! through ~)",
+        "cmap_mapped_empty": {
+          "0x20": {
+            "char": " ",
+            "gid": 98
+          },
+          "0xa0": {
+            "char": "\\xa0",
+            "gid": 3
+          }
+        },
+        "has_ascii_letters": true
+      }
+    },
+    "unexported_decompiled_font": {
+      "588_Komika Display.ttf": {
+        "path": "/home/user/jellygo/decompiled/fonts/588_Komika Display.ttf",
+        "sha256_prefix": "487707090f7cca04",
+        "size_bytes": 36932,
+        "swf_font_id": 588,
+        "ttf_num_glyphs": 57,
+        "ttf_non_empty_gids_count": 53,
+        "cmap_mapped_non_empty_count": 52,
+        "swf_usage": "Used by all 64 static DefineText tags in the Tutorial0..Tutorial5 sprites (tutorial body text, callout bubbles, Barracks/Fort/Lab labels)."
+      }
+    },
+    "why_calibri_has_12_non_empty_glyphs": "In JellyGo_original.swf, Flash embedded only the characters actually needed by numeric DefineEditText fields into DefineFont3 tags 635 (Calibri Bold) and 2491 (Calibri Regular): just '.0123456789' (11 glyphs). FFDec (-export font) exports those 11 glyph outlines + GID 0 (.notdef) = 12 non-empty glyf/loca entries, plus 3 empty glyphs (including space 0x20 -> GID 3). scripts/prepare_assets.py lines 313-315 copy 635_Calibri.ttf -> JellyCalibriBold.ttf and 2491_Calibri.ttf -> JellyCalibriReg.ttf unmodified.",
+    "original_swf_font_assignments": {
+      "fid_635_Calibri_Bold": [
+        "Building_mc (2204) number_txt: cids 1629/1871/2191, 22pt #ffffff",
+        "JellyText_mc (2483) moving unit number_txt: cid 2482, 14pt #ffffff",
+        "Level_Button_btn (2480) level number_txt: cid 2471, 35pt #ffffff",
+        "Upgrade_mc / Transform_mc / Lab_mc price_mc cost badges: cids 2502/2510/2521/2539/2552, 10-12pt #ffffff",
+        "JellyBar_mc (2592) bottom bar numbers: cid 2589, 11pt #000000",
+        "Static DefineText digits 1-5 (cids 636-640)"
+      ],
+      "fid_2491_Calibri_Regular": [
+        "Info_mc (2496) 4 stat fields ONLY: production_txt (2492), speed_txt (2493), defense_txt (2494), capacity_txt (2495), all 11pt #ffffff"
+      ],
+      "fid_588_Komika_Display": [
+        "64 static DefineText tags in Tutorial0_mc..Tutorial5_mc (strip prose, bubbles, callouts)"
+      ],
+      "fid_120_Komika_Display": [
+        "73 UI DefineText tags (Victory/Pause/EndScreen/LevelScreen labels, Easy/Normal/Hard)",
+        "20 UI DefineEditText fields: VictoryMenu_mc stats & time (1460/1461/1475, 20pt), EndScreen stats (137..190, 20pt), Credits header (121, 18pt), Skip level x N (378, 20pt), LevelScreen total score (2465, 18pt), Achievements text (303, 15pt)"
+      ]
+    },
+    "current_web_usage_audit": {
+      "valid_numeric_only_uses": [
+        "src/render/worldRenderer.ts:433 (building countText, JellyCalibriBold)",
+        "src/render/worldRenderer.ts:1033 (moving unit countText, JellyCalibriBold)",
+        "src/ui/styles.css:304 (.jg-power-seg numeric totals, JellyCalibriBold; .jg-power-win overrides to KomikaDisplay)",
+        "src/ui/styles.css:396 (.jg-radial-badge cost numbers, JellyCalibriBold)",
+        "src/ui/styles.css:446 (.jg-info-val Info_mc stat numbers, JellyCalibriReg)"
+      ],
+      "broken_prose_or_letter_uses_missing_glyphs": [
+        "src/ui/styles.css:1494 (.jg-tutorial-text uses JellyCalibriBold italic for English tutorial sentences; original Flash used Komika Display fid=588. Digits/spaces/periods render in Calibri, all letters/punctuation fall back to system-ui.)",
+        "src/ui/styles.css:1547 (.jg-tutorial-bubble uses JellyCalibriBold italic for tutorial bubbles; original Flash used Komika Display fid=588.)",
+        "src/ui/styles.css:928 (.jg-ach-toast .jg-ach-label 'ACHIEVEMENT UNLOCKED' uses JellyCalibriBold.)",
+        "src/ui/styles.css:958 (.jg-ach-card / .jg-ach-req uses JellyCalibriBold.)",
+        "src/ui/styles.css:704 (.jg-ending-row uses JellyCalibriBold for stat labels + values.)",
+        "src/ui/styles.css:684 (.jg-ending-sub uses JellyCalibriReg for English subtitle.)",
+        "src/ui/styles.css:1455 (.jg-pg-card p portrait guard prose uses JellyCalibriReg.)",
+        "src/ui/styles.css:1315 (.jg-fps-pill 'FPS: 60' mixes monospace fallback for 'FPS:' with JellyCalibriBold for digits.)",
+        "src/render/worldRenderer.ts:454,840 (stateText renders '!' or 'Zzz' in JellyCalibriBold; none of '!', 'Z', 'z' exist in JellyCalibriBold.ttf.)"
+      ]
+    }
+  },
+  "as3_and_svg_audit": {
+    "unit_count_and_send_caps_999_vs_9999": {
+      "building_cap": {
+        "file": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_125.as",
+        "lines": "259-269",
+        "behavior": "Building unit count var_89 is clamped to [0, 9999] via class_198.clamp(param1, 0, 9999). Displayed as up to 4 digits in Building_mc.number_txt (22pt Calibri Bold)."
+      },
+      "dispatch_send_cap": {
+        "file": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_51.as",
+        "lines": "241-309",
+        "behavior": "Both new packet dispatch (method_482 line 264) and merge-into-recent-packet (method_459 line 294) compute _loc4_ = Math.min(Math.round(param1.n * param3), 999). Thus sending 50% or 100% from a building with >1998 (at 50%) or >999 (at 100%) units sends at most 999 units per click/double-click."
+      },
+      "moving_jelly_cap_and_merge_bug": {
+        "file": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_169.as",
+        "lines": "152-160, 175-183",
+        "behavior": "class_169.method_191 clamps moving jelly var_89 = Math.min(param1, 999) and scales scaleX = scaleY = Math.min(var_89 / const_148 + 1, const_128). In class_51.method_459 lines 301-305, if an existing moving jelly within class_169.const_89 already has >0 units, adding _loc4_ calls _loc5_.method_345(_loc4_) which clamps the merged jelly to 999 while subtracting the full _loc4_ from the source building."
+      }
+    },
+    "ui_screens_and_components": {
+      "Preloader": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/com/avoxgames/jelly/class_1.as",
+        "symbol_class": "com.avoxgames.jelly.class_1 (frames=3, 800x600 @ 35fps)",
+        "sprite_svg": "DefineSprite_31_Preloader_mc__-St (805.5 x 606.05)",
+        "layout": "Sponsor button (126.35, 71.8), progress bar var_51 at (400, 571.45), play_btn at (402.25, 568.45) hidden until Event.COMPLETE then slides up with Elastic/Back easeOut over 2s after 1.5s delay; ad/screenshot box at (250, 255)."
+      },
+      "MenuScreen": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_8/class_24.as",
+        "symbol_svg": "DefineSprite_113_MenuScreen__-Sm (910.75 x 657.6 on 800x600 stage)",
+        "credits_svg": "DefineSprite_130_Credits_mc__-3c (311.35 x 248.95)",
+        "layout": "start_btn (139.8, 537.15), credits_btn (269.45, 463.85), more_games_btn (323.7, 550.05), sound_btn (399.15, 560.95), music_btn (439.4, 560.95), sponsor_btn (88.95, 44.7). Clicking Start goes to Story (class_31) if !stats.method_253() (first play), else LevelScreen (class_32). Credits modal shows 'Game was developed by' (Komika Display 18pt) + avox_btn + close_btn."
+      },
+      "Story": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_8/class_31.as",
+        "symbol_svg": "DefineSprite_2236_Story_mc__-Cl (752.2 x 564.5, labels ['before', 'after'])",
+        "prestory_svg": "DefineSprite_2222_UI_fla.PreStory_mc_155__-1r._-81 (711 SWF frames / 638 SVGs)",
+        "behavior": "3-part sequence: (1) Story_mc frame 'before' plays PreStory_mc (4 comic panels at frames 106 (25.55,18.75), 220 (416.1,18.75), 335 (25.55,313.25), 446 (416.1,313.25), then full panel at frame 672 (23.95,19.0)) for const_138=24.6s; (2) 0.5s fade to interactive 'story' bot demo level for const_160=12.3s; (3) 0.5s fade to Story_mc frame 'after' (sprite 2235, 341 frames, 3 panels + ending) for ~13.8s, then exits to LevelScreen. Skip button (class_130) fixed at (750, 575)."
+      },
+      "LevelSelect": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_8/class_32.as & package_16/class_133.as",
+        "symbol_svg": "DefineSprite_2466_LevelScreen__-PH (804.15 x 600.0)",
+        "grid_svg": "DefineSprite_2481_LevelButtons_mc__-Pq (374.8 x 214.85) & DefineSprite_2480_Level_Button_btn_class (62.2 x 65.15)",
+        "layout_and_behavior": "5 pages x 15 buttons (5 cols x 3 rows, x=-158.5,-79.25,0,79.25,158.5; y=-77.1,0.05,77.2; scale 0.931) with 0.3s horizontal scrollRect tween. Level button number_txt uses Calibri Bold 35pt #ffffff; stars_mc shows 0-3 stars unless level was skipped. Right pane has screenshots_mc minimap preview (updates on button hover, resets to current level 1000ms after mouseout) + lock_mc overlay if locked. Total score (var_408) uses Komika Display 18pt at (575.7, 128.2). Top toggles: sound_btn (651.65, 107.9), music_btn (750.4, 108.9); bottom nav: menu_btn (61.7, 557.2), play_btn (736.75, 557.2), moregames_btn (360.3, 474.05), achievements_btn (548.7, 472.2), hats_btn (718.35, 468.2) + new_hats_mc badge (742.55, 455.95)."
+      },
+      "GameScreen_HUD": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_30.as",
+        "symbol_svg": "DefineSprite_547_GameScreen__-2T",
+        "layout": "No top-left level pill or top-right buttons in Flash HUD: pause_btn at (781.65, 581.6), quick_restart_btn at (746.65, 581.6), bonus countdown dial at (772.9, 26.9), bonuslight at (662.95, -4.0), bottom power bar centered."
+      },
+      "Info_mc": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_191.as",
+        "symbol_svg": "DefineSprite_2496_Info_mc__-EO (63.15 x 34.8)",
+        "layout_and_fonts": "Placed as child of Building_mc centered horizontally below building (shape x: -31.35..31.35, y: 24.85..58.8). 4 EditText fields all in Calibri Regular (fid 2491) 11pt #ffffff: production_txt (-39.6, 26.55), capacity_txt (-12.4, 26.55), defense_txt (-39.65, 42.7), speed_txt (-13.0, 42.7).",
+        "behavior": "Shown on building ROLL_OVER whenever drag-rect is inactive and selection is empty or single-selected on that building, provided building.labState == const_23 (0, true for all non-charging/non-loaded buildings of ANY owner: player, enemy, or neutral; verified in class_108.as:89-92 & ref_l5_fort.png), OR when tutorial locks Info_mc open (method_164). Radial Upgrade/Transform/Lab panels only appear when b.color == player color. On ROLL_OVER of upgrade_btn / barracks_btn / fort_btn / lab_btn (method_143), Info_mc previews target level/type stats with delta colors: same=#ffffff (white), higher=#00ff00 (green), lower=#ff0000 (red), active bonus stat=#ffcc00 (gold)."
+      },
+      "Radial_Actions_Upgrade_Transform_Lab": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_108.as & package_11/class_125.as",
+        "svgs": {
+          "Upgrade_mc": "DefineSprite_2507_Upgrade_mc__-Kc (50.75 x 42.2, upgrade_btn at (0, -45.4))",
+          "Transform_mc": "DefineSprite_2536_Transform_mc__-38 (116.6 x 61.6, scale 1.14: barracks_btn (-33.5,-28.75), fort_btn (0,-44.0), lab_btn (33.5,-28.75))",
+          "Lab_mc": "DefineSprite_2577_Lab_mc__-DA (107.45 x 69.6, scale 1.14: freeze_btn (-29.0,-17.0), capture_btn (0,-40.0), infect_btn (29.0,-17.0))"
+        },
+        "behavior": "Attached directly to Building_mc on mouse hover when selection is empty or only that building is selected. Cost badge text uses Calibri Bold 10-12pt #ffffff. Lab weapon charge animates var_147[weapon].scaleX from 0.1 to 1.0 over XML @charge seconds linearly, then enters loaded state with crosshair/glow (var_195). Any drop of lab.n below weapon @cost immediately unloads the Lab weapon (class_125.as:263)."
+      },
+      "PauseMenu": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_30.as (lines 161-325)",
+        "symbol_svg": "DefineSprite_1438_PauseMenu_mc__-9S (198.7 x 332.35; main panel 198.7 x 239.25)",
+        "options_svg": "DefineSprite_1424_Options_mc__-Dv (178.3 x 107.35)",
+        "layout_and_behavior": "Centered modal with 5 stacked buttons (x=-75.6): resume_btn (y=-122.15), skip_btn / next_btn (y=-85.4, shows next_btn if level already completed else 'Skip level x N' in Komika Display 20pt), achievements_btn (y=-48.65), moregames_btn (y=-11.9), quit_btn (y=24.85). Options_mc drawer slides between y=-8 (collapsed) and y=62 (expanded) over 0.4s with quality (low/medium/high), music on/off, sound on/off, and 'close' tab. Hotkeys: P, Escape, Pause (19). Note: Flash PauseMenu has NO Restart button (Restart is a dedicated quick_restart_btn HUD button at (746.65, 581.6) with a separate yes/no confirmation popup at (800, 600))."
+      },
+      "VictoryMenu": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_16/class_121.as & package_11/class_30.as (lines 407-420)",
+        "symbol_svg": "DefineSprite_1478_VictoryMenu_mc__-A5 (322.05 x 287.95)",
+        "layout_and_behavior": "Centered panel with 4 gold Komika Display 20pt #ffd200 stat counters (left_txt, upgrades_txt, killed_txt, time) and white score_txt (#ffffff) tweened sequentially with tick SFX, followed by 1-3 stars animation. Buttons: hats_btn (-148, 53), next_btn (-2, 53), moregames_btn (-148, 90), quit_btn (-2, 90) + red 'New hats available' ribbon at (108, -115.9). Note: Original Flash VictoryMenu has Hats + PLAY NEXT + More games + Quit (no Replay button)."
+      },
+      "Tutorial": {
+        "script": "/home/user/jellygo/decompiled/scripts/scripts/package_11/class_118.as",
+        "levels_with_tutorials": {
+          "l1": "DefineSprite_612_Jelly_fla.Tutorial0_mc_368__-1M._-Qa (15 SVGs, actions frames=3)",
+          "l2": "DefineSprite_683_Jelly_fla.Tutorial1_mc_396__-1M._-Jw (15 SVGs, actions frames=8)",
+          "l3": "DefineSprite_779_Jelly_fla.Tutorial2_mc_423__-1M._-Et (15 SVGs, actions frames=10)",
+          "l4": "DefineSprite_801 (actions frames=1, corner tip only)",
+          "l5": "DefineSprite_851_Jelly_fla.Tutorial3_mc_454__-1M._-NB (15 SVGs, actions frames=2)",
+          "l8": "DefineSprite_955_Jelly_fla.Tutorial4_mc_478__-1M._-K3 (15 SVGs, actions frames=11)",
+          "l9": "DefineSprite_1030 (actions frames=16, weapon prompts only, no bottom banner)",
+          "l10": "DefineSprite_1087_Jelly_fla.Tutorial5_mc_534__-1M._-0T (15 SVGs, actions frames=7)"
+        },
+        "behavior": "Full-overlay MovieClips with non-blocking mouseEnabled/mouseChildren=false; bottom blue strip + animated purple beret professor (tutor_mc at (757.2, 152.05), scale 0.863) + tilted photo cards + Komika Display (fid=588) static text. Waiters/event-driven steps lock selection (player.var_62.method_129) or Info_mc (method_164) on L1/L2/L3/L5/L8/L10 until user performs required actions, and auto-trigger ROLL_OVER + white glowFilter on target upgrade/lab/transform buttons after timeouts."
+      }
+    }
+  }
+}
