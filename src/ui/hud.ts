@@ -1381,7 +1381,7 @@ export class HudController {
     for (const b of level.buildings) {
       const cx = px(b.x);
       const cy = py(b.y);
-      const r = (b.type === 'boss' ? 26 : b.type === 'fort' ? 17 : b.type === 'lab' ? 15 : 13) * (0.7 + b.scale * 0.45);
+      const r = Math.max(17, (b.type === 'boss' ? 26 : b.type === 'fort' ? 17 : b.type === 'lab' ? 15 : 13) * (0.7 + b.scale * 0.45) * 1.5);
       ctx.fillStyle = locked ? '#6b7280' : FACTION_CSS[b.owner];
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 2.5;
@@ -1655,8 +1655,9 @@ export class HudController {
           <button class="jg-hat-arrow" data-act="hat-prev" aria-label="Previous hat">‹</button>
           <div class="jg-hat-polaroid">
             ${equipped ? '<span class="jg-hat-ribbon">★</span>' : ''}
-            <img class="jg-hat-jelly" src="./assets/buildings/barracks_l2_color.svg" alt="" />
-            ${featured.id ? `<img class="jg-hat-featured" src="./assets/hats/${featured.id}.svg" alt="${featured.label}" />` : ''}
+            <div class="jg-hat-jelly-disc">
+              ${featured.id ? `<img class="jg-hat-featured" src="./assets/hats/${featured.id}.svg" alt="${featured.label}" />` : '<span class="jg-hat-none-face">—</span>'}
+            </div>
           </div>
           <button class="jg-hat-arrow" data-act="hat-next" aria-label="Next hat">›</button>
         </div>
@@ -1736,7 +1737,6 @@ export class HudController {
       <div class="jg-flash-pause-shell">
         <div class="jg-flash-card jg-pause-card2">
           <img class="jg-panel-bg" src="./assets/ui/pause_panel.svg" alt="Pause" />
-          <h2 class="jg-pause-title">Pause</h2>
           <button class="jg-pause-link" data-act="resume">Resume</button>
           ${nextLabel ? `<button class="jg-pause-link" data-act="next-or-skip">${nextLabel}</button>` : ''}
           <button class="jg-pause-link" data-act="achievements">Achievements</button>
@@ -1844,9 +1844,9 @@ export class HudController {
       <div class="jg-endscreen-splash" data-act="endscreen-advance">
         <div class="jg-endscreen-banner">Victory!</div>
         <div class="jg-endscreen-jellies">
-          <img src="./assets/buildings/lab_l2_color.svg" alt="" />
-          <img src="./assets/buildings/barracks_l4_color.svg" alt="" />
-          <img src="./assets/buildings/fort_l4_color.svg" alt="" />
+          <img src="./assets/hats/wizard.svg" alt="" />
+          <img src="./assets/hats/king.svg" alt="" />
+          <img src="./assets/hats/helmet.svg" alt="" />
         </div>
         <div class="jg-endscreen-hint">Tap to continue</div>
       </div>

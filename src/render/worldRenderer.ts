@@ -507,11 +507,11 @@ export class WorldRenderer {
       const helpText = new Text({ text: 'Help!', resolution: 2, style: cueTextStyle(16) });
       helpText.anchor.set(0.5);
       const bossGfx = new Graphics()
-        .ellipse(0, 0, 56, 17)
+        .ellipse(0, 0, 70, 18)
         .fill({ color: 0xffffff })
-        .poly([34, 8, 48, 9, 40, 22])
+        .poly([40, 9, 56, 10, 47, 24])
         .fill({ color: 0xffffff });
-      const bossText = new Text({ text: 'ARRRRRRR!', resolution: 2, style: cueTextStyle(17) });
+      const bossText = new Text({ text: 'ARRRRRRR!', resolution: 2, style: cueTextStyle(15) });
       bossText.anchor.set(0.5);
       for (const el of [sleepZ1, sleepZ2, helpGfx, helpText, bossGfx, bossText]) el.visible = false;
       const cueLayer = new Container();
@@ -801,8 +801,8 @@ export class WorldRenderer {
       view.bossGfx.scale.set(-bs, bs);
       view.bossGfx.alpha = Math.min(1, popT * 1.6);
       view.bossText.visible = slide > 0;
-      view.bossText.x = lerp(-53.4, -66.6, slide) * s;
-      view.bossText.y = lerp(-26.4, -29.9, slide) * s;
+      view.bossText.x = lerp(-46, -58, slide) * s;
+      view.bossText.y = lerp(-25.5, -28.5, slide) * s;
       view.bossText.scale.set(s * lerp(0.4778, 1.127, slide));
       view.bossText.alpha = slide;
       return;
