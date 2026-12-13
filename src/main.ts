@@ -320,8 +320,8 @@ async function boot(): Promise<void> {
     storyTimer = window.setTimeout(() => {
       storyTimer = null;
       if (flowScreen !== 'story' || storyPhase !== 'cards') return;
-      if (index < 3) {
-        hud.showStoryCard((index + 1) as 1 | 2 | 3);
+      if (index < 4) {
+        hud.showStoryCard((index + 1) as 1 | 2 | 3 | 4);
         scheduleStoryCard(index + 1);
       } else {
         hud.showStoryDemo();
