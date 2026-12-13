@@ -209,6 +209,7 @@ async function boot(): Promise<void> {
     onButtonHoverSound: () => audio.play('btn_over', 0.35),
     onScrollSound: (dir) => audio.play(dir === 'left' ? 'scroll_left' : 'scroll_right', 0.5),
     onSkipTutorial: () => tutorial?.skip(),
+    getTutorialTransformTarget: (buildingId) => tutorial?.getAllowedTransformFor(buildingId) ?? null,
     onTitlePlay: () => titlePlay(),
     onReturnToTitle: () => returnToTitle(),
     onSkipStory: () => skipStory(),
