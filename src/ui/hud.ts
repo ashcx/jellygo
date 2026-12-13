@@ -35,6 +35,7 @@ export interface HudCallbacks {
   onButtonHoverSound: () => void;
   onScrollSound?: (direction: 'left' | 'right') => void;
   onSkipTutorial?: () => void;
+  getTutorialTransformTarget?: (buildingId: string) => 'barracks' | 'fort' | 'lab' | null;
   onTitlePlay?: () => void;
   onReturnToTitle?: () => void;
   onSkipStory?: () => void;
@@ -1159,7 +1160,9 @@ export class HudController {
         { type: 'fort', label: 'Convert to Fort', icon: 'icon_fort', slot: 'top', badgePos: 'tc' },
         { type: 'lab', label: 'Convert to Lab', icon: 'icon_lab', slot: 'right', badgePos: 'tr' },
       ];
-      for (const s of specs) {
+      const allowedTransform = this.cb.getTutorialTransformTarget?.(b.id) ?? null;
+      const offeredSpecs = allowedTransform ? specs.filter((s) => s.type === allowedTransform) : specs;
+      for (const s of offeredSpecs) {
         const cost = this.sim.getUpgradeCost(s.type, 0);
         out.push({
           id: s.type,

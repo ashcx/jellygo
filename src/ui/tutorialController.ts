@@ -99,6 +99,18 @@ export class TutorialController {
     this.lastDispatch = { targetId, fraction };
   }
 
+  public getAllowedTransformFor(buildingId: string): 'barracks' | 'fort' | 'lab' | null {
+    const sim = this.sim;
+    if (!sim || !this.isActive()) return null;
+    const def = TUTORIALS[sim.level.id];
+    const step = def?.steps[this.stepIndex];
+    if (!step) return null;
+    const [name, arg] = step.trigger.split(':');
+    if (name !== 'transformed' || (arg !== 'barracks' && arg !== 'fort' && arg !== 'lab')) return null;
+    const highlighted = step.highlight ? this.resolveHighlight(step.highlight) : null;
+    return highlighted?.id === buildingId ? arg : null;
+  }
+
   public update(): void {
     const sim = this.sim;
     if (!sim || !this.isActive()) return;
@@ -107,7 +119,7 @@ export class TutorialController {
     let guard = 0;
     while (this.stepIndex < def.steps.length && guard++ < 12) {
       const step = def.steps[this.stepIndex];
-      if (!this.triggerTrue(step.trigger)) break;
+      if (!this.triggerTrue(step.trigger, step)) break;
       this.completeStep(step);
       if (!this.isActive()) return;
     }
@@ -255,7 +267,7 @@ export class TutorialController {
     }
   }
 
-  private triggerTrue(expr: string): boolean {
+  private triggerTrue(expr: string, step?: TutorialStep): boolean {
     const sim = this.sim;
     if (!sim) return false;
     const [name, arg, arg2] = expr.split(':');
@@ -319,10 +331,15 @@ export class TutorialController {
         return Boolean(hl && hl.level >= Number(arg2));
       case 'weapon-used':
         return this.weaponsFired.has(arg);
-      case 'transformed':
-        return this.buildings().some(
-          (b) => this.initialType.get(b.id) === 'house' && this.initialOwner.get(b.id) === 'blue' && b.type === arg,
+      case 'transformed': {
+        const highlighted = step?.highlight ? this.resolveHighlight(step.highlight) : null;
+        return Boolean(
+          highlighted &&
+            this.initialType.get(highlighted.id) === 'house' &&
+            this.initialOwner.get(highlighted.id) === 'blue' &&
+            highlighted.type === arg,
         );
+      }
       case 'no-empty-blue-buildings': {
         const blue = this.buildings().filter((b) => b.owner === 'blue');
         return blue.length > 0 && blue.every((b) => b.n > 0.01);
