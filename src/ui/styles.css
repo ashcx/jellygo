@@ -1823,7 +1823,7 @@
   position: absolute;
   left: 12%;
   width: 76%;
-  height: 12.5%;
+  height: 15.5%;
   padding: 0 8px;
   border: none;
   background: transparent;
@@ -1844,19 +1844,27 @@
 }
 
 .jg-pause-link[data-act='resume'] {
-  top: 17%;
+  top: 16%;
 }
 
 .jg-pause-link[data-act='next-or-skip'] {
-  top: 35%;
+  top: 33.5%;
 }
 
 .jg-pause-link[data-act='achievements'] {
-  top: 53%;
+  top: 51%;
 }
 
 .jg-pause-link[data-act='quit'] {
-  top: 71%;
+  top: 68.5%;
+}
+
+.jg-pause-card2:not(:has([data-act='next-or-skip'])) .jg-pause-link[data-act='achievements'] {
+  top: 33.5%;
+}
+
+.jg-pause-card2:not(:has([data-act='next-or-skip'])) .jg-pause-link[data-act='quit'] {
+  top: 51%;
 }
 
 .jg-options-drawer {

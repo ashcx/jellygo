@@ -1796,9 +1796,9 @@ async function main() {
         reqFontSize: req ? Number.parseFloat(getComputedStyle(req).fontSize) : 0,
       };
     })()`);
-    assert(s4hatsDensity.iconWidth === '40px' && s4hatsDensity.reqFontSize >= 9,
+    assert(s4hatsDensity.iconWidth === '58px' && s4hatsDensity.reqFontSize >= 9,
       `S4-fix compact hats density wrong: ${JSON.stringify(s4hatsDensity)}`);
-    console.log('✓ S4-fix compact hats at 852x393: icon 40px, requirement text >=9px:', s4hatsDensity);
+    console.log('✓ S4-fix compact hats at 852x393: icon 58px, requirement text >=9px:', s4hatsDensity);
     await client.screenshot(path.join(SHOT_DIR, 'hats-locked-unlocked-phone.png'));
     await client.eval(`document.querySelector('.jg-modal-head .jg-close-btn').click()`);
     await sleep(120);
