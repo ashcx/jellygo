@@ -160,11 +160,25 @@ async function main() {
     }
     if (!pageTarget) throw new Error('No Chrome page target found');
 
-    client = new CDPClient(pageTarget.webSocketDebuggerUrl);
-    await client.connect();
+    let attached = false;
+    for (let attempt = 0; attempt < 40 && !attached; attempt++) {
+      try {
+        client?.close();
+        client = new CDPClient(pageTarget.webSocketDebuggerUrl);
+        await client.connect();
+        await client.send('Page.enable');
+        await client.send('Runtime.enable');
+        await client.eval('document.readyState');
+        attached = true;
+      } catch (e) {
+        if (attempt === 39) console.log(`[cdp-attach] giving up: ${e.message}`);
+        await sleep(500);
+        const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+        pageTarget = targets.find((t) => t.type === 'page' && t.url.includes(`:${PREVIEW_PORT}`)) || pageTarget;
+      }
+    }
+    if (!attached) throw new Error('CDP attach failed after retries');
 
-    await client.send('Page.enable');
-    await client.send('Runtime.enable');
     await client.send('Network.enable');
 
     const errors = [];
@@ -186,11 +200,16 @@ async function main() {
 
     await client.send('Page.reload', { ignoreCache: true });
     await sleep(200);
-    await client.screenshot(path.join(EVIDENCE_DIR, 'boot-loading.png'));
+    try {
+      await client.screenshot(path.join(EVIDENCE_DIR, 'boot-loading.png'));
+    } catch {}
 
     // Wait for boot & __jellygo
     for (let i = 0; i < 40; i++) {
-      const ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
+      let ready = false;
+      try {
+        ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
+      } catch {}
       if (ready) break;
       await sleep(250);
     }
@@ -1340,7 +1359,11 @@ async function main() {
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(200);
       for (let i = 0; i < 40; i++) {
-        if (await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())')) break;
+        let ready = false;
+        try {
+          ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
+        } catch {}
+        if (ready) break;
         await sleep(250);
       }
       assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSave)'), 'S4 reload: __jellygo.getSave missing');
