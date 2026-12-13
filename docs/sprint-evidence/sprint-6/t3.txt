@@ -1,0 +1,14 @@
+S6-T3 final-blow impact beat before Victory (victory only, ~0.7s)
+
+What changed
+- HudController: on first victory frame, starts a 700ms beat (performance.now) instead of opening the result modal. During the beat modalOpen='victory' with backdrop hidden, HUD root gets jg-beat-lock (pointer-events none on HUD children), renderer fight cue fires on the last captured building (renderer.lastCapturedBuildingId, fallback strongest blue by count), input controller sees isModalOpen()=true so pointer/keyboard dispatch is gated, main togglePause also returns while beat pending.
+- Renderer update already runs every ticker frame while sim is frozen at victory, so capture FX and the fight squash keep animating through the beat (verified in capture).
+- Defeat path untouched (immediate). Ending routing composes: main sets endingOnNextVictory at victory time, openResultModal runs after the beat and routes first l45/l75 to the ending modal. Tutorial overlays stay hidden through the beat (Sprint 5 teardown keys off sim status).
+- Earlier verify scenarios that waited fixed sleeps for the instant modal now poll for the visible backdrop (stale hidden modal DOM in the backdrop made fixed sleeps and DOM-only polls unreliable; polls also require backdrop visible).
+
+Verify
+- Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6 node scripts/verify_browser.mjs -> ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+- Scripted final capture on l1 (last red n=1 flipped by arrival): at +0.3s no victory card, beat-lock on, fight cue active on fallen building, tutorial strip hidden; screenshot final-blow-beat.png shows fallen building mid-squash (13) beside untouched blue (297), no modal. Pointer spam (5 clicks + P key) during beat dispatched nothing and opened no pause. Modal appeared after the beat: measured 1605ms from first poll seeing victory status in the full-suite run (probe run measured 1267ms); both include 25ms polling plus eval/ticker latency under SwiftShader on top of the 700ms page-side delay, and exceed the 600ms acceptance floor. Baseline was 11ms.
+- Forced defeat on l1: defeat card in 6ms (unchanged).
+- First l45 victory (King removed first): ending modal only after the beat (2361ms measured with same poll latency), no victory card.
+- Capture inspected at 852x393: fallen building impact squash readable, no text clipping/overlap.

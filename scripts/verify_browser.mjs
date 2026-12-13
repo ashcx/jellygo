@@ -938,8 +938,7 @@ async function main() {
       s.status = 'victory';
       window.__jellygo.stepSim(1 / 60);
     })()`);
-    await sleep(300);
-    st = await modalState();
+    for (let w = 0; w < 40; w++) { st = await modalState(); if (!st.backdropHidden) break; await sleep(100); }
     assert(st.backdropHidden === false, `S2-T3 victory modal did not open: ${JSON.stringify(st)}`);
     await key('r', 'KeyR', 82);
     await key(' ', 'Space', 32);
@@ -1600,7 +1599,7 @@ async function main() {
       sim.units.length = 0;
       window.__jellygo.stepSim(0.2);
     })()`);
-    await sleep(150);
+    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('[data-act="hats"]'))`); w++) await sleep(100);
     await client.eval(`document.querySelector('[data-act="hats"]').click()`);
     await sleep(150);
     const s4hatsSandboxOn = await client.eval(`(() => {
@@ -1662,7 +1661,7 @@ async function main() {
       sim.units.length = 0;
       window.__jellygo.stepSim(0.2);
     })()`);
-    await sleep(150);
+    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('[data-act="hats"]'))`); w++) await sleep(100);
     await client.eval(`document.querySelector('[data-act="hats"]').click()`);
     await sleep(150);
     const s4hatsLockedPre = await client.eval(`window.__jellygo.getAudio().playCounts['button_error'] ?? 0`);
@@ -1697,7 +1696,7 @@ async function main() {
       sim.units.length = 0;
       window.__jellygo.stepSim(0.2);
     })()`);
-    await sleep(150);
+    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('[data-act="hats"]'))`); w++) await sleep(100);
     const s4badge = await client.eval(`Boolean(document.querySelector('[data-act="hats"] .jg-badge-dot'))`);
     assert(s4badge, 'S4-T4 victory hats button missing New-Hats badge after Student unlock');
     await client.eval(`document.querySelector('[data-act="hats"]').click()`);
@@ -1877,7 +1876,7 @@ async function main() {
       sim.units.length = 0;
       window.__jellygo.stepSim(0.2);
     })()`);
-    await sleep(200);
+    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-ending-modal'))`); w++) await sleep(100);
     const s4ending = await client.eval(`(() => {
       const modal = document.querySelector('.jg-ending-modal');
       const rows = [...(modal?.querySelectorAll('.jg-ending-row') ?? [])];
@@ -1908,10 +1907,10 @@ async function main() {
       sim.units.length = 0;
       window.__jellygo.stepSim(0.2);
     })()`);
-    await sleep(150);
+    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`); w++) await sleep(100);
     const s4secondBeat = await client.eval(`(() => ({
-      victory: Boolean(document.querySelector('.jg-victory-card')),
-      ending: Boolean(document.querySelector('.jg-ending-modal')),
+      victory: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card')),
+      ending: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-ending-modal')),
     }))()`);
     assert(s4secondBeat.victory && !s4secondBeat.ending, `S4-T6 subsequent l45 beat must show normal victory: ${JSON.stringify(s4secondBeat)}`);
     console.log('✓ S4-T6 subsequent l45 beat shows normal victory only:', s4secondBeat);
@@ -2587,9 +2586,9 @@ async function main() {
       window.__jellygo.getSim().status = 'victory';
       window.__jellygo.stepSim(1 / 60);
     })()`);
-    await sleep(400);
+    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`); w++) await sleep(100);
     const l1EndOverlays = await client.eval(`(() => ({
-      victoryCard: Boolean(document.querySelector('.jg-victory-card')),
+      victoryCard: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card')),
       strip: document.querySelector('.jg-tutorial-strip').classList.contains('hidden'),
       bubble: document.querySelector('.jg-tutorial-bubble').classList.contains('hidden'),
       highlight: document.querySelector('.jg-tutorial-highlight').classList.contains('hidden'),
@@ -2790,6 +2789,107 @@ async function main() {
     assert(t2helpSeen, 'S6-T2 l15 help cue never showed for >90% inbound wave');
     assert(t2resolved, 'S6-T2 l15 hostile unit never resolved');
     console.log('✓ S6-T2 l15 panic cue on target before arrival, clears after resolution:', t2helpSetup);
+
+    // S6-T3 final-blow beat: scripted final capture on l1, no modal at +0.3s, modal >=0.6s, spam inert; defeat immediate; l45 ending after beat.
+    await client.setViewport(852, 393, true);
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(500);
+    const t3setup = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const reds = s.buildings.filter((b) => b.owner === 'red');
+      const tgt = reds[0];
+      for (const b of s.buildings) if (b.id !== tgt.id) b.owner = 'blue';
+      tgt.owner = 'red'; tgt.n = 1;
+      const src = s.buildings.filter((b) => b.owner === 'blue' && b.id !== tgt.id).sort((a, b) => Math.hypot(a.x - tgt.x, a.y - tgt.y) - Math.hypot(b.x - tgt.x, b.y - tgt.y))[0];
+      src.n = Math.max(src.n, 60);
+      const before = new Set(s.units.map((u) => u.id));
+      s.sendTroops(src, tgt, 0.9);
+      const u = s.units.find((x) => !before.has(x.id) && x.sourceId === src.id);
+      if (u) u.n = 300;
+      return { tgtId: tgt.id, srcId: src.id, unitId: u?.id ?? null };
+    })()`);
+    assert(t3setup.unitId !== null, `S6-T3 setup failed: ${JSON.stringify(t3setup)}`);
+    let t3Capture = null;
+    let t3ModalAt = null;
+    let t3At300 = null;
+    let t3UnitsBefore = null;
+    let t3UnitsAfter = null;
+    let t3PauseDuring = null;
+    const t3t0 = Date.now();
+    while (Date.now() - t3t0 < 30000) {
+      await client.eval(`window.__jellygo.stepSim(1 / 60)`);
+      const st = await client.eval(`(() => {
+        const s = window.__jellygo.getSim();
+        const c = window.__jellygo.getRenderer().getBuildingCueState().find((x) => x.id === ${JSON.stringify(t3setup.tgtId)});
+        return {
+          status: s.status,
+          card: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card')),
+          lock: document.querySelector('.jg-hud')?.classList.contains('jg-beat-lock') ?? false,
+          fight: c?.fight ?? null,
+          units: s.units.length,
+          tutHidden: document.querySelector('.jg-tutorial-strip')?.classList.contains('hidden') ?? null,
+        };
+      })()`);
+      if (t3Capture === null && st.status === 'victory') t3Capture = Date.now();
+      if (t3Capture !== null && t3At300 === null && Date.now() - t3Capture >= 300) {
+        t3At300 = st;
+        await client.screenshot(path.join(SHOT_DIR, 'final-blow-beat.png'));
+        t3UnitsBefore = st.units;
+        for (let k = 0; k < 5; k++) {
+          await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 426, y: 196, button: 'left', clickCount: 1 });
+          await sleep(30);
+          await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 426, y: 196, button: 'left', clickCount: 1 });
+          await sleep(30);
+        }
+        await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyP', key: 'p', windowsVirtualKeyCode: 80 });
+        await sleep(120);
+        t3PauseDuring = await client.eval(`Boolean(document.querySelector('.jg-pause-card'))`);
+        t3UnitsAfter = await client.eval(`window.__jellygo.getSim().units.length`);
+      }
+      if (st.card) { t3ModalAt = Date.now(); break; }
+      await sleep(25);
+    }
+    assert(t3Capture !== null, 'S6-T3 victory never triggered by final capture');
+    assert(t3ModalAt !== null, 'S6-T3 victory modal never appeared after beat');
+    const t3BeatMs = t3ModalAt - t3Capture;
+    assert(t3At300 && t3At300.card === false && t3At300.lock === true, `S6-T3 no beat lock at +0.3s: ${JSON.stringify(t3At300)}`);
+    assert(t3At300.fight === true, 'S6-T3 fight squash not active on fallen building at +0.3s');
+    assert(t3At300.tutHidden === true, 'S6-T3 tutorial strip visible during beat');
+    assert(t3UnitsAfter === t3UnitsBefore, `S6-T3 pointer spam dispatched during beat: ${t3UnitsBefore} -> ${t3UnitsAfter}`);
+    assert(t3PauseDuring === false, 'S6-T3 pause opened during beat');
+    assert(t3BeatMs >= 600 && t3BeatMs <= 2500, `S6-T3 beat timing ${t3BeatMs}ms outside 600..2500`);
+    console.log('✓ S6-T3 final-blow beat: no modal at +0.3s with fight squash, modal after beat, spam inert:', { beatMs: t3BeatMs, tgt: t3setup.tgtId });
+
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(400);
+    const t3d0 = Date.now();
+    await client.eval(`(() => { window.__jellygo.getSim().status = 'defeat'; window.__jellygo.stepSim(1 / 60); })()`);
+    let t3DefeatMs = null;
+    for (let i = 0; i < 60; i++) {
+      if (await client.eval(`Boolean(document.querySelector('.jg-defeat-card'))`)) { t3DefeatMs = Date.now() - t3d0; break; }
+      await sleep(25);
+    }
+    assert(t3DefeatMs !== null && t3DefeatMs < 400, `S6-T3 defeat must stay immediate, took ${t3DefeatMs}ms`);
+    console.log('✓ S6-T3 defeat timing unchanged (immediate):', t3DefeatMs);
+
+    await client.eval(`(() => { const sv = window.__jellygo.getSave(); const keep = sv.state.achievements.filter((a) => a !== 'King'); sv.state.achievements.length = 0; sv.state.achievements.push(...keep); })()`);
+    await client.eval(`window.__jellygo.loadLevel('l45')`);
+    await sleep(500);
+    const t3e0 = Date.now();
+    await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      for (const b of s.buildings) b.owner = 'blue';
+      s.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    let t3EndingMs = null;
+    for (let i = 0; i < 120; i++) {
+      if (await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-ending-modal'))`)) { t3EndingMs = Date.now() - t3e0; break; }
+      await sleep(25);
+    }
+    assert(t3EndingMs !== null && t3EndingMs >= 600, `S6-T3 l45 ending must follow the beat, took ${t3EndingMs}ms`);
+    assert(!await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`), 'S6-T3 l45 first victory must route to ending, not victory card');
+    console.log('✓ S6-T3 l45 ending modal appears only after the beat:', t3EndingMs);
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);

@@ -76,6 +76,8 @@ const MIN_RADIAL_BUTTON_PX = 58;
 /** Info_mc spans y 24.85..58.8 below the building origin. */
 const INFO_CARD_TOP_UNITS = 26;
 
+const VICTORY_BEAT_MS = 700;
+
 const LEVELS_PER_PAGE = 15;
 const LEVEL_PAGES = 5;
 
@@ -115,6 +117,7 @@ export class HudController {
   private hatsReturnToVictory = false;
   private hatsReturnToLevels = false;
   private resultShown = false;
+  private victoryBeatUntil: number | null = null;
   private levelsPage = 0;
 
   // Cached DOM references
@@ -487,6 +490,8 @@ export class HudController {
     this.restartPopEl.classList.add('hidden');
     document.removeEventListener('pointerdown', this.onRestartOutside);
     this.resultShown = false;
+    this.victoryBeatUntil = null;
+    this.root.classList.remove('jg-beat-lock');
     this.modalBackdrop.classList.add('hidden');
     this.lastRadialKey = '';
     this.lastPowerKey = '';
@@ -584,6 +589,10 @@ export class HudController {
 
   public isModalOpen(): boolean {
     return this.modalOpen !== 'none';
+  }
+
+  public isVictoryBeatPending(): boolean {
+    return this.victoryBeatUntil !== null;
   }
 
   public closeTopModal(): boolean {
@@ -1044,7 +1053,7 @@ export class HudController {
     // 3. Right thumb contextual Upgrade button (tap empty space clears selection)
     const sel = this.input.selectedIds;
     const selBldg = sel.length === 1 ? this.sim.buildingMap.get(sel[0]) : undefined;
-    const showUpg = Boolean(selBldg && selBldg.owner === 'blue' && this.sim.upgradeExists(selBldg));
+    const showUpg = Boolean(selBldg && selBldg.owner === 'blue' && this.sim.upgradeExists(selBldg) && this.modalOpen === 'none');
     const upgCost = showUpg && selBldg ? this.sim.getUpgradeCost(selBldg.type, selBldg.level + 1) : 0;
     const upgCan = showUpg && selBldg ? this.sim.canUpgrade(selBldg) : false;
     const rightKey = `${showUpg ? `${upgCost}:${upgCan}` : 'no'}`;
@@ -1071,12 +1080,27 @@ export class HudController {
     // 5. Radial Action Ring around tapped/selected single friendly building
     this.syncRadialMenu();
 
-    // 6. Victory / Defeat modal trigger (auto-open once per level finish; do not override Level Select / Hats)
-    if (!this.resultShown && this.modalOpen === 'none') {
-      if (snap.status === 'victory') {
-        this.resultShown = true;
-        this.openResultModal(true, snap);
-      } else if (snap.status === 'defeat') {
+    // 6. Victory / Defeat modal trigger. Victory holds a 0.7s final-blow beat first
+    // (AS3 class_30 delay) with input locked; defeat opens immediately as before.
+    if (!this.resultShown) {
+      if (snap.status === 'victory' && (this.modalOpen === 'none' || this.modalOpen === 'victory')) {
+        if (this.victoryBeatUntil === null) {
+          this.victoryBeatUntil = performance.now() + VICTORY_BEAT_MS;
+          this.modalOpen = 'victory';
+          this.root.classList.add('jg-beat-lock');
+          const fallen =
+            this.renderer.lastCapturedBuildingId ??
+            this.sim.buildings
+              .filter((b) => b.owner === 'blue')
+              .reduce((best, b) => (!best || b.n > best.n ? b : best), undefined as BuildingEntity | undefined)?.id;
+          if (fallen) this.renderer.cueBuildingFight(fallen);
+        } else if (performance.now() >= this.victoryBeatUntil) {
+          this.victoryBeatUntil = null;
+          this.root.classList.remove('jg-beat-lock');
+          this.resultShown = true;
+          this.openResultModal(true, snap);
+        }
+      } else if (snap.status === 'defeat' && this.modalOpen === 'none') {
         this.resultShown = true;
         this.openResultModal(false, snap);
       }
@@ -1281,6 +1305,7 @@ export class HudController {
   }
 
   public openLevelsModal(): void {
+    if (this.victoryBeatUntil !== null) return;
     this.modalOpen = 'levels';
     this.modalBackdrop.classList.remove('hidden');
 
@@ -1465,6 +1490,7 @@ export class HudController {
   }
 
   private openPauseModal(): void {
+    if (this.victoryBeatUntil !== null) return;
     this.modalOpen = 'pause';
     this.modalBackdrop.classList.remove('hidden');
     this.modalBackdrop.innerHTML = `

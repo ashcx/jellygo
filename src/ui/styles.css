@@ -1252,6 +1252,10 @@
   }
 }
 
+.jg-hud.jg-beat-lock * {
+  pointer-events: none !important;
+}
+
 .jg-fps-pill {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));

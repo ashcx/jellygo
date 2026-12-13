@@ -242,6 +242,7 @@ async function boot(): Promise<void> {
 
   function togglePause(): void {
     if (loading || restartConfirmOpen || flowScreen === 'story' || flowScreen === 'title') return;
+    if (hud.isVictoryBeatPending()) return;
     paused = !paused;
     hud.setPaused(paused);
   }
