@@ -2806,6 +2806,8 @@ async function main() {
 
     await client.setViewport(852, 393, true);
     await client.eval(`window.__jellygo.loadLevel('l11')`);
+    const t2sleepAtLoad = await client.eval(`window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.sleep)`);
+    assert(t2sleepAtLoad.length >= 1, 'S6-T2 l11 neutrals not asleep from level load');
     await client.eval(`window.__jellygo.stepSim(6.5)`);
     await sleep(300);
     const t2sleep = await client.eval(`window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.sleep)`);
@@ -2874,6 +2876,47 @@ async function main() {
     assert(t2resolved, 'S6-T2 l15 hostile unit never resolved');
     console.log('✓ S6-T2 l15 panic cue on target before arrival, clears after resolution:', t2helpSetup);
 
+    await client.eval(`window.__jellygo.loadLevel('l15')`);
+    await sleep(300);
+    const t2aggSetup = await client.eval(`(() => {
+      const strength = (b) => (b.owner === 'neutral' ? b.n : Math.min(b.capacity, b.n + (b.baseProduction + b.bonusProduction) * 5)) * (b.baseDefense + b.bonusDefense);
+      const s = window.__jellygo.getSim();
+      const tgt = s.buildings.find((b) => b.owner === 'blue');
+      tgt.owner = 'blue'; tgt.n = 50;
+      const threshold = strength(tgt) * 0.9;
+      const single = Math.floor(threshold * 0.6);
+      const srcs = s.buildings.filter((b) => b.owner !== 'blue' && b.owner !== 'neutral')
+        .sort((a, b) => Math.hypot(a.x - tgt.x, a.y - tgt.y) - Math.hypot(b.x - tgt.x, b.y - tgt.y)).slice(0, 2);
+      for (const b of s.buildings) {
+        if (b !== tgt && !srcs.includes(b)) { b.owner = 'neutral'; b.n = 0; }
+      }
+      const unitIds = [];
+      for (const src of srcs) {
+        src.n = single + 10;
+        const before = new Set(s.units.map((u) => u.id));
+        s.sendTroops(src, tgt, 1);
+        const u = s.units.find((x) => !before.has(x.id) && x.sourceId === src.id);
+        if (u) { u.n = single; unitIds.push(u.id); }
+      }
+      return { tgtId: tgt.id, unitIds, single, threshold: Math.round(threshold * 10) / 10 };
+    })()`);
+    assert(t2aggSetup.unitIds.length === 2 && t2aggSetup.single >= 2 && t2aggSetup.single * 2 > t2aggSetup.threshold && t2aggSetup.single <= t2aggSetup.threshold,
+      `S6-T2 aggregate setup wrong: ${JSON.stringify(t2aggSetup)}`);
+    let t2aggSawBoth = false;
+    for (let t2i = 0; t2i < 600; t2i++) {
+      await client.eval(`window.__jellygo.stepSim(0.1)`);
+      const st = await client.eval(`(() => {
+        const s = window.__jellygo.getSim();
+        const c = window.__jellygo.getRenderer().getBuildingCueState().find((x) => x.id === ${JSON.stringify(t2aggSetup.tgtId)});
+        return { help: c?.help ?? null, alive: ${JSON.stringify(t2aggSetup.unitIds)}.filter((id) => s.units.some((u) => u.id === id)).length };
+      })()`);
+      if (st.alive === 2) t2aggSawBoth = true;
+      assert(st.help === false, `S6-T2 aggregate inbound triggered help: ${JSON.stringify({ st, t2aggSetup })}`);
+      if (st.alive === 0) break;
+    }
+    assert(t2aggSawBoth, 'S6-T2 aggregate units never airborne together');
+    console.log('✓ S6-T2 help is per-unit: two sub-threshold hostiles summing over 90% never trigger it:', t2aggSetup);
+
     // S6-T3 final-blow beat: scripted final capture on l1, no modal at +0.3s, modal >=0.6s, spam inert; defeat immediate; l45 ending after beat.
     await client.setViewport(852, 393, true);
     await client.eval(`window.__jellygo.loadLevel('l1')`);
@@ -2920,6 +2963,11 @@ async function main() {
           fight: c?.fight ?? null,
           units: s.units.length,
           tutHidden: document.querySelector('.jg-tutorial-strip')?.classList.contains('hidden') ?? null,
+          rejoicing: window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.owner === 'blue' && c.rejoicing).map((c) => c.id),
+          topBlue: (() => {
+            const strength = (b) => (b.owner === 'neutral' ? b.n : Math.min(b.capacity, b.n + (b.baseProduction + b.bonusProduction) * 5)) * (b.baseDefense + b.bonusDefense);
+            return s.buildings.filter((b) => b.owner === 'blue').sort((a, b) => strength(b) - strength(a)).slice(0, 4).map((b) => b.id);
+          })(),
         };
       })()`);
       if (t3Capture === null && st.status === 'victory') t3Capture = Date.now();
@@ -2949,6 +2997,7 @@ async function main() {
     assert(t3At300 && t3At300.card === false && t3At300.lock === true, `S6-T3 no beat lock at +0.3s: ${JSON.stringify(t3At300)}`);
     assert(t3At300.fight === true, 'S6-T3 fight squash not active on fallen building at +0.3s');
     assert(t3At300.tutHidden === true, 'S6-T3 tutorial strip visible during beat');
+    assert(t3At300.topBlue.every((id) => t3At300.rejoicing.includes(id)), `S6-T2 victory rejoice missing on strongest blue: ${JSON.stringify(t3At300)}`);
     assert(t3UnitsAfter === t3UnitsBefore, `S6-T3 pointer spam dispatched during beat: ${t3UnitsBefore} -> ${t3UnitsAfter}`);
     assert(t3PauseDuring === false, 'S6-T3 pause opened during beat');
     assert(t3BeatMs >= 600 && t3BeatMs <= 2500, `S6-T3 beat timing ${t3BeatMs}ms outside 600..2500`);
