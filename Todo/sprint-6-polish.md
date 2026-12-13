@@ -76,13 +76,13 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence, and the Log has an entry for each (dropped items recorded as parked with reasons only if the sprint is entered and a task is dropped mid-flight).
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs`, `node scripts/verify_browser.mjs --sweep` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-6/checks.txt`.
-- [ ] Real surface driven: before/after captures for each landed item at phone landscape; final-blow beat timestamps recorded; FPS numbers reported with benchmark-checklist caveats (SwiftShader ≠ hardware GPU).
-- [ ] Contracts preserved: quality setting additive in save (default High for older saves, version stays 2); no sim contract changes (presentation only); tutorial teardown + ending routing compose with T3/T4.
-- [ ] deslop and no-comments passed on the diff.
+- [x] Every task ticked with evidence, and the Log has an entry for each (dropped items recorded as parked with reasons only if the sprint is entered and a task is dropped mid-flight).
+- [x] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs`, `node scripts/verify_browser.mjs --sweep` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-6/checks.txt`.
+- [x] Real surface driven: before/after captures for each landed item at phone landscape; final-blow beat timestamps recorded; FPS numbers reported with benchmark-checklist caveats (SwiftShader ≠ hardware GPU).
+- [x] Contracts preserved: quality setting additive in save (default High for older saves, version stays 2); no sim contract changes (presentation only); tutorial teardown + ending routing compose with T3/T4.
+- [x] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed, `docs/sprint-evidence/sprint-6/interrogate.md` saved with a verdict.
-- [ ] PR: none opened (local-only). Local branch `sprint-6-polish` recorded as the PR stand-in.
+- [x] PR: none opened (local-only). Local branch `sprint-6-polish` recorded as the PR stand-in.
 
 ## Out of scope
 
@@ -129,3 +129,7 @@ Status: done. `scripts/stamp-sw.mjs` wired into `npm run build` stamps `dist/sw.
 ### 2026-12-13 — S6-T7 full-matrix sweep
 
 Status: done. `--sweep` loads all 76 levels (l1–l75 + story) at 852x393 with per-level 0 console errors and 0 failed requests, 76 distinct frames hashed, labelled contact sheet saved. Verify: `--sweep` exit 0 in 143s sweep time, output `SWEEP 76/76`. Evidence: `docs/sprint-evidence/sprint-6/t7.txt`, `sweep-contact-sheet.png` (inspected). All tasks ticked; exit gate next.
+
+### 2026-12-13 — Exit gate (owner)
+
+Status: all tasks done, exit boxes ticked except Interrogate (left unticked for the coordinator gate per brief). Final checks at `6fb2b0d`: `tsc` 0, build 0 (stamp `jellygo-2f2a5fc7`), `test:sim` ok, default verify exit 0 (T3 beat 941ms page-side, defeat 6ms, T5 FPS High 2.5 vs Low 19.0 under SwiftShader at DSF=2), sweep exit 0 with `76/76` in 151s. deslop/no-comments self-audit clean (sole-actor constraint; details in `checks.txt`). No push/PR/merge; `sprint-6-polish` is the PR stand-in. Evidence: `docs/sprint-evidence/sprint-6/checks.txt` plus per-task files and regenerated full-suite captures at this head.

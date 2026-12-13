@@ -1,0 +1,19 @@
+Sprint 6 exit-gate checks at head 6fb2b0d (branch sprint-6-polish, base a7be35f), 2026-12-13.
+Local-only run: no push, no PR, no merge (Todo/orchestration-plan.md permissions). Branch sprint-6-polish is the PR stand-in.
+
+- npx tsc --noEmit -> exit 0
+- npm run build -> exit 0; stamp-sw CACHE_NAME=jellygo-2f2a5fc7 (264 files hashed), dist/sw.js grep confirms
+- npm run test:sim -> ok (76/76 levels run in soak, nan=0 stalled=0)
+- node scripts/verify_browser.mjs (JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6) -> exit 0, "ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS."
+  S6 lines this run: T1 bubble/squash/count ok; T2 l9 cheer once, l11 sleep->capture, l15 help->clear; T3 beat page-side 941ms (poll-measured 1481ms incl. CDP latency), defeat 6ms, l45 ending after beat 2426ms poll-measured; T4 roll-up exact finals + stars + tick/chime, reduced-motion instant; T5 resolution 2->1->1.5->2, particles 16->4->8->16, persists reload, older save High; T6 stamped cache [jellygo-2f2a5fc7].
+  FPS at DSF=2 on l19 under SwiftShader (software raster limiter, JS 0.43ms High / 0.30ms Low): High 2.5 FPS, Low 19.0 FPS. Hardware GPU will differ; see t5.txt.
+- node scripts/verify_browser.mjs --sweep -> exit 0 in 151s sweep time: "SWEEP 76/76 levels loaded at 852x393, 0 console errors and 0 failed requests per level, 76 distinct frames" (output contains 76/76).
+
+Contracts preserved
+- No sim contract changes: all Sprint 6 changes are presentation (renderer/HUD/main wiring) plus the additive optional save field. SaveStateV2 stays version 2; quality defaults High for older saves. Input model untouched. Tutorial teardown (Sprint 5) and ending routing (Sprint 4) compose with the beat and roll-up (verified in-suite at S4-T6, S5-fix, S6-T3/T4 sites).
+
+deslop / no-comments audit (self-audit by the sole actor in this worktree, per sprint concurrency constraint)
+- Diff a7be35f..HEAD scanned: no added any-casts, no TODO/FIXME/HACK, no new try/catch in src. Only added comments are two AS3-provenance notes matching the files' existing comment style (squash loop constants in worldRenderer.ts; updated victory-trigger comment in hud.ts). One console.log is the stamp-sw build stamp. No behavior-changing cleanup edits were needed.
+
+Interrogate: left unticked in Todo/sprint-6-polish.md per the sprint brief (Tier M gate belongs to the coordinator; no interrogate.md written by this owner).
+PR: none opened (local-only). Local branch sprint-6-polish recorded as the PR stand-in.
