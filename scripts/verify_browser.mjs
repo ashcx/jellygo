@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,6 +115,7 @@ function assert(cond, msg) {
 }
 
 async function main() {
+  const SWEEP = process.argv.includes('--sweep');
   const preview = spawn(
     path.join(ROOT, 'node_modules/.bin/vite'),
     ['preview', '--host', '127.0.0.1', '--port', String(PREVIEW_PORT), '--strictPort'],
@@ -252,6 +254,58 @@ async function main() {
       await pollBooted();
     }
     assert(await client.eval('Boolean(window.__jellygo)'), '__jellygo did not boot');
+
+    if (SWEEP) {
+      await client.send('Emulation.setDeviceMetricsOverride', { width: 852, height: 393, deviceScaleFactor: 1, mobile: true });
+      await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      await client.eval('window.dispatchEvent(new Event("resize"))');
+      const ids = [...Array.from({ length: 75 }, (_, i) => `l${i + 1}`), 'story'];
+      const sweepDir = path.join(ROOT, 'dist', 'sweep');
+      await fs.mkdir(sweepDir, { recursive: true });
+      const hashes = new Set();
+      const results = [];
+      const sweepStart = Date.now();
+      for (const id of ids) {
+        const errBefore = errors.length;
+        const failBefore = failedUrls.length;
+        const t0 = Date.now();
+        await client.eval(`window.__jellygo.loadLevel(${JSON.stringify(id)})`);
+        await sleep(300);
+        const st = await client.eval(`(() => { const s = window.__jellygo.getSim(); return { id: s.level.id, status: s.status, buildings: s.buildings.length }; })()`);
+        assert(st.id === id, `Sweep ${id} loaded wrong level ${st.id}`);
+        assert(st.status === 'playing' && st.buildings > 0, `Sweep ${id} sim not running: ${JSON.stringify(st)}`);
+        const shotPath = path.join(sweepDir, `${id}.png`);
+        await client.screenshot(shotPath);
+        hashes.add(createHash('md5').update(await fs.readFile(shotPath)).digest('hex'));
+        const eDelta = errors.length - errBefore;
+        const fDelta = failedUrls.length - failBefore;
+        results.push({ id, ms: Date.now() - t0, errors: eDelta, failed: fDelta });
+        assert(eDelta === 0 && fDelta === 0, `Sweep ${id} errors=${eDelta} failed=${fDelta}: ${errors.slice(errBefore).join(' | ')} ${failedUrls.slice(failBefore).join(' | ')}`);
+        if (results.length % 19 === 0) console.log(`... sweep ${results.length}/76 (${Math.round((Date.now() - sweepStart) / 1000)}s)`);
+      }
+      const okCount = results.filter((r) => r.errors === 0 && r.failed === 0).length;
+      assert(results.length === 76 && okCount === 76, `Sweep coverage ${okCount}/76`);
+      assert(hashes.size >= 70, `Sweep frames not distinct: ${hashes.size} unique of 76`);
+      const cols = 4;
+      const thumbW = 213;
+      const thumbH = 98;
+      const labelH = 18;
+      const rows = Math.ceil(ids.length / cols);
+      const html = `<!doctype html><style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(${cols},${thumbW}px)}figure{margin:0}img{width:${thumbW}px;height:${thumbH}px;object-fit:cover;display:block}figcaption{height:${labelH}px;color:#fff;font:12px sans-serif;text-align:center;background:#222;line-height:${labelH}px}</style>` +
+        ids.map((id) => `<figure><img src="./sweep/${id}.png"><figcaption>${id}</figcaption></figure>`).join('');
+      const sheetPath = path.join(ROOT, 'dist', 'contact-sheet.html');
+      await fs.writeFile(sheetPath, html);
+      await client.send('Emulation.setDeviceMetricsOverride', { width: cols * thumbW, height: rows * (thumbH + labelH), deviceScaleFactor: 1, mobile: false });
+      await client.send('Page.navigate', { url: `http://127.0.0.1:${PREVIEW_PORT}/contact-sheet.html` });
+      await sleep(2000);
+      await client.screenshot(path.join(SHOT_DIR, 'sweep-contact-sheet.png'));
+      await fs.rm(sweepDir, { recursive: true, force: true });
+      await fs.rm(sheetPath, { force: true });
+      const elapsedS = Math.round((Date.now() - sweepStart) / 1000);
+      console.log(`SWEEP ${okCount}/76 levels loaded at 852x393, 0 console errors and 0 failed requests per level, ${hashes.size} distinct frames, ${elapsedS}s total`);
+      console.log('ALL SWEEP CHECKS PASSED.');
+      return;
+    }
 
     // 1. iPad Level 1 (1024x768)
     await client.setViewport(1024, 768, true);
