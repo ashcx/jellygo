@@ -133,3 +133,18 @@ Status: done. `--sweep` loads all 76 levels (l1–l75 + story) at 852x393 with p
 ### 2026-12-13 — Exit gate (owner)
 
 Status: all tasks done, exit boxes ticked except Interrogate (left unticked for the coordinator gate per brief). Final checks at `6fb2b0d`: `tsc` 0, build 0 (stamp `jellygo-2f2a5fc7`), `test:sim` ok, default verify exit 0 (T3 beat 941ms page-side, defeat 6ms, T5 FPS High 2.5 vs Low 19.0 under SwiftShader at DSF=2), sweep exit 0 with `76/76` in 151s. deslop/no-comments self-audit clean (sole-actor constraint; details in `checks.txt`). No push/PR/merge; `sprint-6-polish` is the PR stand-in. Evidence: `docs/sprint-evidence/sprint-6/checks.txt` plus per-task files and regenerated full-suite captures at this head.
+
+### 2026-12-13 — Fix round (proven gate findings)
+
+Status: eight scoped fixes, one commit per item on `sprint-6-polish` over `c4bc706`, no push/PR. Interrogate box remains unticked.
+
+1. `91108f8` Squash loop AS3-exact: piecewise-linear 78 frames at 35fps (frames 0/1/10/39/78) from per-unit moving-phase onset in renderer view state; browser regression samples frame offsets 0/10/39/77 and launch-to-moving continuity.
+2. `d7bb083` Help cue per single inbound unit (max, not sum) vs `buildingStrength(target,5)*0.9`; neutrals asleep from level load (`-Infinity` idle init, reset on owner/count change); strongest 4 blue rejoice once at victory.
+3. `70583ef` Roll-up ticks only when a field displayed integer changes and is not its final (zero-final fields never tick; audio 70ms debounce unchanged); hats/levels modal open bumps `resultAnimToken` so stale ticks/chimes stop. Sequential stars unchanged.
+4. `165da63` Sweep distinctness by per-level layout signature (building id/type/level/x/y hash, 76 unique), sim id asserted before and after each frame capture, whole-sweep console/page/network error total asserted zero at end; contact sheet regenerated.
+5. `6f067fa` Victory Hats badge uses `jg-badge-inline` (12px corner dot); recaptured `victory-rollup.png`.
+6. `b378ea8` Held beat impact: HUD beat sets renderer beat-impact state on the fallen building (looping expanding rings plus burst refreshed at beat start, cleared at beat end); readable in the +300ms `final-blow-beat.png`. Defeat unchanged.
+7. `87883e4` Deleted S6-T1..T6 banner comments in `verify_browser.mjs` and the victory-trigger narration in `hud.ts`; SQUASH provenance and rAF-freeze comments kept.
+8. Evidence corrections (this commit): removed the phone help-! claim from `t2.txt` and the badge-intentional/no-clipping claim from `t4.txt`; recaptured `building-states.png`, `victory-rollup.png`, `final-blow-beat.png`, and `sweep-contact-sheet.png` into `docs/sprint-evidence/sprint-6/`.
+
+Verify at this head (`JG_EVIDENCE_DIR=/tmp/opencode/s6_verify_fix`): `npx tsc --noEmit` exit 0; `npm run build` exit 0 (stamp `jellygo-e9215487`); `npm run test:sim` ok (`test:sim ok`, 76/76 levels); default `node scripts/verify_browser.mjs` exit 0 (`ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.`); `node scripts/verify_browser.mjs --sweep` exit 0 (`SWEEP 76/76 levels loaded at 852x393, 0 console errors and 0 failed requests across entire sweep, 76 unique layout signatures, 151s total`).

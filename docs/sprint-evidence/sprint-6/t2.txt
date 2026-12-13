@@ -12,4 +12,4 @@ Verify
 - l9: blue rejoicing buildings at start [l9_b2, l9_b8], zero after stepSim(1.5) (animTime drives the window; real-time sleep under SwiftShader frame cap was not enough, recorded in probe).
 - l11 (phone 852x393): sleeping neutrals [l11_b3..l11_b10 minus attacked ones] after stepSim(6.5); dispatched capture of a sleeping neutral cleared its sleep cue when owner flipped.
 - l15: hostile n=300 wave on blue target n=5 showed help before arrival (unitId 1, tgt l15_b2) and cleared after the unit resolved.
-- Captures inspected: building-states.png (phone: Zzz cues readable on all idle neutrals, one "!" help on a threatened neutral, no clipping/overlap), t2-help.png (desktop: enlarged red "!" on blue target). No unintentional text clipping found at 852x393.
+- Captures inspected: building-states.png (phone: Zzz cues readable on all idle neutrals, no clipping/overlap), t2-help.png (desktop: enlarged red "!" on blue target). No unintentional text clipping found at 852x393.
