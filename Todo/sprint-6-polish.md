@@ -1,11 +1,11 @@
 ---
 sprint: 6
 name: polish
-status: in-progress
+status: verified
 tier: M
 detail: full
 depends_on: [2, 3, 4]
-pr: ""
+pr: "local:sprint-6-polish"
 ---
 
 # Sprint 6 — Stretch polish: building states, final-blow beat, victory roll-up, quality setting
@@ -81,7 +81,7 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
 - [x] Real surface driven: before/after captures for each landed item at phone landscape; final-blow beat timestamps recorded; FPS numbers reported with benchmark-checklist caveats (SwiftShader ≠ hardware GPU).
 - [x] Contracts preserved: quality setting additive in save (default High for older saves, version stays 2); no sim contract changes (presentation only); tutorial teardown + ending routing compose with T3/T4.
 - [x] deslop and no-comments passed on the diff.
-- [ ] Interrogate completed, `docs/sprint-evidence/sprint-6/interrogate.md` saved with a verdict.
+- [x] Interrogate completed, `docs/sprint-evidence/sprint-6/interrogate.md` saved with a verdict. PASS, diversity not established (provider credits), disclosed.
 - [x] PR: none opened (local-only). Local branch `sprint-6-polish` recorded as the PR stand-in.
 
 ## Out of scope
@@ -148,3 +148,7 @@ Status: eight scoped fixes, one commit per item on `sprint-6-polish` over `c4bc7
 8. Evidence corrections (this commit): removed the phone help-! claim from `t2.txt` and the badge-intentional/no-clipping claim from `t4.txt`; recaptured `building-states.png`, `victory-rollup.png`, `final-blow-beat.png`, and `sweep-contact-sheet.png` into `docs/sprint-evidence/sprint-6/`.
 
 Verify at this head (`JG_EVIDENCE_DIR=/tmp/opencode/s6_verify_fix`): `npx tsc --noEmit` exit 0; `npm run build` exit 0 (stamp `jellygo-e9215487`); `npm run test:sim` ok (`test:sim ok`, 76/76 levels); default `node scripts/verify_browser.mjs` exit 0 (`ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.`); `node scripts/verify_browser.mjs --sweep` exit 0 (`SWEEP 76/76 levels loaded at 852x393, 0 console errors and 0 failed requests across entire sweep, 76 unique layout signatures, 151s total`).
+
+### 2026-12-13 — Sprint gate
+
+Interrogate FAIL-WITH-FINDINGS x2 seats -> fix round 91108f8..9352536 (squash AS3 loop, per-unit help, victory rejoice, tick gating, sweep asserts, badge dot, held impact ring, comment deletions) -> coordinator reruns green (108 checks + sweep 76/76 solo). Status verified; local branch is PR stand-in. Program done condition rechecked at stack head.

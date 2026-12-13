@@ -13,4 +13,4 @@ Decisions and defaults: `Todo/attention.md`.
 | 3 | 1:1 AI across all 7 bot personalities | verified | local: sprint-3-ai-parity |
 | 4 | Save store, achievements, hats, progression (sandbox-default) | verified | local: sprint-4-save-progression |
 | 5 | Tutorials, title/story flow, credits (native rebuilds) | verified | local: sprint-5-tutorials-story |
-| 6 | Stretch polish: building states, final-blow beat, victory roll-up, quality setting | in-progress | local: sprint-6-polish |
+| 6 | Stretch polish: building states, final-blow beat, victory roll-up, quality setting | verified | local: sprint-6-polish |
