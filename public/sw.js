@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jellygo-v1';
+const CACHE_NAME = 'jellygo-__BUILD_HASH__';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

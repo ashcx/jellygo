@@ -3071,6 +3071,16 @@ async function main() {
     assert(t5OldQ === 'high' && t5OldVer === 2, `S6-T5 older save must default High at v2: q=${t5OldQ} v=${t5OldVer}`);
     console.log('✓ S6-T5 older save without quality field defaults to High, version stays 2');
 
+    // S6-T6 PWA: the production build stamps the SW cache name with a content hash; fresh profile must hold exactly that cache.
+    let t6Caches = [];
+    for (let i = 0; i < 20; i++) {
+      t6Caches = await client.eval(`caches ? caches.keys() : []`).catch(() => []);
+      if (t6Caches.some((n) => /^jellygo-[0-9a-f]{8}$/.test(n))) break;
+      await sleep(250);
+    }
+    assert(t6Caches.some((n) => /^jellygo-[0-9a-f]{8}$/.test(n)), `S6-T6 no stamped SW cache present: ${JSON.stringify(t6Caches)}`);
+    console.log('✓ S6-T6 stamped service-worker cache present:', t6Caches);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');

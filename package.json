@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node scripts/stamp-sw.mjs",
     "preview": "vite preview",
     "test:sim": "node scripts/test_sim_ai.mjs",
     "extract": "python3 scripts/extract_data.py"
