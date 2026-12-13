@@ -2307,8 +2307,7 @@
 }
 
 .jg-endscreen-jellies img {
-  height: clamp(120px, 27vh, 210px);
-  transform: scale(1.5);
+  height: clamp(170px, 38vh, 290px);
 }
 
 @media (max-height: 500px) {
