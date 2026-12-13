@@ -1,0 +1,11 @@
+S6-T7 full-matrix browser sweep (scripts/verify_browser.mjs --sweep)
+
+What changed
+- New --sweep mode in the browser driver (default suite unchanged when the flag is absent): at phone landscape 852x393 (DSF 1, touch emulation on), loads l1..l75 plus story in order via window.__jellygo.loadLevel, asserts sim.level.id matches and status is playing with buildings present after a 300ms settle, captures a frame per level, and asserts per-level deltas of the harness console-error and failed-request (HTTP >=400) trackers are both zero.
+- Distinctness is asserted by md5 of each frame (76 unique required, threshold 70 in code as a floor with the actual count logged). A contact sheet is assembled from the per-level frames (4 columns x 19 rows, labelled, served from dist during the run and cleaned up after) and saved as sweep-contact-sheet.png.
+- Fresh driver profile per run gives default sandbox-unlocked saves, so deep-link/unlock gating cannot mask a level load; story loads as a manual level (storyDemo false) and must still reach a running sim.
+
+Verify
+- Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6 node scripts/verify_browser.mjs --sweep -> exit 0 in 143s of sweep time (2m27s wall including browser boot), output: "SWEEP 76/76 levels loaded at 852x393, 0 console errors and 0 failed requests per level, 76 distinct frames".
+- Contact sheet inspected: 76 labelled thumbnails (l1..l75, story), each a distinct layout/background/wall arrangement (tutorial overlays visible on the early tutorial levels l1/l3/l4/l8/l9/l10, as expected at load). No stale frame repeated, consistent with the 76-unique-hash assertion.
+- Default suite at the same head: see ../sprint-6/checks.txt from the exit gate (node scripts/verify_browser.mjs without --sweep).

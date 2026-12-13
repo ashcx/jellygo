@@ -67,7 +67,7 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
   - Accept: **Given** two consecutive production builds with a code change between them, **when** `dist/sw.js` is inspected, **then** cache names differ and the activate handler deletes the previous cache; **given** the checklist, **then** each item has a pass/fail/untestable-here entry with method.
   - Verify: `npm run build` twice with an intervening trivial change reverted after (record both cache names in evidence, revert the trivial change); `node scripts/verify_browser.mjs` PWA assertions still green.
   - Evidence: `docs/sprint-evidence/sprint-6/t6.txt`, `device-checklist.md`
-- [ ] **S6-T7 — Full-matrix browser sweep (Done-condition owner)** (route: feature)
+- [x] **S6-T7 — Full-matrix browser sweep (Done-condition owner)** (route: feature)
   - Files: `scripts/verify_browser.mjs` (may write)
   - Shape: add `--sweep` mode loading all 76 levels (`l1`–`l75` + `story`) at phone-landscape 852×393: each must reach a running sim (`__jellygo.getSim().level.id` matches) with title/story bypassed via deep-link + sandbox considerations, 0 console errors and 0 failed requests per level; save a contact-sheet capture (grid of per-level frames at reduced size). Sweep runs in addition to (not replacing) the default scenario suite. Total runtime target <5min headless.
   - Accept: **Given** `--sweep`, **when** it completes, **then** output lists 76/76 levels loaded with per-level error counts 0 and the contact sheet shows distinct level layouts (not one stale frame repeated).
@@ -125,3 +125,7 @@ Status: done. Optional `quality` on SaveStateV2 (version stays 2, older saves de
 ### 2026-12-13 — S6-T6 PWA cache versioning
 
 Status: done. `scripts/stamp-sw.mjs` wired into `npm run build` stamps `dist/sw.js` with a content hash (dev flow unchanged, activate cleanup unchanged). Build A `jellygo-2f2a5fc7`, one-hex CSS change Build B `jellygo-217648e5`, reverted Build C back to `2f2a5fc7`. Browser: stamped cache present and controlling on a fresh profile; resize mid-game and portrait guard probed with captures inspected. Verify: full `verify_browser.mjs` passed including the stamped-cache assertion. Evidence: `docs/sprint-evidence/sprint-6/t6.txt`, `device-checklist.md`, `t6-resize-desktop.png`, `t6-portrait-guard.png`. Next: S6-T7.
+
+### 2026-12-13 — S6-T7 full-matrix sweep
+
+Status: done. `--sweep` loads all 76 levels (l1–l75 + story) at 852x393 with per-level 0 console errors and 0 failed requests, 76 distinct frames hashed, labelled contact sheet saved. Verify: `--sweep` exit 0 in 143s sweep time, output `SWEEP 76/76`. Evidence: `docs/sprint-evidence/sprint-6/t7.txt`, `sweep-contact-sheet.png` (inspected). All tasks ticked; exit gate next.
