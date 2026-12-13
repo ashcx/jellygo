@@ -2657,6 +2657,60 @@ async function main() {
       `S5-fix title Hats card centre click did not select hat: ${JSON.stringify(hatsPicked)}`);
     console.log('✓ S5-fix real-pointer title Hats card centre click selects hat and returns to title:', hatsPicked);
 
+    // S6-T1 unit flight dressing on desktop l16: bubble only in launch/arrive, squash in flight, count exact when settled.
+    await client.setViewport(1280, 720, false);
+    await client.eval(`window.__jellygo.loadLevel('l16')`);
+    await sleep(500);
+    const t1setup = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const src = s.buildings.find((b) => b.owner === 'blue' && b.type !== 'boss') ?? s.buildings.find((b) => b.owner === 'blue');
+      const tgt = s.buildings.find((b) => b.owner !== 'blue' && b.owner !== 'neutral') ?? s.buildings.find((b) => b.id !== src.id);
+      src.n = Math.max(src.n, 40);
+      const before = new Set(s.units.map((u) => u.id));
+      const sent = s.sendTroops(src, tgt, 0.5);
+      const u = s.units.find((x) => !before.has(x.id) && x.sourceId === src.id);
+      if (u) { u.n = 300; tgt.n = 1; }
+      return { srcId: src.id, tgtId: tgt.id, sent, unitId: u?.id ?? null, phase: u?.phase ?? null, n: u?.n ?? null, srcX: src.x, srcY: src.y };
+    })()`);
+    assert(t1setup.unitId !== null && t1setup.sent > 0, `S6-T1 dispatch setup failed: ${JSON.stringify(t1setup)}`);
+    const t1samples = [];
+    let t1LaunchShot = false;
+    let t1MoveShot = false;
+    for (let t1i = 0; t1i < 900; t1i++) {
+      await client.eval(`window.__jellygo.stepSim(1 / 30)`);
+      const st = await client.eval(`window.__jellygo.getRenderer().getUnitDressingState().find((u) => u.id === ${t1setup.unitId}) ?? null`);
+      if (!st) { if (t1samples.length === 0) continue; break; }
+      t1samples.push(st);
+      if (!t1LaunchShot && st.phase === 'launching') {
+        await client.screenshot(path.join(SHOT_DIR, 'unit-flight.png'));
+        t1LaunchShot = true;
+      }
+      if (!t1MoveShot && st.phase === 'moving' && Math.hypot(st.x - t1setup.srcX, st.y - t1setup.srcY) > 150) {
+        await client.screenshot(path.join(SHOT_DIR, 't1-midflight.png'));
+        t1MoveShot = true;
+      }
+      if ((st.phase === 'bursting' || st.phase === 'dead') && t1samples.some((s) => s.phase === 'arriving')) break;
+    }
+    const t1phases = new Set(t1samples.map((s) => s.phase));
+    assert(t1phases.has('launching') && t1phases.has('moving') && t1phases.has('arriving'),
+      `S6-T1 phases not all observed: ${[...t1phases].join(',')} samples=${t1samples.length}`);
+    assert(t1samples.filter((s) => s.phase === 'launching' || s.phase === 'arriving').every((s) => s.bubbleVisible),
+      'S6-T1 bubble missing in launch/arrive phase');
+    assert(t1samples.filter((s) => s.phase === 'moving' || s.phase === 'bursting').every((s) => !s.bubbleVisible),
+      'S6-T1 bubble visible outside launch/arrive phases');
+    const t1ratios = t1samples.filter((s) => s.phase === 'moving').map((s) => s.scaleX / s.scaleY);
+    assert(t1ratios.length > 2 && Math.max(...t1ratios) - Math.min(...t1ratios) > 0.08,
+      `S6-T1 squash variation too small: ${JSON.stringify(t1ratios.slice(0, 8))}`);
+    assert(t1samples.filter((s) => s.phase !== 'launching').every((s) => s.shownCount === s.n),
+      'S6-T1 settled count text differs from sim n');
+    const t1launch = t1samples.filter((s) => s.phase === 'launching');
+    assert(t1launch.length > 0 && t1launch[0].shownCount < t1launch[0].n &&
+      t1launch.every((s) => s.shownCount >= 1 && s.shownCount <= s.n),
+      `S6-T1 launch count tween wrong: ${JSON.stringify(t1launch.slice(0, 4))}`);
+    console.log('✓ S6-T1 bubble in launch/arrive only, squash varies in flight, count tweens then exact:', {
+      phases: [...t1phases], samples: t1samples.length, ratioSpread: Number((Math.max(...t1ratios) - Math.min(...t1ratios)).toFixed(3)), firstLaunchShown: t1launch[0].shownCount, n: t1launch[0].n,
+    });
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');
