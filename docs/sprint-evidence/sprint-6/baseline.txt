@@ -1,0 +1,28 @@
+Sprint 6 entry baseline at a7be35f (branch sprint-6-polish), 2026-12-13.
+Probe: throwaway CDP script against vite preview of dist (SwiftShader headless Chrome), plus npm run build / npm run test:sim at head.
+
+Entry criteria
+- Sprints 2-5 verified in TODO.md and sprint frontmatter at stack head (9f4d3c6 docs(sprint-5) gate).
+- npm run build exit 0; npm run test:sim ok (76/76 levels run, soak nan=0 stalled=0).
+
+FPS pill on l19 (?fps=1, 4s sample after resetPerfStats)
+- pill text: "31.1 FPS · 0.14ms JS"
+- avgFps 31.1, p05Fps 18.4, avgFrameMs 32.11, p95FrameMs 54.4, avgJsMs 0.14, p95JsMs 0.3, samples 120, buildings 14, units 0 at sample end, dpr 1
+- glRenderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+- Limiter reading: JS time is 0.14ms of a 32ms frame, so the number measures SwiftShader software raster/present, not JS work. Hardware GPU will differ; use for relative before/after only.
+- Capture: baseline-l19.png (inspected: no text clipping/overlap at 1280x720 default viewport; FPS pill is debug-only)
+
+Victory modal timing on forced l1 win (status set to victory + stepSim(1/60), poll .jg-victory-card every 25ms)
+- modal present 11ms after forcing (instant, first poll after eval). No final-blow beat exists at baseline.
+
+SW cache at baseline
+- dist/sw.js CACHE_NAME = 'jellygo-v1' (static string, same every build)
+
+Candidate recheck at entry (grep + code read, nothing already covered)
+- T1: jelly_bubble preloaded in textures.ts spriteNames but never drawn; units get uniform scale only (no squash loop); count text set straight to String(u.n) (no launch tween). Not covered, keep.
+- T2: no Zzz/help/rejoice cues in renderer (only jiggleAmp bounce). Not covered, keep.
+- T3: hud opens result modal the first updateFrame that sees victory. Not covered, keep.
+- T4: victory numbers rendered statically once; stars static earned/dim. result_tick.mp3 exists in sounds (Sprint 2). Not covered, keep.
+- T5: SaveStateV2 has no quality field; renderer resolution fixed at init min(dpr,2). Not covered, keep.
+- T6: sw cache name static per above. Not covered, keep.
+- T7: verify_browser.mjs has no --sweep mode. Not covered, keep.

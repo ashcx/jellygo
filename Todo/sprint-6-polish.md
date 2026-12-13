@@ -21,9 +21,9 @@ evidence); park anything that stops earning its place.
 
 ## Entry criteria
 
-- [ ] Sprints 2–4 verified at stack head (base `9f4d3c6`); Sprint 5 verified (tutorial/story surfaces coexist with ending flows).
-- [ ] Baseline recorded: `docs/sprint-evidence/sprint-6/baseline.txt` (FPS pill `?fps=1` stats on `l19`, victory-modal timing on forced `l1` win showing instant modal, current `sw.js` cache name).
-- [ ] Each candidate item re-checked against current evidence at entry; drop items already covered.
+- [x] Sprints 2–4 verified at stack head (base `9f4d3c6`); Sprint 5 verified (tutorial/story surfaces coexist with ending flows).
+- [x] Baseline recorded: `docs/sprint-evidence/sprint-6/baseline.txt` (FPS pill `?fps=1` stats on `l19`, victory-modal timing on forced `l1` win showing instant modal, current `sw.js` cache name).
+- [x] Each candidate item re-checked against current evidence at entry; drop items already covered.
 
 ## Depends on
 
@@ -97,3 +97,7 @@ AS3: `class_169.as` (bubble/wobble/count tween), `class_125.as` + `class_113.as`
 ### 2026-12-13 — Expansion to full detail (coordinator)
 
 Expanded from outline at sprint entry, including the user-requested final-blow impact beat as S6-T3 (ahead of the victory roll-up it feeds). Tier M: presentation-only work on frozen contracts.
+
+### 2026-12-13 — Entry baseline (S6 owner)
+
+Status: entry criteria ticked. Evidence: `docs/sprint-evidence/sprint-6/baseline.txt`, `baseline-l19.png`. Build and `npm run test:sim` green at `a7be35f`. FPS pill on `l19`: 31.1 FPS, 0.14ms JS under SwiftShader (limiter is software raster, JS is 0.14ms of a 32ms frame). Forced `l1` victory modal appears in 11ms (instant). `sw.js` cache is static `jellygo-v1`. All seven candidates rechecked and none already covered, so nothing dropped. Next: S6-T1.
