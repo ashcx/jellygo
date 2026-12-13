@@ -333,7 +333,7 @@ async function boot(): Promise<void> {
 
   function checkStoryPhase(): void {
     if (flowScreen !== 'story' || storyPhase !== 'demo' || !sim) return;
-    if (sim.elapsedTime < STORY_DEMO_SECONDS) return;
+    if (sim.elapsedTime < STORY_DEMO_SECONDS && sim.status === 'playing') return;
     storyPhase = 'after';
     paused = true;
     hud.showStoryCard('after');
@@ -516,8 +516,8 @@ async function boot(): Promise<void> {
         renderer.processEvents(sim.events);
         sim.events.length = 0;
       }
-      checkStoryPhase();
     }
+    checkStoryPhase();
     tutorial?.update();
     audio.setMusicPaused(paused || restartConfirmOpen);
     audio.update(sim, paused || restartConfirmOpen);
