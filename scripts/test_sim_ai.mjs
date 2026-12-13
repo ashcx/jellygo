@@ -2077,7 +2077,7 @@ async function main() {
         achievements.rows.length === 15 &&
         achievements.rows.every((r) => r.below === 0 && r.at === r.name && r.again === 0) &&
         achievements.campaign.join('|') === '|Student|King|Hero' &&
-        achievements.endings.join(',') === 'true,false,true,false,false' &&
+        achievements.endings.join(',') === 'true,true,true,true,false' &&
         achievements.commanderBoundary.at29999 === 0 &&
         achievements.commanderBoundary.at30000 === 'Commander' &&
         achievements.commanderBoundary.recross === 0
