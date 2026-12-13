@@ -1100,9 +1100,13 @@ export class HudController {
             this.sim.buildings
               .filter((b) => b.owner === 'blue')
               .reduce((best, b) => (!best || b.n > best.n ? b : best), undefined as BuildingEntity | undefined)?.id;
-          if (fallen) this.renderer.cueBuildingFight(fallen);
+          if (fallen) {
+            this.renderer.cueBuildingFight(fallen);
+            this.renderer.setBeatImpact(fallen);
+          }
         } else if (performance.now() >= this.victoryBeatUntil) {
           this.victoryBeatUntil = null;
+          this.renderer.setBeatImpact(null);
           this.root.classList.remove('jg-beat-lock');
           this.resultShown = true;
           this.openResultModal(true, snap);

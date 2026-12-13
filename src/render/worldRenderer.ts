@@ -225,6 +225,9 @@ export class WorldRenderer {
   }
   public lastCapturedBuildingId: string | null = null;
   private victoryRejoiceFired = false;
+  public beatImpactBuildingId: string | null = null;
+  private beatImpactStart = 0;
+  private beatImpactColor = 0xffffff;
 
   private animTime = 0;
   private hadBonusBeam = false;
@@ -522,6 +525,7 @@ export class WorldRenderer {
     this.rejoiceTopBlue();
     this.lastCapturedBuildingId = null;
     this.victoryRejoiceFired = false;
+    this.beatImpactBuildingId = null;
   }
 
   private rejoiceTopBlue(): void {
@@ -1204,6 +1208,16 @@ export class WorldRenderer {
     if (view) view.fightStart = this.animTime;
   }
 
+  public setBeatImpact(buildingId: string | null): void {
+    this.beatImpactBuildingId = buildingId;
+    if (!buildingId) return;
+    const b = this.sim?.buildingMap.get(buildingId);
+    if (!b) return;
+    this.beatImpactStart = this.animTime;
+    this.beatImpactColor = FACTION_HEX[b.owner];
+    this.spawnBurst(b.x, b.y, this.beatImpactColor, 16, 130);
+  }
+
   public getBuildingCueState(): Array<{
     id: string;
     owner: FactionColor;
@@ -1211,6 +1225,7 @@ export class WorldRenderer {
     help: boolean;
     rejoicing: boolean;
     fight: boolean;
+    beatImpact: boolean;
   }> {
     if (!this.sim) return [];
     return this.sim.buildings.flatMap((b) => {
@@ -1226,6 +1241,7 @@ export class WorldRenderer {
           help: view.cueHelp,
           rejoicing: rejoiceT >= 0 && rejoiceT < 1,
           fight: fightT >= 0 && fightT < 1,
+          beatImpact: this.beatImpactBuildingId === b.id,
         },
       ];
     });
@@ -1262,7 +1278,8 @@ export class WorldRenderer {
       p.sprite.scale.set(p.startScale * (1 - 0.5 * t));
     }
 
-    if (this.fxRings.length === 0) {
+    const beatBuilding = this.beatImpactBuildingId ? this.sim?.buildingMap.get(this.beatImpactBuildingId) : undefined;
+    if (this.fxRings.length === 0 && !beatBuilding) {
       if (this.hadFxRings) {
         this.fxGfx.clear();
         this.hadFxRings = false;
@@ -1329,6 +1346,14 @@ export class WorldRenderer {
             .circle(r.x2, r.y2, 16 + r.maxRadius * t)
             .stroke({ width: 3.5 * (1 - t), color: r.color, alpha: 1 - t });
         }
+      }
+    }
+    if (beatBuilding) {
+      const phase = ((this.animTime - this.beatImpactStart) % 0.45 + 0.45) % 0.45 / 0.45;
+      for (const t of [phase, (phase + 0.5) % 1]) {
+        this.fxGfx
+          .circle(beatBuilding.x, beatBuilding.y, 14 + 56 * t)
+          .stroke({ width: 0.8 + 2.7 * (1 - t), color: this.beatImpactColor, alpha: 0.35 + 0.55 * (1 - t) });
       }
     }
   }
