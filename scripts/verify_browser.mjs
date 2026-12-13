@@ -2699,7 +2699,7 @@ async function main() {
       const hit = document.elementFromPoint(x, y);
       return { x, y, hitPlay: Boolean(hit && hit.closest && hit.closest('.jg-title-play')) };
     })()`);
-    const moreGamesPt = await paintedPt(0.421, 0.826);
+    const moreGamesPt = await paintedPt(0.410, 0.921);
     await realClickAt(moreGamesPt.x, moreGamesPt.y);
     await sleep(300);
     const moreGamesState = await client.eval(`(() => ({
@@ -2709,7 +2709,7 @@ async function main() {
     }))()`);
     assert(moreGamesState.flow === 'title' && moreGamesState.creditsHidden && moreGamesState.titleVisible,
       `S5-fix painted More games triggered a hotspot: ${JSON.stringify(moreGamesState)}`);
-    const startPt = await paintedPt(0.226, 0.806);
+    const startPt = await paintedPt(0.189, 0.899);
     assert(startPt.hitPlay, `S5-fix painted START centre does not hit the Play hotspot: ${JSON.stringify(startPt)}`);
     await realClickAt(startPt.x, startPt.y);
     await waitForFlow(`window.__jellygo.getFlowState().screen === 'story'`, 'painted START click starts story flow', 15000);
