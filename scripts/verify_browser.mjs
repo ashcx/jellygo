@@ -1336,7 +1336,6 @@ async function main() {
     await sleep(150);
     await client.screenshot(path.join(SHOT_DIR, 'missile-gloss-black.png'));
 
-    // Sprint 4 (save-progression) scenarios. Evidence dir is JG_EVIDENCE_DIR (sprint-4).
     async function reloadAndWait() {
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(200);
@@ -1347,7 +1346,6 @@ async function main() {
       assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSave)'), 'S4 reload: __jellygo.getSave missing');
     }
 
-    // S4-T1 migration + corrupt save + hat reload persistence
     await client.setViewport(1024, 768, false);
     await client.eval(`(() => {
       localStorage.clear();
@@ -1400,7 +1398,6 @@ async function main() {
     await client.eval(`(() => { localStorage.clear(); })()`);
     await reloadAndWait();
 
-    // S4-T3 achievement unlock at threshold, toast, persistence, gallery
     await client.eval(`(() => {
       const save = window.__jellygo.getSave();
       save.state.lifetime.jellies_produced = 29999;
@@ -1517,7 +1514,6 @@ async function main() {
     await client.eval(`document.querySelector('[data-act="resume"]').click()`);
     await sleep(120);
 
-    // S4-T4 hat gating, sandbox override, New-Hats badge
     await client.setViewport(1024, 768, false);
     await client.eval(`(() => { localStorage.clear(); })()`);
     await reloadAndWait();
@@ -1655,7 +1651,6 @@ async function main() {
     await client.eval(`document.querySelector('.jg-modal-head .jg-close-btn').click()`);
     await sleep(120);
 
-    // S4-T5 level select progression, total score, minimap preview
     await client.setViewport(1024, 768, false);
     await client.eval(`localStorage.clear()`);
     await reloadAndWait();
@@ -1748,7 +1743,6 @@ async function main() {
     assert(s4lsBack, 'S4-T5 hats close did not return to level select');
     console.log('✓ S4-T5 pagination arrows + hats-from-level-select returns to level select');
 
-    // S4-T6 skip tokens, refund, ending screen (phone size)
     await client.setViewport(852, 393, true);
     await client.eval(`localStorage.clear()`);
     await reloadAndWait();
@@ -1845,7 +1839,6 @@ async function main() {
     assert(s4secondBeat.victory && !s4secondBeat.ending, `S4-T6 subsequent l45 beat must show normal victory: ${JSON.stringify(s4secondBeat)}`);
     console.log('✓ S4-T6 subsequent l45 beat shows normal victory only:', s4secondBeat);
 
-    // S4 fix-round regressions: story pollution, boot deep-link gating, skip/load race
     async function navigateAndWait(url) {
       await client.send('Page.navigate', { url });
       await sleep(300);
