@@ -11,6 +11,7 @@ import { AssetRegistry } from './render/textures';
 import { WorldRenderer } from './render/worldRenderer';
 import { HudController } from './ui/hud';
 import { InputController } from './ui/inputController';
+import { TutorialController } from './ui/tutorialController';
 import './ui/styles.css';
 
 const buildingsConfig = buildingsRaw as BuildingsConfigMap;
@@ -120,6 +121,13 @@ async function boot(): Promise<void> {
   }
 
   let hud!: HudController;
+  let tutorial: TutorialController | undefined;
+  let flowScreen: 'title' | 'story' | 'levels' | 'game' = 'game';
+  let storyPhase: 'none' | 'cards' | 'demo' | 'after' = 'none';
+  let storyTimer: number | null = null;
+  let storyStarting = false;
+  const STORY_CARD_MS = 2600;
+  const STORY_DEMO_SECONDS = 12.3;
   const input = new InputController(app.canvas, renderer, {
     onSelectionChanged: (_selectedIds, radialTarget, peekTarget) => {
       if (input.lastInputMode === 'touch') {
@@ -148,8 +156,12 @@ async function boot(): Promise<void> {
     onTapPulse: (x, y, color) => {
       renderer.spawnTouchPulse(x, y, color);
     },
-    onUserGesture: () => audio.unlock(),
+    onUserGesture: () => {
+      audio.unlock();
+      if (flowScreen === 'title') audio.startMusic('menu');
+    },
     onInvalidDispatch: () => audio.play('error', 0.5),
+    onDispatch: (_sourceIds, targetId, fraction) => tutorial?.onDispatch(targetId, fraction),
     isModalOpen: () => hud?.isModalOpen() ?? false,
     onEscapeModal: () => hud?.closeTopModal() ?? false,
   });
@@ -196,6 +208,14 @@ async function boot(): Promise<void> {
     onButtonSound: () => audio.play('btn_down', 0.4),
     onButtonHoverSound: () => audio.play('btn_over', 0.35),
     onScrollSound: (dir) => audio.play(dir === 'left' ? 'scroll_left' : 'scroll_right', 0.5),
+    onSkipTutorial: () => tutorial?.skip(),
+    onTitlePlay: () => titlePlay(),
+    onReturnToTitle: () => returnToTitle(),
+    onSkipStory: () => skipStory(),
+  });
+
+  tutorial = new TutorialController(hud, input, {
+    onGoodSound: () => audio.play('good', 0.7),
   });
 
   hud.attachSave(save);
@@ -207,12 +227,12 @@ async function boot(): Promise<void> {
     save.setHat(hat);
     hud.setCurrentHat(hat);
     if (sim) {
-      sim.setPlayerHat(hat);
+      sim.setPlayerHat(tutorial?.isActive() ? '' : hat);
     }
   }
 
   function togglePause(): void {
-    if (loading || restartConfirmOpen) return;
+    if (loading || restartConfirmOpen || flowScreen === 'story' || flowScreen === 'title') return;
     paused = !paused;
     hud.setPaused(paused);
   }
@@ -261,9 +281,108 @@ async function boot(): Promise<void> {
     }
   }
 
-  async function loadLevel(levelId: string): Promise<void> {
+  function clearStoryTimer(): void {
+    if (storyTimer !== null) {
+      window.clearTimeout(storyTimer);
+      storyTimer = null;
+    }
+  }
+
+  function finishStoryToLevels(): void {
+    clearStoryTimer();
+    storyPhase = 'none';
+    flowScreen = 'levels';
+    input.setStoryDemoGate(false);
+    if (sim && sim.level.id === 'story') sim.storyDemo = false;
+    hud.hideStory();
+    paused = true;
+    audio.resetLevelAudio();
+    hud.openLevelsFromTitle();
+  }
+
+  function skipStory(): void {
+    if (flowScreen !== 'story') return;
+    finishStoryToLevels();
+  }
+
+  function scheduleStoryCard(index: number): void {
+    clearStoryTimer();
+    storyTimer = window.setTimeout(() => {
+      storyTimer = null;
+      if (flowScreen !== 'story' || storyPhase !== 'cards') return;
+      if (index < 3) {
+        hud.showStoryCard((index + 1) as 1 | 2 | 3);
+        scheduleStoryCard(index + 1);
+      } else {
+        hud.showStoryDemo();
+        storyPhase = 'demo';
+        paused = false;
+      }
+    }, STORY_CARD_MS);
+  }
+
+  function checkStoryPhase(): void {
+    if (flowScreen !== 'story' || storyPhase !== 'demo' || !sim) return;
+    if (sim.elapsedTime < STORY_DEMO_SECONDS) return;
+    storyPhase = 'after';
+    paused = true;
+    hud.showStoryCard('after');
+    clearStoryTimer();
+    storyTimer = window.setTimeout(() => {
+      storyTimer = null;
+      if (flowScreen === 'story' && storyPhase === 'after') finishStoryToLevels();
+    }, STORY_CARD_MS);
+  }
+
+  async function startStory(): Promise<void> {
+    save.setStorySeen(true);
+    flowScreen = 'story';
+    storyPhase = 'cards';
+    storyStarting = true;
+    try {
+      await loadLevel('story');
+    } finally {
+      storyStarting = false;
+    }
+    if (flowScreen !== 'story') return;
+    sim.storyDemo = true;
+    input.setStoryDemoGate(true);
+    paused = true;
+    hud.showStoryCard(0);
+    scheduleStoryCard(0);
+  }
+
+  function titlePlay(): void {
+    if (flowScreen !== 'title') return;
+    hud.hideTitle();
+    if (!save.state.storySeen) {
+      void startStory();
+    } else {
+      flowScreen = 'levels';
+      paused = true;
+      hud.openLevelsFromTitle();
+    }
+  }
+
+  function returnToTitle(): void {
+    flowScreen = 'title';
+    storyPhase = 'none';
+    paused = true;
+    hud.showTitle();
+    audio.startMusic('menu');
+  }
+
+  async function loadLevel(levelId: string, opts?: { keepTitleBackdrop?: boolean }): Promise<void> {
     loading = true;
     try {
+      if (!storyStarting) {
+        clearStoryTimer();
+        storyPhase = 'none';
+        input.setStoryDemoGate(false);
+        hud.hideStory();
+        hud.hideTitle();
+        flowScreen = opts?.keepTitleBackdrop && flowScreen === 'title' ? 'title' : 'game';
+      }
       const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
       paused = false;
       restartConfirmOpen = false;
@@ -275,9 +394,12 @@ async function boot(): Promise<void> {
       renderer.resize(window.innerWidth, window.innerHeight);
       input.setSimulation(sim);
       hud.attachSimulation(sim);
+      tutorial?.attach(sim);
       hud.setPaused(false);
       hud.setSpeed(speed);
-      audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
+      if (flowScreen !== 'title') {
+        audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
+      }
     } finally {
       loading = false;
     }
@@ -296,7 +418,13 @@ async function boot(): Promise<void> {
         ? initialParam
         : save.firstUncompleted()
       : 'l1';
-  await loadLevel(bootLevel);
+  const hasDeepLink = Boolean(initialParam && levels.some((l) => l.id === initialParam));
+  flowScreen = hasDeepLink ? 'game' : 'title';
+  await loadLevel(bootLevel, { keepTitleBackdrop: true });
+  if (!hasDeepLink) {
+    paused = true;
+    hud.showTitle();
+  }
 
   // Optional live FPS / JS frame-time telemetry (?fps=1 or window.__jellygo.getPerfStats())
   const PERF_WINDOW = 120;
@@ -371,13 +499,16 @@ async function boot(): Promise<void> {
       processAchievements();
       processLevelEnd();
       if (sim.events.length > 0) {
+        tutorial?.observeEvents(sim.events);
         for (const ev of sim.events) {
           audio.handleSimEvent(ev);
         }
         renderer.processEvents(sim.events);
         sim.events.length = 0;
       }
+      checkStoryPhase();
     }
+    tutorial?.update();
     audio.setMusicPaused(paused || restartConfirmOpen);
     audio.update(sim, paused || restartConfirmOpen);
     renderer.update(rawDt, input.getPreviewState());
@@ -409,6 +540,14 @@ async function boot(): Promise<void> {
     getSim: () => sim,
     getAudio: () => audio.getDebugState(),
     getInput: () => input,
+    getTutorial: () => tutorial,
+    getFlowState: () => ({
+      screen: flowScreen,
+      storyPhase,
+      storySeen: save.state.storySeen,
+      elapsed: sim?.elapsedTime ?? 0,
+      storyDemo: sim?.storyDemo ?? false,
+    }),
     getRenderer: () => renderer,
     getPerfStats,
     resetPerfStats: () => {
@@ -427,9 +566,12 @@ async function boot(): Promise<void> {
         processAchievements();
         processLevelEnd();
         if (sim.events.length > 0) {
+          tutorial?.observeEvents(sim.events);
           renderer.processEvents(sim.events);
           sim.events.length = 0;
         }
+        tutorial?.update();
+        checkStoryPhase();
         renderAccum += dt;
         if (renderAccum >= dt * 4 || i === n - 1) {
           renderer.update(renderAccum, input.getPreviewState());
