@@ -7,7 +7,7 @@
         "id": "select-building",
         "textMouse": "select your building",
         "textTouch": "tap your building",
-        "trigger": "selected:first-blue-producer",
+        "trigger": "selected-or-chained:first-blue-producer",
         "highlight": "first-blue-producer",
         "lockSelection": true,
         "completeSound": "good"
