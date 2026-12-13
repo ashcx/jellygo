@@ -19,6 +19,7 @@ export interface InputCallbacks {
   onTapPulse: (x: number, y: number, color: number) => void;
   onUserGesture: () => void;
   onInvalidDispatch: () => void;
+  onDispatch?: (sourceIds: string[], targetId: string, fraction: number) => void;
   isModalOpen: () => boolean;
   onEscapeModal: () => boolean;
 }
@@ -64,6 +65,8 @@ export class InputController {
   public peekTargetId: string | null = null;
   public sendFraction = 0.5;
   public momentaryFull = false;
+  private tutorialLockActive = false;
+  private tutorialLockId: string | null = null;
 
   private activePointerId: number | null = null;
   private dragKind: 'none' | 'chain' | 'marquee' = 'none';
@@ -98,6 +101,30 @@ export class InputController {
   public setSimulation(sim: GameSimulation): void {
     this.sim = sim;
     this.resetState();
+  }
+
+  public setTutorialLock(active: boolean, buildingId: string | null): void {
+    this.tutorialLockActive = active;
+    this.tutorialLockId = buildingId;
+  }
+
+  public getTutorialLock(): { active: boolean; buildingId: string | null } {
+    return { active: this.tutorialLockActive, buildingId: this.tutorialLockId };
+  }
+
+  public getHoveredBuilding(): BuildingEntity | null {
+    return this.hoveredBuilding;
+  }
+
+  private storyGate = false;
+
+  public setStoryDemoGate(on: boolean): void {
+    this.storyGate = on;
+    if (on) this.resetState();
+  }
+
+  private tutorialAllows(hit: BuildingEntity): boolean {
+    return !this.tutorialLockActive || hit.id === this.tutorialLockId;
   }
 
   private getPeekTarget(): BuildingEntity | null {
@@ -265,6 +292,7 @@ export class InputController {
     this.callbacks.onUserGesture();
     this.detectInputMode(e);
     if (this.callbacks.isModalOpen()) return;
+    if (this.storyGate) return;
 
     this.activePointerId = e.pointerId;
     const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
@@ -277,7 +305,7 @@ export class InputController {
     this.hoveredBuilding = hit;
 
     // 1. Shift+click on desktop toggles building in selection
-    if (e.shiftKey && hit && hit.owner === 'blue') {
+    if (e.shiftKey && hit && hit.owner === 'blue' && this.tutorialAllows(hit)) {
       this.radialTargetId = null;
       this.peekTargetId = null;
       if (this.selectedIds.includes(hit.id)) {
@@ -292,6 +320,10 @@ export class InputController {
 
     // 2. Starting on a friendly blue building begins unified chain-drag (or tap)
     if (hit && hit.owner === 'blue') {
+      if (!this.tutorialAllows(hit)) {
+        this.activePointerId = null;
+        return;
+      }
       this.peekTargetId = null;
       this.dragKind = 'chain';
       this.chainIds = [hit.id];
@@ -327,6 +359,10 @@ export class InputController {
     }
 
     // 4. Starting on empty space -> marquee selection drag (or tap to clear)
+    if (this.tutorialLockActive) {
+      this.activePointerId = null;
+      return;
+    }
     this.peekTargetId = null;
     this.dragKind = 'marquee';
     this.chainIds = [];
@@ -523,6 +559,7 @@ export class InputController {
         frac < 1
           ? { sourceIds: actuallySentFrom, targetId: target.id, time: performance.now() }
           : null;
+      this.callbacks.onDispatch?.(actuallySentFrom, target.id, frac);
       this.clearSelection();
     }
   }
@@ -537,6 +574,7 @@ export class InputController {
     }
     if (sent > 0) {
       this.callbacks.onTapPulse(target.x, target.y, 0xfacc15);
+      this.callbacks.onDispatch?.(sourceIds, target.id, 1);
     }
     this.clearSelection();
   }
@@ -557,6 +595,7 @@ export class InputController {
       return;
     }
     if (this.callbacks.isModalOpen()) return;
+    if (this.storyGate) return;
     if (e.code === 'Space') {
       e.preventDefault();
       this.selectAllProducers();

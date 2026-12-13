@@ -1,0 +1,336 @@
+import tutorialsRaw from '../data/tutorials.json';
+import type { GameSimulation } from '../game/simulation';
+import type { BuildingEntity, SimEvent } from '../game/types';
+import type { HudController } from './hud';
+import type { InputController } from './inputController';
+
+export interface TutorialStep {
+  id: string;
+  textMouse: string;
+  textTouch: string;
+  trigger: string;
+  highlight: string | null;
+  lockSelection: boolean;
+  stripFrame?: number;
+  completeSound?: string;
+}
+
+export interface TutorialLevel {
+  stripMouse: string[];
+  stripTouch: string[];
+  steps: TutorialStep[];
+}
+
+const TUTORIALS = tutorialsRaw as Record<string, TutorialLevel>;
+const GOOD_BUBBLE_MS = 800;
+
+export class TutorialController {
+  private sim: GameSimulation | null = null;
+  private stepIndex = 0;
+  private stripFrame = 0;
+  private finished = false;
+  private skipped = false;
+  private initialType = new Map<string, string>();
+  private initialOwner = new Map<string, string>();
+  private levelAtStepEnter = new Map<string, number>();
+  private enemyFortFired = false;
+  private weaponsFired = new Set<string>();
+  private lastDispatch: { targetId: string; fraction: number } | null = null;
+  private goodUntil = 0;
+  private goodTarget: BuildingEntity | null = null;
+
+  constructor(
+    private readonly hud: HudController,
+    private readonly input: InputController,
+    private readonly cb: { onGoodSound: () => void },
+  ) {}
+
+  public attach(sim: GameSimulation): void {
+    this.sim = sim;
+    this.stepIndex = 0;
+    this.stripFrame = 0;
+    this.finished = false;
+    this.skipped = false;
+    this.levelAtStepEnter.clear();
+    this.enemyFortFired = false;
+    this.weaponsFired.clear();
+    this.lastDispatch = null;
+    this.goodUntil = 0;
+    this.goodTarget = null;
+    this.initialType.clear();
+    this.initialOwner.clear();
+    for (const def of sim.level.buildings) {
+      this.initialType.set(def.id, def.type);
+      this.initialOwner.set(def.id, def.owner);
+    }
+    if (!TUTORIALS[sim.level.id]) {
+      this.input.setTutorialLock(false, null);
+      this.hud.hideTutorial();
+      return;
+    }
+    sim.setPlayerHat('');
+    this.captureBaselines();
+    this.update();
+  }
+
+  public isActive(): boolean {
+    return Boolean(this.sim && TUTORIALS[this.sim.level.id] && !this.finished && !this.skipped);
+  }
+
+  public skip(): void {
+    if (!this.isActive()) return;
+    this.skipped = true;
+    this.input.setTutorialLock(false, null);
+    this.hud.hideTutorial();
+  }
+
+  public observeEvents(events: SimEvent[]): void {
+    for (const ev of events) {
+      if (ev.type === 'fort_shoot' && ev.owner && ev.owner !== 'blue' && ev.owner !== 'neutral') {
+        this.enemyFortFired = true;
+      }
+      if (ev.type === 'weapon_fired' && ev.owner === 'blue' && ev.weapon) {
+        this.weaponsFired.add(ev.weapon);
+      }
+    }
+  }
+
+  public onDispatch(targetId: string, fraction: number): void {
+    this.lastDispatch = { targetId, fraction };
+  }
+
+  public update(): void {
+    const sim = this.sim;
+    if (!sim || !this.isActive()) return;
+    const def = TUTORIALS[sim.level.id];
+
+    let guard = 0;
+    while (this.stepIndex < def.steps.length && guard++ < 12) {
+      const step = def.steps[this.stepIndex];
+      if (!this.triggerTrue(step.trigger)) break;
+      this.completeStep(step);
+      if (!this.isActive()) return;
+    }
+
+    const step = def.steps[this.stepIndex];
+    if (!step) return;
+    const highlight = step.highlight ? this.resolveHighlight(step.highlight) : null;
+    this.input.setTutorialLock(step.lockSelection, highlight?.id ?? null);
+
+    const touch = this.input.lastInputMode === 'touch';
+    const stripArr = touch ? def.stripTouch : def.stripMouse;
+    const stripText = stripArr.length > 0 ? stripArr[Math.min(this.stripFrame, stripArr.length - 1)] : null;
+    this.hud.showTutorialStrip(stripText);
+
+    if (performance.now() < this.goodUntil) {
+      this.hud.setTutorialBubble('Good!', this.goodTarget ?? highlight);
+    } else {
+      this.hud.setTutorialBubble(touch ? step.textTouch : step.textMouse, highlight);
+    }
+  }
+
+  public debugState(): {
+    active: boolean;
+    stepId: string | null;
+    stepIndex: number;
+    finished: boolean;
+    skipped: boolean;
+    lock: { active: boolean; buildingId: string | null };
+    highlightId: string | null;
+    stripText: string | null;
+    bubbleText: string;
+  } {
+    const sim = this.sim;
+    const def = sim ? TUTORIALS[sim.level.id] : undefined;
+    const step = def && this.stepIndex < def.steps.length ? def.steps[this.stepIndex] : undefined;
+    const touch = this.input.lastInputMode === 'touch';
+    const stripArr = def ? (touch ? def.stripTouch : def.stripMouse) : [];
+    return {
+      active: this.isActive(),
+      stepId: step?.id ?? null,
+      stepIndex: this.stepIndex,
+      finished: this.finished,
+      skipped: this.skipped,
+      lock: this.input.getTutorialLock(),
+      highlightId: step?.highlight ? (this.resolveHighlight(step.highlight)?.id ?? null) : null,
+      stripText:
+        stripArr.length > 0 ? (stripArr[Math.min(this.stripFrame, stripArr.length - 1)] ?? null) : null,
+      bubbleText: step ? (touch ? step.textTouch : step.textMouse) : '',
+    };
+  }
+
+  private completeStep(step: TutorialStep): void {
+    if (step.completeSound === 'good') {
+      this.cb.onGoodSound();
+      this.goodTarget = step.highlight ? this.resolveHighlight(step.highlight) : null;
+      this.goodUntil = performance.now() + GOOD_BUBBLE_MS;
+    }
+    this.stepIndex += 1;
+    this.lastDispatch = null;
+    const sim = this.sim;
+    const def = sim ? TUTORIALS[sim.level.id] : undefined;
+    if (!def || this.stepIndex >= def.steps.length) {
+      this.finished = true;
+      this.input.setTutorialLock(false, null);
+      this.hud.hideTutorial();
+      return;
+    }
+    const next = def.steps[this.stepIndex];
+    if (next.stripFrame !== undefined) this.stripFrame = next.stripFrame;
+    this.captureBaselines();
+  }
+
+  private captureBaselines(): void {
+    const sim = this.sim;
+    if (!sim) return;
+    const def = TUTORIALS[sim.level.id];
+    const step = def?.steps[this.stepIndex];
+    this.levelAtStepEnter.clear();
+    if (!step) return;
+    const hl = step.highlight ? this.resolveHighlight(step.highlight) : null;
+    if (hl) this.levelAtStepEnter.set(hl.id, hl.level);
+  }
+
+  private buildings(): BuildingEntity[] {
+    return this.sim?.buildings ?? [];
+  }
+
+  private resolveHighlight(name: string): BuildingEntity | null {
+    const bs = this.buildings();
+    const blue = bs.filter((b) => b.owner === 'blue');
+    const red = bs.filter((b) => b.owner === 'red');
+    const firstBlueProducer = blue.find((b) => b.type === 'house' || b.type === 'barracks') ?? blue[0] ?? null;
+    const firstBlueLab = blue.find((b) => b.type === 'lab') ?? null;
+    switch (name) {
+      case 'first-blue-producer':
+        return firstBlueProducer;
+      case 'first-enemy':
+        return red[0] ?? bs.find((b) => b.owner !== 'blue' && b.owner !== 'neutral') ?? null;
+      case 'first-blue-lab':
+        return firstBlueLab;
+      case 'first-enemy-fort':
+        return red.find((b) => b.type === 'fort') ?? null;
+      case 'nearest-neutral': {
+        if (!firstBlueProducer) return null;
+        let best: BuildingEntity | null = null;
+        let bestD = Number.POSITIVE_INFINITY;
+        for (const b of bs) {
+          if (b.owner !== 'neutral') continue;
+          const d = Math.hypot(b.x - firstBlueProducer.x, b.y - firstBlueProducer.y);
+          if (d < bestD) {
+            bestD = d;
+            best = b;
+          }
+        }
+        return best;
+      }
+      case 'nearest-enemy-fort': {
+        if (!firstBlueLab) return null;
+        let best: BuildingEntity | null = null;
+        let bestD = Number.POSITIVE_INFINITY;
+        for (const b of red) {
+          if (b.type !== 'fort') continue;
+          const d = Math.hypot(b.x - firstBlueLab.x, b.y - firstBlueLab.y);
+          if (d < bestD) {
+            bestD = d;
+            best = b;
+          }
+        }
+        return best;
+      }
+      case 'strongest-enemy': {
+        let best: BuildingEntity | null = null;
+        for (const b of red) {
+          if (!best || b.n > best.n) best = b;
+        }
+        return best;
+      }
+      case 'first-upgradable-blue':
+        return blue.find((b) => this.sim?.canUpgrade(b)) ?? firstBlueProducer;
+      default: {
+        const m = /^house-position-(\d+)$/.exec(name);
+        if (m) return blue[Number(m[1])] ?? null;
+        return null;
+      }
+    }
+  }
+
+  private triggerTrue(expr: string): boolean {
+    const sim = this.sim;
+    if (!sim) return false;
+    const [name, arg, arg2] = expr.split(':');
+    const hl = arg ? this.resolveHighlight(arg) : null;
+    switch (name) {
+      case 'selected':
+        return Boolean(hl && this.input.selectedIds.includes(hl.id));
+      case 'selected-or-chained':
+        return Boolean(
+          hl &&
+            (this.input.selectedIds.includes(hl.id) || this.input.getPreviewState().chainIds.includes(hl.id)),
+        );
+      case 'sent-to':
+        return Boolean(hl && this.lastDispatch && this.lastDispatch.targetId === hl.id);
+      case 'sent-full-to-enemy': {
+        if (!this.lastDispatch || this.lastDispatch.fraction < 1) return false;
+        const target = sim.buildingMap.get(this.lastDispatch.targetId);
+        return Boolean(target && target.owner !== 'blue');
+      }
+      case 'captured-neutral':
+        return this.buildings().some((b) => this.initialOwner.get(b.id) === 'neutral' && b.owner === 'blue');
+      case 'any-blue-has-jellies':
+        return this.buildings().some((b) => b.owner === 'blue' && b.n > 0);
+      case 'selected-all-producers': {
+        const producers = this.buildings().filter(
+          (b) => b.owner === 'blue' && (b.type === 'house' || b.type === 'barracks') && !sim.isBusy(b),
+        );
+        return producers.length > 0 && producers.every((b) => this.input.selectedIds.includes(b.id));
+      }
+      case 'has-upgradable':
+        return Boolean(hl && sim.canUpgrade(hl));
+      case 'upgraded': {
+        if (arg === 'any-blue') return sim.upgrades > 0;
+        if (!hl) return false;
+        const base = this.levelAtStepEnter.get(hl.id);
+        return base !== undefined && hl.level > base;
+      }
+      case 'blue-jelly-sum-greater-than-enemy': {
+        let blueSum = 0;
+        let redSum = 0;
+        for (const b of this.buildings()) {
+          if (b.owner === 'blue') blueSum += b.n;
+          else if (b.owner === 'red') redSum += b.n;
+        }
+        return blueSum > redSum;
+      }
+      case 'enemy-fort-fired':
+        return this.enemyFortFired;
+      case 'lab-hover-or-selected':
+        return Boolean(
+          hl &&
+            (this.input.selectedIds.includes(hl.id) || this.input.getHoveredBuilding()?.id === hl.id),
+        );
+      case 'lab-charging':
+        return hl?.labState === 'charging';
+      case 'lab-loaded':
+        return hl?.labState === 'loaded';
+      case 'lab-jellies-at-least':
+        return Boolean(hl && hl.n >= Number(arg2));
+      case 'lab-level-at-least':
+        return Boolean(hl && hl.level >= Number(arg2));
+      case 'weapon-used':
+        return this.weaponsFired.has(arg);
+      case 'transformed':
+        return this.buildings().some(
+          (b) => this.initialType.get(b.id) === 'house' && this.initialOwner.get(b.id) === 'blue' && b.type === arg,
+        );
+      case 'no-empty-blue-buildings': {
+        const blue = this.buildings().filter((b) => b.owner === 'blue');
+        return blue.length > 0 && blue.every((b) => b.n > 0.01);
+      }
+      case 'level-complete':
+        return sim.status !== 'playing';
+      default:
+        return false;
+    }
+  }
+}
