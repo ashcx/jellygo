@@ -125,6 +125,7 @@ async function boot(): Promise<void> {
   let tutorial: TutorialController | undefined;
   let flowScreen: 'title' | 'story' | 'levels' | 'game' = 'game';
   let storyPhase: 'none' | 'cards' | 'demo' | 'after' = 'none';
+  let storyCardIndex = 0;
   let storyTimer: number | null = null;
   let storyStarting = false;
   const STORY_CARD_MS = 2600;
@@ -222,6 +223,7 @@ async function boot(): Promise<void> {
     onTitlePlay: () => titlePlay(),
     onReturnToTitle: () => returnToTitle(),
     onSkipStory: () => skipStory(),
+    onStoryNext: () => advanceStory(),
     onResultTick: () => audio.play('result_tick', 0.5),
     onStarChime: () => audio.play('good', 0.7),
     onQualityChange: (q) => applyQuality(q, true),
@@ -338,16 +340,31 @@ async function boot(): Promise<void> {
     storyTimer = window.setTimeout(() => {
       storyTimer = null;
       if (flowScreen !== 'story' || storyPhase !== 'cards') return;
-      if (index < 4) {
-        hud.showStoryCard((index + 1) as 1 | 2 | 3 | 4);
-        scheduleStoryCard(index + 1);
-      } else {
-        hud.showStoryDemo();
-        storyPhase = 'demo';
-        paused = false;
-      }
+      advanceStory();
     }, STORY_CARD_MS);
+    storyCardIndex = index;
   }
+
+  function advanceStory(): void {
+    if (flowScreen !== 'story' || storyPhase !== 'cards') return;
+    clearStoryTimer();
+    if (storyCardIndex < 3) {
+      storyCardIndex += 1;
+      hud.showStoryCard(storyCardIndex as 1 | 2 | 3);
+      scheduleStoryCard(storyCardIndex);
+    } else {
+      hud.showStoryDemo();
+      storyPhase = 'demo';
+      paused = false;
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (flowScreen === 'story' && storyPhase === 'cards' && (e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      advanceStory();
+    }
+  });
 
   function checkStoryPhase(): void {
     if (flowScreen !== 'story' || storyPhase !== 'demo' || !sim) return;

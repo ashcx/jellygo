@@ -1662,18 +1662,16 @@
   z-index: 40;
   inset: 0;
   pointer-events: auto;
-  background: linear-gradient(180deg, #6fc3f2 0%, #a8dcff 42%, #8fd07a 72%, #5da33a 100%);
+  background: #79b5e0 url('./assets/ui/menu-screen.jpg') center / cover no-repeat;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
 }
 
 .jg-title-frame {
   position: relative;
-  width: min(100%, calc((100dvh - 24px) * 937 / 684));
+  width: min(100vw, calc(100dvh * 937 / 684));
   aspect-ratio: 937 / 684;
-  box-shadow: 0 10px 40px rgba(10, 30, 60, 0.35);
 }
 
 .jg-title-bg {
@@ -1716,18 +1714,31 @@
 }
 
 .jg-title-audio {
-  top: 84%;
-  width: 3.1%;
-  height: 4.5%;
-  border-radius: 6px;
+  top: auto;
+  bottom: 10px;
+  width: 54px;
+  height: 44px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  background: linear-gradient(180deg, #8a5a33 0%, #6e4423 100%);
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 3px 8px rgba(20, 10, 40, 0.45);
+}
+
+.jg-title-audio:hover {
+  filter: brightness(1.15);
 }
 
 .jg-title-audio[data-k='sfx'] {
-  left: 50.4%;
+  left: 50.2%;
 }
 
 .jg-title-audio[data-k='music'] {
-  left: 54.7%;
+  left: calc(50.2% + 62px);
 }
 
 .jg-title-audio.off::after {
@@ -1740,23 +1751,6 @@
   background: #ff5252;
   border-radius: 2px;
   transform: rotate(-24deg);
-}
-
-.jg-title-hats-btn {
-  position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  z-index: 3;
-  font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: 14px;
-  color: #ffffff;
-  background: linear-gradient(180deg, #9b5de5 0%, #6d3fd4 55%, #5327a8 100%);
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  border-radius: 10px;
-  padding: 7px 16px;
-  cursor: pointer;
-  text-shadow: 0 1px 2px rgba(30, 5, 70, 0.7);
-  box-shadow: 0 4px 10px rgba(20, 10, 60, 0.4);
 }
 
 .jg-credits-panel {
@@ -1772,32 +1766,57 @@
 .jg-credits-frame {
   position: relative;
   width: min(94vw, calc(86dvh * 344 / 281));
-  aspect-ratio: 344 / 281;
+  background: linear-gradient(180deg, rgba(96, 61, 168, 0.97), rgba(43, 21, 94, 0.98));
+  border: 3px solid #ffffff;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.34),
+    0 14px 36px rgba(6, 5, 24, 0.6);
 }
 
-.jg-credits-frame img {
+.jg-credits-frame > img {
   width: 100%;
-  height: 100%;
   display: block;
 }
 
+.jg-credits-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px 12px;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.jg-credits-link {
+  color: #7dd3fc;
+}
+
+.jg-credits-link:hover {
+  color: #bae6fd;
+}
+
 .jg-credits-close {
-  position: absolute;
-  left: 60%;
-  top: 76%;
-  width: 29%;
-  height: 16%;
-  background: transparent;
-  border: 0;
-  color: transparent;
-  font-size: 0;
+  flex: none;
+  min-width: 84px;
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  background: linear-gradient(180deg, #34a8ff 0%, #0071e1 100%);
+  color: #ffffff;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: 14px;
   cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
 .jg-credits-close:hover,
 .jg-credits-close:focus-visible {
-  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.5);
-  border-radius: 8px;
+  filter: brightness(1.12);
   outline: none;
 }
 
@@ -1824,6 +1843,9 @@
   inset: 0;
   background: #05060f;
   pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .jg-story-screen.demo {
@@ -1832,10 +1854,13 @@
 }
 
 .jg-story-card {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  width: min(100vw, calc(100dvh * 4 / 3));
+  aspect-ratio: 4 / 3;
   background-repeat: no-repeat;
   background-position: center;
+  background-size: contain;
+  cursor: pointer;
 }
 
 .jg-story-skip {
@@ -1875,10 +1900,6 @@
   }
   .jg-tutorial-professor {
     height: 114px;
-  }
-  .jg-title-hats-btn {
-    font-size: 12px;
-    padding: 5px 12px;
   }
 }
 
