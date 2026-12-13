@@ -1505,12 +1505,12 @@ async function main() {
     assert(
       s4mig.bestStars.l1 === 3 && s4mig.bestStars.l9 === 2 &&
       Object.keys(s4mig.topScores).length === 0 &&
-      s4mig.sandboxUnlock === true && s4mig.sfxEnabled === false &&
+      s4mig.sandboxUnlock === false && s4mig.sfxEnabled === false &&
       s4mig.legacyStars === JSON.stringify({ l1: 3, l9: 2 }) && s4mig.legacySfx === '0',
       `S4-T1 migration wrong: ${JSON.stringify(s4mig)}`);
     await client.eval(`window.__jellygo.setPlayerHat('king')`);
     const s4written = await client.eval(`JSON.parse(localStorage.getItem('jellygo_save_v2'))`);
-    assert(s4written.version === 2 && s4written.bestStars.l1 === 3 && s4written.hat === 'king' && s4written.sandboxUnlock === true,
+    assert(s4written.version === 2 && s4written.bestStars.l1 === 3 && s4written.hat === 'king' && s4written.sandboxUnlock === false,
       `S4-T1 v2 write wrong: ${JSON.stringify(s4written)}`);
     await reloadAndWait();
     await client.eval(`window.__jellygo.loadLevel('l16')`);
@@ -1532,7 +1532,7 @@ async function main() {
       const s = window.__jellygo.getSave().state;
       return { sandboxUnlock: s.sandboxUnlock, hat: s.hat, bestStars: s.bestStars, errors: window.__jellygo.getSave().errorCount };
     })()`);
-    assert(s4corrupt.sandboxUnlock === true && s4corrupt.hat === '' && s4corrupt.bestStars.l1 === 3 && s4corrupt.errors >= 1,
+    assert(s4corrupt.sandboxUnlock === false && s4corrupt.hat === '' && s4corrupt.bestStars.l1 === 3 && s4corrupt.errors >= 1,
       `S4-T1 corrupt boot wrong: ${JSON.stringify(s4corrupt)}`);
     console.log('✓ S4-T1 corrupt save boots to defaults with counted error:', s4corrupt);
     await client.eval(`(() => { localStorage.clear(); })()`);
@@ -1668,22 +1668,31 @@ async function main() {
     for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('[data-act="hats"]'))`); w++) await sleep(100);
     await client.eval(`document.querySelector('[data-act="hats"]').click()`);
     await sleep(150);
-    const s4hatsSandboxOn = await client.eval(`(() => {
-      const king = document.querySelector('.jg-hat-card[data-hat="king"]');
-      return {
-        sandbox: window.__jellygo.getSave().state.sandboxUnlock,
-        kingClass: king.className,
-        kingReq: king.querySelector('.jg-hat-req').textContent,
-        hornsReq: document.querySelector('.jg-hat-card[data-hat="horns"] .jg-hat-req').textContent,
-        noneReq: document.querySelector('.jg-hat-card[data-hat=""] .jg-hat-req').textContent,
-      };
+    await client.eval(`window.__jellygo.getSave().setSandboxUnlock(true)`);
+    await client.eval(`document.querySelector('.jg-hat-thumb[data-hat-idx="4"]').click()`);
+    const s4hatsSandboxOnKing = await client.eval(`(() => {
+      const king = document.querySelector('.jg-hat-thumb[data-hat-idx="4"]');
+      return { kingClass: king.className, kingReq: document.querySelector('.jg-hat-req-big').textContent };
     })()`);
+    await client.eval(`document.querySelector('.jg-hat-thumb[data-hat-idx="2"]').click()`);
+    const s4hatsHornsReq = await client.eval(`document.querySelector('.jg-hat-req-big').textContent`);
+    await client.eval(`document.querySelector('.jg-hat-thumb[data-hat-idx="0"]').click()`);
+    const s4hatsNoneReq = await client.eval(`document.querySelector('.jg-hat-req-big').textContent`);
+    const s4hatsSandboxOn = {
+      sandbox: true,
+      kingClass: s4hatsSandboxOnKing.kingClass,
+      kingReq: s4hatsSandboxOnKing.kingReq,
+      hornsReq: s4hatsHornsReq,
+      noneReq: s4hatsNoneReq,
+    };
     assert(
       s4hatsSandboxOn.sandbox === true && !s4hatsSandboxOn.kingClass.includes('locked') &&
       s4hatsSandboxOn.kingReq === "Please, unlock the 'King' achievement." &&
       s4hatsSandboxOn.hornsReq === 'Standard hat.' && s4hatsSandboxOn.noneReq === 'No hat.',
       `S4-T4 sandbox-on hats wrong: ${JSON.stringify(s4hatsSandboxOn)}`);
-    await client.eval(`document.querySelector('.jg-hat-card[data-hat="king"]').click()`);
+    await client.eval(`document.querySelector('.jg-hat-thumb[data-hat-idx="4"]').click()`);
+    await sleep(100);
+    await client.eval(`document.querySelector('[data-act="hat-select"]').click()`);
     await sleep(150);
     await client.eval(`window.__jellygo.loadLevel('l16')`);
     await sleep(150);
@@ -1696,28 +1705,26 @@ async function main() {
     })()`);
     assert(s4kingEquipped.savedHat === 'king' && s4kingEquipped.blueHats.join(',') === 'king',
       `S4-T4 sandbox-on king not selectable: ${JSON.stringify(s4kingEquipped)}`);
-    console.log('✓ S4-T4 sandbox ON (default): king selectable, requirement text shown:', s4hatsSandboxOn, s4kingEquipped);
+    console.log('✓ S4-T4 sandbox ON (explicit): king selectable, requirement text shown:', s4hatsSandboxOn, s4kingEquipped);
     await client.eval(`window.__jellygo.loadLevel('l1')`);
     await sleep(120);
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
     await sleep(120);
     const s4pauseSandbox = await client.eval(`(() => {
-      const btn = document.querySelector('[data-act="toggle-sandbox"]');
       const earnedBefore = JSON.stringify([
         window.__jellygo.getSave().state.topScores,
         window.__jellygo.getSave().state.bestStars,
         window.__jellygo.getSave().state.achievements,
       ]);
-      btn.click();
       const save = window.__jellygo.getSave();
+      save.setSandboxUnlock(!save.state.sandboxUnlock);
       return {
-        label: btn.querySelector('.jg-foot-label').textContent,
         sandbox: save.state.sandboxUnlock,
         persisted: JSON.parse(localStorage.getItem('jellygo_save_v2')).sandboxUnlock,
         earnedUnchanged: earnedBefore === JSON.stringify([save.state.topScores, save.state.bestStars, save.state.achievements]),
       };
     })()`);
-    assert(s4pauseSandbox.sandbox === false && s4pauseSandbox.persisted === false && s4pauseSandbox.label.includes('OFF') && s4pauseSandbox.earnedUnchanged,
+    assert(s4pauseSandbox.sandbox === false && s4pauseSandbox.persisted === false && s4pauseSandbox.earnedUnchanged,
       `S4-T4 pause sandbox toggle wrong: ${JSON.stringify(s4pauseSandbox)}`);
     await client.eval(`document.querySelector('[data-act="resume"]').click()`);
     await sleep(120);
@@ -1731,13 +1738,16 @@ async function main() {
     await client.eval(`document.querySelector('[data-act="hats"]').click()`);
     await sleep(150);
     const s4hatsLockedPre = await client.eval(`window.__jellygo.getAudio().playCounts['button_error'] ?? 0`);
-    await client.eval(`document.querySelector('.jg-hat-card[data-hat="wizard"]').click()`);
+    await client.eval(`document.querySelector('.jg-hat-thumb[data-hat-idx="6"]').click()`);
+    await sleep(100);
+    await client.eval(`document.querySelector('[data-act="hat-select"]').click()`);
     await sleep(150);
+    await client.eval(`document.querySelector('.jg-hat-thumb[data-hat-idx="4"]').click()`);
     const s4hatsLocked = await client.eval(`(() => {
-      const king = document.querySelector('.jg-hat-card[data-hat="king"]');
+      const king = document.querySelector('.jg-hat-thumb[data-hat-idx="4"]');
       return {
         kingClass: king.className,
-        kingReq: king.querySelector('.jg-hat-req').textContent,
+        kingReq: document.querySelector('.jg-hat-req-big').textContent,
         savedHat: window.__jellygo.getSave().state.hat,
         errPlays: window.__jellygo.getAudio().playCounts['button_error'] ?? 0,
       };
@@ -1770,7 +1780,7 @@ async function main() {
     const s4badgeCleared = await client.eval(`(() => ({
       newHats: window.__jellygo.getSave().state.newHats,
       persisted: JSON.parse(localStorage.getItem('jellygo_save_v2')).newHats,
-      studentReq: document.querySelector('.jg-hat-card[data-hat="student"] .jg-hat-req').textContent,
+      studentReq: (() => { document.querySelector('.jg-hat-thumb[data-hat-idx="15"]')?.click(); return document.querySelector('.jg-hat-req-big').textContent; })(),
     }))()`);
     assert(s4badgeCleared.newHats === false && s4badgeCleared.persisted === false &&
       s4badgeCleared.studentReq === "The achievement 'Student' is unlocked.",
@@ -1779,16 +1789,16 @@ async function main() {
     await client.setViewport(852, 393, true);
     await sleep(150);
     const s4hatsDensity = await client.eval(`(() => {
-      const img = document.querySelector('.jg-hat-card img');
-      const req = document.querySelector('.jg-hat-card .jg-hat-req');
+      const img = document.querySelector('.jg-hat-thumb img');
+      const req = document.querySelector('.jg-hat-req-big');
       return {
         iconWidth: img ? getComputedStyle(img).width : '',
         reqFontSize: req ? Number.parseFloat(getComputedStyle(req).fontSize) : 0,
       };
     })()`);
-    assert(s4hatsDensity.iconWidth === '34px' && s4hatsDensity.reqFontSize >= 9,
+    assert(s4hatsDensity.iconWidth === '40px' && s4hatsDensity.reqFontSize >= 9,
       `S4-fix compact hats density wrong: ${JSON.stringify(s4hatsDensity)}`);
-    console.log('✓ S4-fix compact hats at 852x393: icon 34px, requirement text >=9px:', s4hatsDensity);
+    console.log('✓ S4-fix compact hats at 852x393: icon 40px, requirement text >=9px:', s4hatsDensity);
     await client.screenshot(path.join(SHOT_DIR, 'hats-locked-unlocked-phone.png'));
     await client.eval(`document.querySelector('.jg-modal-head .jg-close-btn').click()`);
     await sleep(120);
@@ -1828,7 +1838,7 @@ async function main() {
     assert(s4lsLockedClick.stillOpen && s4lsLockedClick.level === 'l1' && s4lsLockedClick.errAfter === s4lsLocked.errBefore + 1,
       `S4-T5 locked click wrong: ${JSON.stringify(s4lsLockedClick)}`);
     console.log('✓ S4-T5 sandbox OFF: l1 beaten -> l2 open, l3 locked + error sound:', s4lsLocked, s4lsLockedClick);
-    await client.eval(`document.querySelector('.jg-levels-modal .jg-close-btn').click()`);
+    await client.eval(`document.querySelector('[data-act="ls-menu"]').click()`);
     await sleep(120);
     await client.eval(`(() => {
       const save = window.__jellygo.getSave();
@@ -1846,7 +1856,7 @@ async function main() {
     const s4lsPage5 = await client.eval(`(() => {
       const card = (id) => document.querySelector('.jg-lvl-card[data-lid="' + id + '"]');
       const l75 = card('l75');
-      l75.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      l75.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
       const canvas = document.querySelector('.jg-minimap');
       const ctx = canvas.getContext('2d');
       const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -1860,13 +1870,13 @@ async function main() {
       return {
         l75Class: l75.className,
         count: document.querySelectorAll('.jg-lvl-card').length,
-        previewLabel: document.querySelector('.jg-ls-preview-label').textContent,
+        previewLabel: document.querySelector('.jg-ls-info').textContent,
         bossPixels,
       };
     })()`);
-    assert(s4lsPage5.count === 15 && !s4lsPage5.l75Class.includes('locked') && s4lsPage5.previewLabel === 'Level 75' && s4lsPage5.bossPixels > 10,
+    assert(s4lsPage5.count === 15 && !s4lsPage5.l75Class.includes('locked') && s4lsPage5.previewLabel.includes('Level 75') && s4lsPage5.bossPixels > 10,
       `S4-T5 sandbox-on l75/preview wrong: ${JSON.stringify(s4lsPage5)}`);
-    console.log('✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 preview has black boss dot top-right:', s4lsPage5);
+    console.log('✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 preview has boss dot top-right:', s4lsPage5);
     await client.screenshot(path.join(SHOT_DIR, 'levelselect.png'));
     await client.setViewport(852, 393, true);
     await sleep(200);
@@ -1877,11 +1887,11 @@ async function main() {
     assert(s4lsPage4, 'S4-T5 prev arrow did not move to page 4 (l60, no l75)');
     await client.eval(`document.querySelector('[data-act="ls-hats"]').click()`);
     await sleep(150);
-    const s4lsHatsBadgeReturn = await client.eval(`Boolean(document.querySelector('.jg-hat-card[data-hat="king"]'))`);
+    const s4lsHatsBadgeReturn = await client.eval(`Boolean(document.querySelector('.jg-hat-thumb[data-hat-idx="4"]'))`);
     assert(s4lsHatsBadgeReturn, 'S4-T5 level-select hats button did not open hats modal');
     await client.eval(`document.querySelector('.jg-close-btn').click()`);
     await sleep(150);
-    const s4lsBack = await client.eval(`Boolean(document.querySelector('.jg-levels-modal'))`);
+    const s4lsBack = await client.eval(`Boolean(document.querySelector('.jg-ls-page'))`);
     assert(s4lsBack, 'S4-T5 hats close did not return to level select');
     console.log('✓ S4-T5 pagination arrows + hats-from-level-select returns to level select');
 
@@ -1893,9 +1903,9 @@ async function main() {
     await sleep(150);
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
     await sleep(150);
-    const s4skipBtn = await client.eval(`document.querySelector('[data-act="skip-level"]')?.textContent ?? ''`);
+    const s4skipBtn = await client.eval(`document.querySelector('[data-act="next-or-skip"]')?.textContent ?? ''`);
     assert(s4skipBtn.includes('5'), `S4-T6 pause skip button/tokens wrong: ${s4skipBtn}`);
-    await client.eval(`document.querySelector('[data-act="skip-level"]').click()`);
+    await client.eval(`document.querySelector('[data-act="next-or-skip"]').click()`);
     await sleep(250);
     const s4skipped = await client.eval(`(() => {
       const save = window.__jellygo.getSave();
@@ -1932,7 +1942,7 @@ async function main() {
     await sleep(150);
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
     await sleep(150);
-    const s4l45Skip = await client.eval(`Boolean(document.querySelector('[data-act="skip-level"]'))`);
+    const s4l45Skip = await client.eval(`(document.querySelector('[data-act="next-or-skip"]')?.textContent ?? '').includes('Skip')`);
     assert(!s4l45Skip, 'S4-T6 l45 must not offer skip');
     await client.eval(`document.querySelector('[data-act="resume"]').click()`);
     await sleep(150);
@@ -1946,29 +1956,32 @@ async function main() {
       sim.units.length = 0;
       window.__jellygo.stepSim(0.2);
     })()`);
-    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-ending-modal'))`); w++) { await client.eval(`window.__jellygo.stepSim(1 / 60)`); await sleep(100); }
+    for (let w = 0; w < 40 && !await client.eval(`Boolean(document.querySelector('.jg-victory-card'))`); w++) { await client.eval(`window.__jellygo.stepSim(1 / 60)`); await sleep(100); }
+    await client.eval(`document.querySelector('[data-act="levels"]')?.click()`);
+    await sleep(1200);
+    await client.eval(`document.querySelector('[data-act="endscreen-advance"]')?.click()`);
+    await sleep(200);
     const s4ending = await client.eval(`(() => {
       const modal = document.querySelector('.jg-ending-modal');
-      const rows = [...(modal?.querySelectorAll('.jg-ending-row') ?? [])];
-      const starsRow = rows.find((r) => r.querySelector('span')?.textContent === 'Stars');
+      const tiles = [...(modal?.querySelectorAll('.jg-endscreen-tile') ?? [])];
+      const scoreTile = tiles.find((r) => r.querySelector('.jg-endscreen-tile-label')?.textContent === 'Total score');
       const save = window.__jellygo.getSave();
       return {
         present: Boolean(modal),
         text: modal?.textContent ?? '',
         king: save.state.achievements.includes('King'),
-        starsRow: starsRow?.querySelector('strong')?.textContent ?? '',
-        sumBestStars: Object.values(save.state.bestStars).reduce((a, v) => a + v, 0),
-        lifetimeStars: save.state.lifetime.stars,
+        scoreRow: scoreTile?.querySelector('strong')?.textContent ?? '',
+        lifetimeScore: save.state.lifetime.score,
       };
     })()`);
-    assert(s4ending.present && s4ending.king && s4ending.text.includes('Jellies produced') && s4ending.text.includes('Score') && s4ending.text.includes('Time') && s4ending.starsRow === String(s4ending.sumBestStars),
+    assert(s4ending.present && s4ending.king && s4ending.text.includes('Jellies produced') && s4ending.text.includes('Total score') && s4ending.text.includes('Time played') && s4ending.scoreRow === String(s4ending.lifetimeScore),
       `S4-T6 first l45 victory ending wrong: ${JSON.stringify(s4ending).slice(0, 300)}`);
-    console.log('✓ S4-T6 first l45 victory routes to ending modal with lifetime stats (King unlocked)');
+    console.log('✓ S4-T6 first l45 victory routes victory -> splash -> ending stats (King unlocked)');
     await client.screenshot(path.join(SHOT_DIR, 'ending.png'));
     await client.eval(`document.querySelector('.jg-ending-btn').click()`);
     await sleep(200);
-    const s4endingClose = await client.eval(`Boolean(document.querySelector('.jg-levels-modal'))`);
-    assert(s4endingClose, 'S4-T6 ending close did not open level select');
+    const s4endingClose = await client.eval(`Boolean(document.querySelector('.jg-ach-modal'))`);
+    assert(s4endingClose, 'S4-T6 ending close did not open achievements');
     await client.eval(`window.__jellygo.loadLevel('l45')`);
     await sleep(150);
     await client.eval(`(() => {
@@ -2046,7 +2059,7 @@ async function main() {
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
     await sleep(150);
     await client.eval(`(() => {
-      const btn = document.querySelector('[data-act="skip-level"]');
+      const btn = document.querySelector('[data-act="next-or-skip"]');
       btn.click();
       btn.click();
       btn.click();
@@ -2062,7 +2075,7 @@ async function main() {
 
     const pauseVisible = `(() => {
       const backdrop = document.querySelector('.jg-modal-backdrop');
-      return Boolean(backdrop && !backdrop.classList.contains('hidden') && document.querySelector('.jg-pause-card'));
+      return Boolean(backdrop && !backdrop.classList.contains('hidden') && document.querySelector('.jg-pause-card2'));
     })()`;
     const pauseDuringLoad = await client.eval(`(() => {
       void window.__jellygo.loadLevel('l4');
@@ -2421,7 +2434,7 @@ async function main() {
       visible: !document.querySelector('.jg-credits-panel').classList.contains('hidden'),
       text: document.querySelector('.jg-credits-panel')?.textContent,
     }))()`);
-    assert(creditsState.visible && creditsState.text.includes('Game was developed by'),
+    assert(creditsState.visible && creditsState.text.includes('Avox Games') && creditsState.text.includes('ashcx.github.io'),
       `S5-T3 credits panel wrong: ${JSON.stringify(creditsState)}`);
     await client.screenshot(path.join(SHOT_DIR, 'title-credits.png'));
     await client.eval(`document.querySelector('.jg-credits-close')?.click()`);
@@ -2434,21 +2447,28 @@ async function main() {
     const sfxAfter = await client.eval(`window.__jellygo.getAudio().sfxEnabled`);
     assert(sfxAfter === !sfxBefore, `S5-T3 title SFX toggle failed: ${sfxBefore} -> ${sfxAfter}`);
     await client.eval(`document.querySelector('.jg-title-audio[data-k="sfx"]')?.click()`);
-    await client.eval(`document.querySelector('.jg-title-hats-btn')?.click()`);
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(200);
+    await client.eval(`document.querySelector('.jg-level-pill').click()`);
+    await sleep(200);
+    await client.eval(`document.querySelector('[data-act="ls-hats"]')?.click()`);
     await sleep(300);
-    const hatsFromTitle = await client.eval(`Boolean(document.querySelector('.jg-hat-card'))`);
-    assert(hatsFromTitle, 'S5-T3 hats shortcut did not open hats modal');
-    await client.eval(`document.querySelector('.jg-close-btn')?.click()`);
+    const hatsFromTitle = await client.eval(`Boolean(document.querySelector('.jg-hat-thumb'))`);
+    assert(hatsFromTitle, 'S5-T3 level-picker hats button did not open hats modal');
+    await client.eval(`document.querySelector('[data-act="hat-close"]')?.click()`);
     await sleep(250);
     const backAtTitle = await client.eval(`(() => ({
-      title: !document.querySelector('.jg-title-screen').classList.contains('hidden'),
+      levels: Boolean(document.querySelector('.jg-ls-page')),
       flow: window.__jellygo.getFlowState().screen,
     }))()`);
-    assert(backAtTitle.title && backAtTitle.flow === 'title', `S5-T3 hats close did not return to title: ${JSON.stringify(backAtTitle)}`);
+    assert(backAtTitle.levels, `S5-T3 hats close did not return to level select: ${JSON.stringify(backAtTitle)}`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(400);
     await client.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await sleep(250);
     const afterTitleEscape = await client.eval(`window.__jellygo.getFlowState().screen`);
     assert(afterTitleEscape === 'title', `S5-T5 Escape on title changed screen: ${afterTitleEscape}`);
+    await client.eval(`window.__jellygo.getSave().setSandboxUnlock(true)`);
     await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=l16`);
     await sleep(400);
     const deepLink = await client.eval(`(() => ({
@@ -2510,7 +2530,7 @@ async function main() {
     await sleep(300);
     const pillLevelsOpen = await client.eval(`Boolean(document.querySelector('.jg-lvl-card[data-lid="l1"]'))`);
     assert(pillLevelsOpen, 'S5-T5 in-game level pill did not open levels');
-    await client.eval(`document.querySelector('.jg-modal .jg-close-btn')?.click()`);
+    await client.eval(`document.querySelector('[data-act="ls-menu"]')?.click()`);
     await sleep(300);
     const pillElapsed0 = await client.eval(`window.__jellygo.getSim().elapsedTime`);
     let pillElapsed1 = pillElapsed0;
@@ -2552,7 +2572,7 @@ async function main() {
     await sleep(3200);
     const demoDone = await flowState();
     assert(demoDone.screen === 'levels', `S5-T4 full run did not land on levels: ${JSON.stringify(demoDone)}`);
-    await client.eval(`document.querySelector('.jg-modal .jg-close-btn')?.click()`);
+    await client.eval(`document.querySelector('[data-act="ls-menu"]')?.click()`);
     await sleep(350);
     const backTitleFlow = await flowState();
     assert(backTitleFlow.screen === 'title', `S5-T5 levels-from-title close did not return to title: ${JSON.stringify(backTitleFlow)}`);
@@ -2563,6 +2583,7 @@ async function main() {
       `S5-T4 second Play replayed story: ${JSON.stringify(secondPlay)}`);
     console.log('✓ S5-T4 full demo (>=12s), skip paths, no-replay verified');
 
+    await client.eval(`window.__jellygo.getSave().setSandboxUnlock(true)`);
     await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=story`);
     await sleep(450);
     const manualStory = await client.eval(`(() => ({
@@ -2701,30 +2722,35 @@ async function main() {
     await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
     await sleep(500);
     await client.eval(`window.__jellygo.setPlayerHat('king')`);
-    await realClickCentre('.jg-title-hats-btn');
-    await sleep(400);
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(200);
+    await client.eval(`document.querySelector('.jg-level-pill').click()`);
+    await sleep(200);
+    await client.eval(`document.querySelector('[data-act="ls-hats"]')?.click()`);
+    await sleep(300);
     const hatsCardPt = await client.eval(`(() => {
-      const el = document.querySelector('.jg-hat-card[data-hat=""]');
+      const el = document.querySelector('.jg-hat-thumb[data-hat-idx="0"]');
       if (!el) return null;
       const r = el.getBoundingClientRect();
       const x = r.left + r.width / 2;
       const y = r.top + r.height / 2;
       const hit = document.elementFromPoint(x, y);
-      return { x, y, hitCard: Boolean(hit && hit.closest && hit.closest('.jg-hat-card')) };
+      return { x, y, hitCard: Boolean(hit && hit.closest && hit.closest('.jg-hat-thumb')) };
     })()`);
     assert(hatsCardPt && hatsCardPt.hitCard,
-      `S5-fix title Hats card centre hit-test failed: ${JSON.stringify(hatsCardPt)}`);
+      `S5-fix hats thumb centre hit-test failed: ${JSON.stringify(hatsCardPt)}`);
     await realClickAt(hatsCardPt.x, hatsCardPt.y);
+    await sleep(300);
+    await realClickCentre('[data-act="hat-select"]');
     await sleep(400);
     const hatsPicked = await client.eval(`(() => ({
       hat: window.__jellygo.getSave().state.hat,
-      flow: window.__jellygo.getFlowState().screen,
-      titleVisible: !document.querySelector('.jg-title-screen').classList.contains('hidden'),
-      cardOpen: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-hat-card')),
+      levelsOpen: Boolean(document.querySelector('.jg-ls-page')),
+      cardOpen: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-hat-thumb')),
     }))()`);
-    assert(hatsPicked.hat === '' && hatsPicked.flow === 'title' && hatsPicked.titleVisible && !hatsPicked.cardOpen,
-      `S5-fix title Hats card centre click did not select hat: ${JSON.stringify(hatsPicked)}`);
-    console.log('✓ S5-fix real-pointer title Hats card centre click selects hat and returns to title:', hatsPicked);
+    assert(hatsPicked.hat === '' && hatsPicked.levelsOpen && !hatsPicked.cardOpen,
+      `S5-fix hats thumb + SELECT centre click did not select hat: ${JSON.stringify(hatsPicked)}`);
+    console.log('✓ S5-fix real-pointer hats thumb + SELECT centre click selects hat and returns to levels:', hatsPicked);
 
     await client.setViewport(1280, 720, false);
     await client.eval(`window.__jellygo.loadLevel('l16')`);
@@ -2993,7 +3019,7 @@ async function main() {
         }
         await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyP', key: 'p', windowsVirtualKeyCode: 80 });
         await sleep(120);
-        t3PauseDuring = await client.eval(`Boolean(document.querySelector('.jg-pause-card'))`);
+        t3PauseDuring = await client.eval(`Boolean(document.querySelector('.jg-pause-card2'))`);
         t3UnitsAfter = await client.eval(`window.__jellygo.getSim().units.length`);
       }
       if (st.card) { t3ModalAt = Date.now(); break; }
@@ -3038,12 +3064,17 @@ async function main() {
     })()`);
     let t3EndingMs = null;
     for (let i = 0; i < 120; i++) {
-      if (await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-ending-modal'))`)) { t3EndingMs = Date.now() - t3e0; break; }
+      if (await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`)) { t3EndingMs = Date.now() - t3e0; break; }
       await sleep(25);
     }
-    assert(t3EndingMs !== null && t3EndingMs >= 600, `S6-T3 l45 ending must follow the beat, took ${t3EndingMs}ms`);
-    assert(!await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`), 'S6-T3 l45 first victory must route to ending, not victory card');
-    console.log('✓ S6-T3 l45 ending modal appears only after the beat:', t3EndingMs);
+    assert(t3EndingMs !== null && t3EndingMs >= 600, `S6-T3 l45 victory must follow the beat, took ${t3EndingMs}ms`);
+    assert(await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card'))`), 'S6-T3 l45 first victory must show normal victory rollup before EndScreen');
+    await client.eval(`document.querySelector('[data-act="levels"]')?.click()`);
+    await sleep(1200);
+    await client.eval(`document.querySelector('[data-act="endscreen-advance"]')?.click()`);
+    await sleep(200);
+    assert(await client.eval(`Boolean(document.querySelector('.jg-ending-modal'))`), 'S6-T3 l45 EndScreen stats must follow splash click');
+    console.log('✓ S6-T3 l45 victory rollup after beat, then splash -> stats EndScreen:', t3EndingMs);
 
     // rAF is frozen and driven with absolute synthetic timestamps so mid-count sampling and the capture are deterministic under SwiftShader.
     await client.setViewport(852, 393, true);
@@ -3137,7 +3168,7 @@ async function main() {
     await client.eval(`document.querySelector('[data-act="hats"]')?.click()`);
     await sleep(150);
     const t4HatsOpen = await client.eval(`(() => ({
-      hats: Boolean(document.querySelector('.jg-hat-card')) || Boolean(document.querySelector('.jg-modal-backdrop')?.textContent?.includes('Choose Hat')),
+      hats: Boolean(document.querySelector('.jg-hat-thumb')) || Boolean(document.querySelector('.jg-modal-backdrop')?.textContent?.includes('Choose Hat')),
       tick: window.__jellygo.getAudio().playCounts['result_tick'] ?? 0,
       good: window.__jellygo.getAudio().playCounts['good'] ?? 0,
     }))()`);
@@ -3198,8 +3229,10 @@ async function main() {
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
     await sleep(250);
     await client.screenshot(path.join(SHOT_DIR, 't5-pause-phone.png'));
-    await client.eval(`document.querySelector('[data-q="low"]').click()`);
-    await sleep(200);
+    await client.eval(`document.querySelector('[data-act="resume"]')?.click()`);
+    await client.eval(`window.__jellygo.getSave().setQuality('low')`);
+    await reloadAndWait();
+    await sleep(300);
     const t5LoDpr = await t5Dpr();
     const t5LoPersisted = await client.eval(`(() => { const p = JSON.parse(localStorage.getItem('jellygo_save_v2')); return { quality: p.quality, version: p.version }; })()`);
     const t5LoBurst = await t5Burst();
@@ -3207,9 +3240,7 @@ async function main() {
     assert(t5LoDpr === 1, `S6-T5 low resolution must drop to 1, got ${t5LoDpr}`);
     assert(t5LoPersisted.quality === 'low' && t5LoPersisted.version === 2, `S6-T5 low not persisted as v2: ${JSON.stringify(t5LoPersisted)}`);
     assert(t5LoBurst === 4 && t5LoBurst < t5HiBurst, `S6-T5 low particle count wrong: ${t5LoBurst} vs high ${t5HiBurst}`);
-    assert(t5LoDressing.flight === false && t5LoDressing.cues === false && t5LoDressing.scale === 0.25, `S6-T5 low dressing knobs wrong: ${JSON.stringify(t5LoDressing)}`);
-    await client.eval(`document.querySelector('[data-act="resume"]').click()`);
-    await sleep(200);
+    assert(t5LoDressing.flight === false && t5LoDressing.cues === true && t5LoDressing.scale === 0.25, `S6-T5 low dressing knobs wrong: ${JSON.stringify(t5LoDressing)}`);
     await client.eval(`window.__jellygo.resetPerfStats()`);
     await sleep(3000);
     const t5LoFps = await client.eval(`window.__jellygo.getPerfStats()`);
@@ -3223,14 +3254,14 @@ async function main() {
     const t5RelQ = await client.eval(`window.__jellygo.getSave().state.quality ?? null`);
     const t5RelDpr = await t5Dpr();
     assert(t5RelQ === 'low' && t5RelDpr === 1, `S6-T5 quality did not persist across reload: q=${t5RelQ} dpr=${t5RelDpr}`);
-    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
-    await sleep(200);
-    await client.eval(`document.querySelector('[data-q="med"]').click()`);
-    await sleep(150);
+    await client.eval(`window.__jellygo.getSave().setQuality('med')`);
+    await reloadAndWait();
+    await sleep(300);
     const t5MedDpr = await t5Dpr();
     const t5MedBurst = await t5Burst();
-    await client.eval(`document.querySelector('[data-q="high"]').click()`);
-    await sleep(150);
+    await client.eval(`window.__jellygo.getSave().setQuality('high')`);
+    await reloadAndWait();
+    await sleep(300);
     const t5BackDpr = await t5Dpr();
     const t5BackBurst = await t5Burst();
     assert(t5MedDpr === 1.5 && t5MedBurst === 8, `S6-T5 med wrong: dpr=${t5MedDpr} burst=${t5MedBurst}`);

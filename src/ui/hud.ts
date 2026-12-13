@@ -1673,7 +1673,7 @@ export class HudController {
           }).join('')}
         </div>
         <div class="jg-hat-foot">
-          <button class="jg-hat-select" data-act="hat-select" ${locked ? 'disabled' : ''}>${equipped ? 'Equipped' : 'SELECT'}</button>
+          <button class="jg-hat-select ${locked ? 'locked' : ''}" data-act="hat-select" aria-disabled="${locked}">${equipped ? 'Equipped' : 'SELECT'}</button>
           <button class="jg-tab" data-act="hat-close">Close</button>
         </div>
       </div>

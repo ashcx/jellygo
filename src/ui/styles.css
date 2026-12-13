@@ -2430,3 +2430,6 @@
     width: min(170px, 52vw);
   }
 }
+.jg-hat-select.locked {
+  filter: grayscale(0.85) brightness(0.7);
+}
