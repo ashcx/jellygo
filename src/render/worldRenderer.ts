@@ -224,6 +224,7 @@ export class WorldRenderer {
     this.bubblesLayer.visible = dressing;
   }
   public lastCapturedBuildingId: string | null = null;
+  private victoryRejoiceFired = false;
 
   private animTime = 0;
   private hadBonusBeam = false;
@@ -508,16 +509,22 @@ export class WorldRenderer {
         fortGrowStart: -1e9,
         stateText,
         lastStateText: '',
-        idleSince: this.animTime,
+        idleSince: b.owner === 'neutral' ? -Infinity : this.animTime,
         lastSeenN: b.n,
         lastSeenOwner: b.owner,
         rejoiceStart: -1e9,
         fightStart: -1e9,
-        cueSleep: false,
+        cueSleep: b.owner === 'neutral',
         cueHelp: false,
       });
     }
 
+    this.rejoiceTopBlue();
+    this.lastCapturedBuildingId = null;
+    this.victoryRejoiceFired = false;
+  }
+
+  private rejoiceTopBlue(): void {
     const cheerful = this.sim.buildings
       .filter((b) => b.owner === 'blue')
       .sort((a, b2) => buildingStrength(b2, 5) - buildingStrength(a, 5))
@@ -526,7 +533,6 @@ export class WorldRenderer {
       const view = this.buildingViews.get(b.id);
       if (view) view.rejoiceStart = this.animTime;
     }
-    this.lastCapturedBuildingId = null;
   }
 
   public resize(width: number, height: number): void {
@@ -712,6 +718,11 @@ export class WorldRenderer {
 
     if (!this.sim) return;
 
+    if (this.sim.status === 'victory' && !this.victoryRejoiceFired) {
+      this.victoryRejoiceFired = true;
+      this.rejoiceTopBlue();
+    }
+
     // 2. Buildings
     const selectedSet = new Set(preview.selectedIds);
     const labCandidateId =
@@ -722,12 +733,12 @@ export class WorldRenderer {
           : undefined;
     const activeLab = labCandidateId ? this.sim.buildingMap.get(labCandidateId) : undefined;
     const isLoadedLabSelected = Boolean(activeLab && activeLab.type === 'lab' && activeLab.labState === 'loaded');
-    const hostileIncoming = new Map<string, number>();
+    const hostileMax = new Map<string, number>();
     for (const u of this.sim.units) {
       if (u.phase === 'bursting' || u.phase === 'dead' || u.owner === 'neutral') continue;
       const target = this.sim.buildingMap.get(u.targetId);
       if (target && u.owner !== target.owner) {
-        hostileIncoming.set(u.targetId, (hostileIncoming.get(u.targetId) ?? 0) + u.n);
+        hostileMax.set(u.targetId, Math.max(hostileMax.get(u.targetId) ?? 0, u.n));
       }
     }
 
@@ -816,7 +827,7 @@ export class WorldRenderer {
         view.lastSeenN = b.n;
         view.idleSince = this.animTime;
       }
-      const incoming = hostileIncoming.get(b.id) ?? 0;
+      const incoming = hostileMax.get(b.id) ?? 0;
       view.cueHelp = incoming > buildingStrength(b, 5) * 0.9;
       view.cueSleep = b.owner === 'neutral' && !view.cueHelp && this.animTime - view.idleSince > 5;
       const cueShown = this.buildingCuesEnabled && (view.cueHelp || view.cueSleep);
