@@ -57,7 +57,7 @@
         "textTouch": "select all your buildings",
         "trigger": "selected-all-producers",
         "highlight": null,
-        "lockSelection": true,
+        "lockSelection": false,
         "stripFrame": 1,
         "completeSound": "good"
       },
