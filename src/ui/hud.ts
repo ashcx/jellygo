@@ -1721,7 +1721,7 @@ export class HudController {
 
           <button class="jg-swf-btn jg-v-hats ${this.save?.state.newHats ? 'has-badge' : ''}" data-act="hats" title="Choose Hat">
             <img src="./assets/ui/btn_hats.svg" alt="Hats" />
-            ${this.save?.state.newHats ? '<span class="jg-badge-dot"></span>' : ''}
+            ${this.save?.state.newHats ? '<span class="jg-badge-dot jg-badge-inline"></span>' : ''}
           </button>
           ${
             hasNext
