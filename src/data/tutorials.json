@@ -1,0 +1,378 @@
+{
+  "l1": {
+    "stripMouse": ["Send jellies from your building to the enemy building to capture it."],
+    "stripTouch": ["Send jellies from your building to the enemy building to capture it."],
+    "steps": [
+      {
+        "id": "select-building",
+        "textMouse": "select your building",
+        "textTouch": "tap your building",
+        "trigger": "selected:first-blue-producer",
+        "highlight": "first-blue-producer",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "send-to-enemy",
+        "textMouse": "click to capture",
+        "textTouch": "drag to the enemy building to capture it",
+        "trigger": "sent-to:first-enemy",
+        "highlight": "first-enemy",
+        "lockSelection": false,
+        "completeSound": "good"
+      }
+    ]
+  },
+  "l2": {
+    "stripMouse": [
+      "The more buildings you have, the more jellies they produce.",
+      "Press SPACE to select all your buildings. Double-click to send all your jellies. To deselect your buildings click outside."
+    ],
+    "stripTouch": [
+      "The more buildings you have, the more jellies they produce.",
+      "Tap ALL to select all your buildings. Tap the enemy twice to send all your jellies. Tap outside to deselect."
+    ],
+    "steps": [
+      {
+        "id": "neutral-building",
+        "textMouse": "neutral building",
+        "textTouch": "neutral building",
+        "trigger": "any-blue-has-jellies",
+        "highlight": "nearest-neutral",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "capture-neutral",
+        "textMouse": "click to capture",
+        "textTouch": "drag to the neutral building to capture it",
+        "trigger": "captured-neutral",
+        "highlight": "nearest-neutral",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "select-all",
+        "textMouse": "select all your buildings",
+        "textTouch": "select all your buildings",
+        "trigger": "selected-all-producers",
+        "highlight": null,
+        "lockSelection": true,
+        "stripFrame": 1,
+        "completeSound": "good"
+      },
+      {
+        "id": "send-all",
+        "textMouse": "double-click to send jellies",
+        "textTouch": "tap twice to send all your jellies",
+        "trigger": "sent-full-to-enemy",
+        "highlight": "first-enemy",
+        "lockSelection": false,
+        "completeSound": "good"
+      }
+    ]
+  },
+  "l3": {
+    "stripMouse": [
+      "The Barracks are most important buildings, because they produce new jellies for you. The higher the level of your barracks, the faster it produces jellies.",
+      "With each upgrade you increase the maximum capacity of your building. If the number of jellies exceeds the capacity of a building, jellies start to leave it."
+    ],
+    "stripTouch": [
+      "The Barracks are most important buildings, because they produce new jellies for you. The higher the level of your barracks, the faster it produces jellies.",
+      "With each upgrade you increase the maximum capacity of your building. If the number of jellies exceeds the capacity of a building, jellies start to leave it."
+    ],
+    "steps": [
+      {
+        "id": "upgrade-info",
+        "textMouse": "You can upgrade this building for 5 jellies",
+        "textTouch": "You can upgrade this building for 5 jellies",
+        "trigger": "has-upgradable:first-blue-producer",
+        "highlight": "first-blue-producer",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "click-to-upgrade",
+        "textMouse": "click to upgrade",
+        "textTouch": "tap to upgrade",
+        "trigger": "upgraded:first-blue-producer",
+        "highlight": "first-blue-producer",
+        "lockSelection": true,
+        "stripFrame": 1,
+        "completeSound": "good"
+      },
+      {
+        "id": "production",
+        "textMouse": "production",
+        "textTouch": "production",
+        "trigger": "upgraded:first-blue-producer",
+        "highlight": "first-blue-producer",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "before-attack",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "blue-jelly-sum-greater-than-enemy",
+        "highlight": "first-enemy",
+        "lockSelection": true,
+        "completeSound": ""
+      },
+      {
+        "id": "attack",
+        "textMouse": "double-click to send jellies",
+        "textTouch": "tap twice to send all your jellies",
+        "trigger": "sent-to:first-enemy",
+        "highlight": "first-enemy",
+        "lockSelection": false,
+        "completeSound": "good"
+      }
+    ]
+  },
+  "l4": {
+    "stripMouse": [],
+    "stripTouch": [],
+    "steps": [
+      {
+        "id": "upgrade-glow",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "upgraded:any-blue",
+        "highlight": "first-upgradable-blue",
+        "lockSelection": false,
+        "completeSound": "good"
+      }
+    ]
+  },
+  "l5": {
+    "stripMouse": [
+      "The Fort is a defensive building which fires on any enemy jellies within range. The higher a fort's level, the better its rate of fire and defense. It doesn't produce jellies and has to be reinforced against attacks."
+    ],
+    "stripTouch": [
+      "The Fort is a defensive building which fires on any enemy jellies within range. The higher a fort's level, the better its rate of fire and defense. It doesn't produce jellies and has to be reinforced against attacks."
+    ],
+    "steps": [
+      {
+        "id": "fort-threat",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "enemy-fort-fired",
+        "highlight": "first-enemy-fort",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "reinforce-fort",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "sent-to:first-enemy-fort",
+        "highlight": "first-enemy-fort",
+        "lockSelection": false,
+        "completeSound": "good"
+      }
+    ]
+  },
+  "l8": {
+    "stripMouse": [
+      "The Lab is a special building which allows you to produce three types of weapons: The higher the level of a lab, the more types of weapons are available."
+    ],
+    "stripTouch": [
+      "The Lab is a special building which allows you to produce three types of weapons: The higher the level of a lab, the more types of weapons are available."
+    ],
+    "steps": [
+      {
+        "id": "superweapons-info",
+        "textMouse": "You can use superweapons to conquer your enemies",
+        "textTouch": "You can use superweapons to conquer your enemies",
+        "trigger": "lab-hover-or-selected:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "start-charging",
+        "textMouse": "click to start charging",
+        "textTouch": "tap to start charging",
+        "trigger": "lab-charging:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "charging",
+        "textMouse": "charging...",
+        "textTouch": "charging...",
+        "trigger": "lab-loaded:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "weapon-ready",
+        "textMouse": "Now you can use the superweapon",
+        "textTouch": "Now you can use the superweapon",
+        "trigger": "selected:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "freeze-fort",
+        "textMouse": "click to freeze",
+        "textTouch": "tap a fort to freeze it",
+        "trigger": "weapon-used:freeze",
+        "highlight": "nearest-enemy-fort",
+        "lockSelection": false,
+        "completeSound": "good"
+      }
+    ]
+  },
+  "l9": {
+    "stripMouse": [],
+    "stripTouch": [],
+    "steps": [
+      {
+        "id": "upgrade-lab-info",
+        "textMouse": "Upgrade your Lab to unlock the other superweapons",
+        "textTouch": "Upgrade your Lab to unlock the other superweapons",
+        "trigger": "has-upgradable:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "upgrade-lab",
+        "textMouse": "click to upgrade",
+        "textTouch": "tap to upgrade",
+        "trigger": "upgraded:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "add-jellies",
+        "textMouse": "add jellies to the lab",
+        "textTouch": "add jellies to the lab",
+        "trigger": "lab-jellies-at-least:first-blue-lab:30",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "charge-infect",
+        "textMouse": "click to charge the weapon",
+        "textTouch": "tap to charge the weapon",
+        "trigger": "lab-charging:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "infect-ready",
+        "textMouse": "The weapon is ready",
+        "textTouch": "The weapon is ready",
+        "trigger": "selected:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "infect-fired",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "weapon-used:infect",
+        "highlight": "strongest-enemy",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "final-upgrade",
+        "textMouse": "Make the final upgrade",
+        "textTouch": "Make the final upgrade",
+        "trigger": "lab-level-at-least:first-blue-lab:2",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "charge-capture",
+        "textMouse": "Capture - Allows you to capture a building with all its jellies.",
+        "textTouch": "Capture - Allows you to capture a building with all its jellies.",
+        "trigger": "lab-charging:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "shoot-capture",
+        "textMouse": "Shoot at the most strongest building",
+        "textTouch": "Shoot at the most strongest building",
+        "trigger": "weapon-used:capture",
+        "highlight": "strongest-enemy",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "complete-level",
+        "textMouse": "Now try to complete the level",
+        "textTouch": "Now try to complete the level",
+        "trigger": "level-complete",
+        "highlight": null,
+        "lockSelection": false,
+        "completeSound": ""
+      }
+    ]
+  },
+  "l10": {
+    "stripMouse": ["The House can be transformed into three types of buildings :"],
+    "stripTouch": ["The House can be transformed into three types of buildings :"],
+    "steps": [
+      {
+        "id": "transform-lab",
+        "textMouse": "transform into a Lab",
+        "textTouch": "transform into a Lab",
+        "trigger": "transformed:lab",
+        "highlight": "house-position-0",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "transform-fort",
+        "textMouse": "transform into a Fort",
+        "textTouch": "transform into a Fort",
+        "trigger": "transformed:fort",
+        "highlight": "house-position-1",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "transform-barracks",
+        "textMouse": "transform into a Barracks",
+        "textTouch": "transform into a Barracks",
+        "trigger": "transformed:barracks",
+        "highlight": "house-position-2",
+        "lockSelection": true,
+        "completeSound": "good"
+      },
+      {
+        "id": "fill-hint",
+        "textMouse": "Forts and Labs need to be supported",
+        "textTouch": "Forts and Labs need to be supported",
+        "trigger": "no-empty-blue-buildings",
+        "highlight": null,
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "enemy-chance",
+        "textMouse": "Now the enemy can't stand a chance",
+        "textTouch": "Now the enemy can't stand a chance",
+        "trigger": "level-complete",
+        "highlight": null,
+        "lockSelection": false,
+        "completeSound": ""
+      }
+    ]
+  }
+}
