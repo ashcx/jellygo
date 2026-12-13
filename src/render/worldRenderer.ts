@@ -342,7 +342,7 @@ export class WorldRenderer {
       });
       this.bottomMarginSprite.texture = new Texture({
         source: srcTex.source,
-        frame: new Rectangle(srcTex.frame.x, srcTex.frame.y + fh * 0.82, fw, fh * 0.18),
+        frame: new Rectangle(srcTex.frame.x, srcTex.frame.y, fw, fh),
       });
       this.layoutWidescreenMargins();
     } catch {
@@ -648,6 +648,7 @@ export class WorldRenderer {
     const srcFrame = this.bgBundle?.center.frame;
     const fw = srcFrame ? srcFrame.width : 800;
     const fh18 = srcFrame ? srcFrame.height * 0.18 : 108;
+    const fhFull = srcFrame ? srcFrame.height : 600;
     this.topMarginSprite.visible = topH > 2;
     if (this.topMarginSprite.visible) {
       this.topMarginSprite.x = this.worldX;
@@ -657,8 +658,8 @@ export class WorldRenderer {
     this.bottomMarginSprite.visible = bottomH > 2;
     if (this.bottomMarginSprite.visible) {
       this.bottomMarginSprite.x = this.worldX;
-      this.bottomMarginSprite.y = bottomY;
-      this.bottomMarginSprite.scale.set(worldW / fw, -bottomH / fh18);
+      this.bottomMarginSprite.y = bottomY + bottomH;
+      this.bottomMarginSprite.scale.set(worldW / fw, -bottomH / fhFull);
     }
 
     this.atmoRays.clear();

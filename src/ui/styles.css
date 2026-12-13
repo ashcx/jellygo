@@ -2360,3 +2360,9 @@
     padding: 10px 14px;
   }
 }
+
+@media (max-width: 480px) {
+  .jg-bottom-bar {
+    width: min(62vw, 300px);
+  }
+}
