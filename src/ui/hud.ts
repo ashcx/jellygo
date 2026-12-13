@@ -41,6 +41,7 @@ export interface HudCallbacks {
   onTitlePlay?: () => void;
   onReturnToTitle?: () => void;
   onSkipStory?: () => void;
+  onStoryNext?: () => void;
   onResultTick?: () => void;
   onStarChime?: () => void;
   onQualityChange?: (quality: QualityLevel) => void;
@@ -159,7 +160,6 @@ export class HudController {
   private profRestoreTimer: number | null = null;
   private titleEl!: HTMLElement;
   private creditsEl!: HTMLElement;
-  private titleHatsBadgeEl!: HTMLElement;
   private titleSfxBtn!: HTMLButtonElement;
   private titleMusicBtn!: HTMLButtonElement;
   private storyScreenEl!: HTMLElement;
@@ -286,13 +286,14 @@ export class HudController {
           <button class="jg-title-credits-btn jg-hotspot" aria-label="Credits">Credits</button>
           <button class="jg-title-audio jg-hotspot" data-k="sfx" aria-label="Sound FX">SFX</button>
           <button class="jg-title-audio jg-hotspot" data-k="music" aria-label="Music">MUSIC</button>
-          <button class="jg-title-hats-btn">Hats<span class="jg-badge-dot jg-badge-inline jg-title-hats-badge hidden"></span></button>
         </div>
         <div class="jg-credits-panel hidden">
-          <span class="jg-sr-only">Game was developed by Avox Games</span>
           <div class="jg-credits-frame">
             <img src="./assets/ui/credits-screen.jpg" alt="Game was developed by Avox Games" />
-            <button class="jg-credits-close" aria-label="Close credits">Close</button>
+            <div class="jg-credits-foot">
+              <span>Original game by Avox Games · Web port by <a class="jg-credits-link" href="https://ashcx.github.io" target="_blank" rel="noopener noreferrer">ashcx.github.io</a></span>
+              <button class="jg-credits-close" aria-label="Close credits">Close</button>
+            </div>
           </div>
         </div>
       </div>
@@ -346,7 +347,6 @@ export class HudController {
     });
     this.titleEl = this.root.querySelector('.jg-title-screen')!;
     this.creditsEl = this.root.querySelector('.jg-credits-panel')!;
-    this.titleHatsBadgeEl = this.root.querySelector('.jg-title-hats-badge')!;
     this.titleSfxBtn = this.root.querySelector('.jg-title-audio[data-k="sfx"]') as HTMLButtonElement;
     this.titleMusicBtn = this.root.querySelector('.jg-title-audio[data-k="music"]') as HTMLButtonElement;
     this.storyScreenEl = this.root.querySelector('.jg-story-screen')!;
@@ -368,14 +368,6 @@ export class HudController {
       this.cb.onButtonSound();
       this.creditsEl.classList.add('hidden');
     });
-    this.root.querySelector('.jg-title-hats-btn')!.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.cb.onDomGesture?.();
-      this.cb.onButtonSound();
-      this.hatsReturnToTitle = true;
-      this.hatsReturnToLevels = false;
-      this.openHatsModal(false);
-    });
     this.titleSfxBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.cb.onDomGesture?.();
@@ -388,6 +380,7 @@ export class HudController {
     });
     this.storyCardEl.addEventListener('click', () => {
       this.cb.onDomGesture?.();
+      this.cb.onStoryNext?.();
     });
     this.root.querySelector('.jg-story-skip')!.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -530,7 +523,6 @@ export class HudController {
     this.modalBackdrop.classList.add('hidden');
     this.creditsEl.classList.add('hidden');
     this.titleEl.classList.remove('hidden');
-    this.titleHatsBadgeEl.classList.toggle('hidden', !(this.save?.state.newHats ?? false));
     this.setAudioFlags(this.sfxEnabled, this.musicEnabled);
   }
 
@@ -545,26 +537,20 @@ export class HudController {
     this.openLevelsModal();
   }
 
-  public showStoryCard(kind: 0 | 1 | 2 | 3 | 4 | 'after'): void {
+  public showStoryCard(kind: 0 | 1 | 2 | 3 | 'after'): void {
     this.modalOpen = 'story';
     this.root.classList.add('story-active');
     this.storyScreenEl.classList.remove('hidden');
     this.storyScreenEl.classList.remove('demo');
     this.storyCardEl.classList.remove('hidden');
-    if (kind === 'after') {
-      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-after.png')";
-      this.storyCardEl.style.backgroundSize = 'contain';
-      this.storyCardEl.style.backgroundPosition = 'center';
-    } else if (kind === 0) {
-      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-before-1.png')";
-      this.storyCardEl.style.backgroundSize = 'contain';
-      this.storyCardEl.style.backgroundPosition = 'center';
-    } else {
-      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-before.png')";
-      this.storyCardEl.style.backgroundSize = '200% 200%';
-      this.storyCardEl.style.backgroundPosition =
-        kind === 1 ? '0% 0%' : kind === 2 ? '100% 0%' : kind === 3 ? '0% 100%' : '100% 100%';
-    }
+    const PAGE_BY_KIND: Record<0 | 1 | 2 | 3 | 'after', string> = {
+      0: './assets/story/story-before-1.png',
+      1: './assets/story/panel-invasion.png',
+      2: './assets/story/panel-needsyou.png',
+      3: './assets/story/panel-crushyou.png',
+      after: './assets/story/story-after-big.png',
+    };
+    this.storyCardEl.style.backgroundImage = `url('${PAGE_BY_KIND[kind]}')`;
   }
 
   public showStoryDemo(): void {
