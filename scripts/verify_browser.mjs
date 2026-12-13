@@ -3104,6 +3104,46 @@ async function main() {
       finals: t4Finals, midScore: t4Mid.score, tickDelta: t4TicksAfter - t4TicksBefore, goodDelta: t4GoodAfter - t4GoodBefore,
     });
 
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(400);
+    await client.eval(`(() => {
+      window.__rafQ = [];
+      window.__rafOrig = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => { window.__rafQ.push(cb); return window.__rafQ.length; };
+      const s = window.__jellygo.getSim();
+      for (const b of s.buildings) { b.owner = 'blue'; b.n = 25; }
+      s.units.length = 0;
+      window.__jellygo.stepSim(0.2);
+    })()`);
+    let t4HatsCard = false;
+    for (let i = 0; i < 80 && !t4HatsCard; i++) {
+      await client.eval(`window.__jellygo.stepSim(1 / 60)`);
+      t4HatsCard = (await t4ReadModal()).card;
+      if (!t4HatsCard) await sleep(50);
+    }
+    assert(t4HatsCard, 'S6-T4 hats-stop victory card never appeared');
+    await client.eval(`window.__t4hbase = performance.now()`);
+    await client.eval(`(() => { const cb = window.__rafQ.shift(); if (cb) cb(window.__t4hbase + 150); })()`);
+    await client.eval(`document.querySelector('[data-act="hats"]')?.click()`);
+    await sleep(150);
+    const t4HatsOpen = await client.eval(`(() => ({
+      hats: Boolean(document.querySelector('.jg-hat-card')) || Boolean(document.querySelector('.jg-modal-backdrop')?.textContent?.includes('Choose Hat')),
+      tick: window.__jellygo.getAudio().playCounts['result_tick'] ?? 0,
+      good: window.__jellygo.getAudio().playCounts['good'] ?? 0,
+    }))()`);
+    for (const off of [2000, 2600]) {
+      await client.eval(`(() => { const cb = window.__rafQ.shift(); if (cb) cb(window.__t4hbase + ${off}); })()`);
+    }
+    const t4AfterHats = await client.eval(`(() => ({
+      tick: window.__jellygo.getAudio().playCounts['result_tick'] ?? 0,
+      good: window.__jellygo.getAudio().playCounts['good'] ?? 0,
+    }))()`);
+    await client.eval(`(() => { const q = window.__rafQ || []; window.__rafQ = []; window.requestAnimationFrame = window.__rafOrig; for (const cb of q) window.__rafOrig(cb); })()`);
+    assert(t4HatsOpen.hats, `S6-T4 hats modal did not open during roll-up: ${JSON.stringify(t4HatsOpen)}`);
+    assert(t4AfterHats.tick === t4HatsOpen.tick && t4AfterHats.good === t4HatsOpen.good,
+      `S6-T4 stale roll-up frames ticked/chimed after hats opened: open=${JSON.stringify(t4HatsOpen)} after=${JSON.stringify(t4AfterHats)}`);
+    console.log('✓ S6-T4 opening Hats during roll-up stops ticks and chimes:', t4AfterHats);
+
     await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await client.eval(`window.__jellygo.loadLevel('l1')`);
     await sleep(400);
