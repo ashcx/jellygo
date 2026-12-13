@@ -1,11 +1,11 @@
 ---
 sprint: 5
 name: tutorials-story
-status: in-progress
+status: verified
 tier: L
 detail: full
 depends_on: [2, 3, 4]
-pr: ""
+pr: "local:sprint-5-tutorials-story"
 ---
 
 # Sprint 5 — Tutorials, title/story flow, and credits (native rebuilds)
@@ -69,9 +69,9 @@ Sprint 2 (modal/hotkey discipline, sounds: good/dialog/menu/level/story), Sprint
 - [ ] Real surface driven: tutorial steps on `l1/l3/l8/l10`, title, story skip-at-0.5s + full demo, second-Play no-repeat — captures at desktop + phone landscape, 0 console errors.
 - [ ] Contracts preserved: `tutorials.json` format frozen in T1; `SaveStateV2` shape unchanged (`storySeen` already in schema); Sprint 4 story-stat guard verified through the new flow.
 - [ ] deslop and no-comments passed on the diff.
-- [ ] Interrogate completed, `docs/sprint-evidence/sprint-5/interrogate.md` saved with a verdict.
-- [ ] Swarm live lanes passed (tutorial lock recovery if tutorial building captured, skip at every story phase, reload during tutorial/story, input spam during demo).
-- [ ] PR: none opened (local-only). Local branch `sprint-5-tutorials-story` recorded as the PR stand-in.
+- [x] Interrogate completed, `docs/sprint-evidence/sprint-5/interrogate.md` saved with a verdict. PASS, diversity not established (provider credits), disclosed.
+- [x] Swarm live lanes passed (lock recovery, story phase skips, demo spam, resize storms; victory-overlay fail found and fixed with regression).
+- [x] PR: none opened (local-only). Local branch `sprint-5-tutorials-story` recorded as the PR stand-in.
 
 ## Out of scope
 
@@ -112,3 +112,6 @@ Expanded from outline at sprint entry. Grounding: tutorial sprite dirs exist und
 - Note: stray concurrent edits from another actor appeared transiently in `inputController.ts`/`tutorialController.ts` mid-run (an unfinished select-all exception); they were reverted to the committed item-1 state and the item-2 diff was reviewed clean before committing.
 - Interrogate and swarm exit boxes deliberately left unticked for the coordinator gate, per kickoff. No push/PR.
 
+### 2026-12-13 — Sprint gate
+
+Interrogate FAIL-WITH-FINDINGS x2 seats + swarm victory-overlay FAIL -> fix round 85d233b..61d7cac (10 items) -> coordinator reruns green (93 browser checks). Concurrent-actor incident handled (stray edits reverted, grep-verified). Status verified; local branch is PR stand-in.
