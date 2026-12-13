@@ -8,6 +8,7 @@ import {
   type BuildingEntity,
   type FactionColor,
   type Point2D,
+  type QualityLevel,
   type SimEvent,
   type WeaponType,
 } from '../game/types';
@@ -187,6 +188,16 @@ export class WorldRenderer {
   public aimDebug: { lines: number; halo: boolean } = { lines: 0, halo: false };
   public flightDressing = true;
   public buildingCuesEnabled = true;
+  public particleScale = 1;
+  public fxParticlesSpawned = 0;
+
+  public setQuality(level: QualityLevel): void {
+    this.particleScale = level === 'low' ? 0.25 : level === 'med' ? 0.5 : 1;
+    const dressing = level !== 'low';
+    this.flightDressing = dressing;
+    this.buildingCuesEnabled = dressing;
+    this.bubblesLayer.visible = dressing;
+  }
   public lastCapturedBuildingId: string | null = null;
 
   private animTime = 0;
@@ -626,8 +637,10 @@ export class WorldRenderer {
   }
 
   private spawnBurst(x: number, y: number, color: number, count: number, maxSpeed: number, gravity = 0): void {
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+    const scaledCount = Math.max(1, Math.round(count * this.particleScale));
+    this.fxParticlesSpawned += scaledCount;
+    for (let i = 0; i < scaledCount; i++) {
+      const ang = (Math.PI * 2 * i) / scaledCount + (Math.random() - 0.5) * 0.4;
       const spd = maxSpeed * (0.35 + Math.random() * 0.75);
       const sp = new Sprite(this.assets.glowTex);
       sp.anchor.set(0.5);

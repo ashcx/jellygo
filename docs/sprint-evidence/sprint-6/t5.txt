@@ -1,0 +1,14 @@
+S6-T5 quality setting (pause menu Low/Med/High, persisted additively)
+
+What changed
+- SaveStateV2 gains optional quality?: 'low'|'med'|'high' (schema stays version 2). Sanitizer defaults missing/unknown to 'high' (sanitizeQuality); defaultSaveState sets 'high'; resetProgress preserves it like sfx/music. SaveStore.setQuality persists.
+- Pause menu gains a Quality segmented row (Low/Med/High) between Skip Level and the audio toggles; when the skip button is present the row and audio row shift down via :has() so nothing overlaps.
+- Live application in main.applyQuality: resolution cap high min(dpr,2), med min(dpr,1.5), low 1 (app.renderer.resolution + resize, no reload); renderer knobs particleScale 1/0.5/0.25 (spawnBurst counts scaled), low also disables bubble flight dressing, building cues, and ambient bubbles. Applied at boot from the save.
+- Older saves without the field boot at High with no migration error (verified).
+
+Verify
+- Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6 node scripts/verify_browser.mjs -> ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+- At DSF=2 on l19: High resolution 2, Low drops to 1, Med caps 1.5, back to High restores 2. Captured-event burst particles: High 16 -> Low 4 -> Med 8 -> High 16 (renderer.fxParticlesSpawned). Low persisted in localStorage jellygo_save_v2 as quality:'low' with version 2, survived reload (resolution still 1 after navigate), older save with the field deleted defaulted to High at version 2.
+- FPS numbers with benchmark caveats (SwiftShader, DSF=2, l19, 3s samples): High avgFps 2.4 with 0.37ms JS, Low avgFps 19.0 with 0.28ms JS (probe run: High 4.1/0.26ms, Low 19.8/0.32ms). Limiter reading: JS is under 0.4ms in both, so the frame cost is SwiftShader backing-store raster (2560x1440 at High vs 1280x720 at Low), not JS work; hardware GPUs will differ materially. Numbers show the knob bites raster cost as intended.
+- Capture t5-pause-phone.png inspected at 852x393 with Skip Level present: Quality row sits between Skip and SFX/Music, High highlighted, no overlap or clipping (the FPS pill overlay at top is the ?fps=1 debug pill only).
+- Note: T3 beat timing in the same suite run now measures page-side via a 10ms in-page watcher: 709ms (poll-measured 1637ms includes CDP poll latency), replacing the earlier poll-only figure in t3.txt.

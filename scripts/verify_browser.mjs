@@ -1870,13 +1870,17 @@ async function main() {
     assert(!s4l45Skip, 'S4-T6 l45 must not offer skip');
     await client.eval(`document.querySelector('[data-act="resume"]').click()`);
     await sleep(150);
+    for (let w = 0; w < 20 && !await client.eval(`document.querySelector('.jg-modal-backdrop').classList.contains('hidden')`); w++) await sleep(50);
     await client.eval(`(() => {
+      const sv = window.__jellygo.getSave();
+      const ki = sv.state.achievements.indexOf('King');
+      if (ki !== -1) sv.state.achievements.splice(ki, 1);
       const sim = window.__jellygo.getSim();
       for (const b of sim.buildings) b.owner = 'blue';
       sim.units.length = 0;
       window.__jellygo.stepSim(0.2);
     })()`);
-    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-ending-modal'))`); w++) await sleep(100);
+    for (let w = 0; w < 40 && !await client.eval(`!document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-ending-modal'))`); w++) { await client.eval(`window.__jellygo.stepSim(1 / 60)`); await sleep(100); }
     const s4ending = await client.eval(`(() => {
       const modal = document.querySelector('.jg-ending-modal');
       const rows = [...(modal?.querySelectorAll('.jg-ending-row') ?? [])];
@@ -2794,6 +2798,14 @@ async function main() {
     await client.setViewport(852, 393, true);
     await client.eval(`window.__jellygo.loadLevel('l1')`);
     await sleep(500);
+    await client.eval(`(() => {
+      window.__t3watch = { cap: null, modal: null };
+      window.__t3timer = setInterval(() => {
+        const w = window.__t3watch;
+        if (w.cap === null && window.__jellygo.getSim().status === 'victory') w.cap = performance.now();
+        if (w.cap !== null && w.modal === null && document.querySelector('.jg-victory-card') && !document.querySelector('.jg-modal-backdrop').classList.contains('hidden')) w.modal = performance.now();
+      }, 10);
+    })()`);
     const t3setup = await client.eval(`(() => {
       const s = window.__jellygo.getSim();
       const reds = s.buildings.filter((b) => b.owner === 'red');
@@ -2851,14 +2863,16 @@ async function main() {
     }
     assert(t3Capture !== null, 'S6-T3 victory never triggered by final capture');
     assert(t3ModalAt !== null, 'S6-T3 victory modal never appeared after beat');
-    const t3BeatMs = t3ModalAt - t3Capture;
+    const t3Watch = await client.eval(`(() => { const w = window.__t3watch; clearInterval(window.__t3timer); return w; })()`);
+    const t3BeatMs = t3Watch && t3Watch.cap !== null && t3Watch.modal !== null ? Math.round(t3Watch.modal - t3Watch.cap) : t3ModalAt - t3Capture;
+    assert(t3Watch && t3Watch.cap !== null && t3Watch.modal !== null, `S6-T3 page-side beat watcher missed stamps: ${JSON.stringify(t3Watch)}`);
     assert(t3At300 && t3At300.card === false && t3At300.lock === true, `S6-T3 no beat lock at +0.3s: ${JSON.stringify(t3At300)}`);
     assert(t3At300.fight === true, 'S6-T3 fight squash not active on fallen building at +0.3s');
     assert(t3At300.tutHidden === true, 'S6-T3 tutorial strip visible during beat');
     assert(t3UnitsAfter === t3UnitsBefore, `S6-T3 pointer spam dispatched during beat: ${t3UnitsBefore} -> ${t3UnitsAfter}`);
     assert(t3PauseDuring === false, 'S6-T3 pause opened during beat');
     assert(t3BeatMs >= 600 && t3BeatMs <= 2500, `S6-T3 beat timing ${t3BeatMs}ms outside 600..2500`);
-    console.log('✓ S6-T3 final-blow beat: no modal at +0.3s with fight squash, modal after beat, spam inert:', { beatMs: t3BeatMs, tgt: t3setup.tgtId });
+    console.log('✓ S6-T3 final-blow beat: no modal at +0.3s with fight squash, modal after beat, spam inert:', { beatMs: t3BeatMs, pollMs: t3ModalAt - t3Capture, tgt: t3setup.tgtId });
 
     await client.eval(`window.__jellygo.loadLevel('l1')`);
     await sleep(400);
@@ -2981,6 +2995,81 @@ async function main() {
       `S6-T4 reduced-motion values not instant: ${JSON.stringify({ t4ReducedFirst, t4FinalsR })}`);
     console.log('✓ S6-T4 reduced-motion shows final values immediately:', { t4ReducedFirst, t4FinalsR });
     await client.send('Emulation.setEmulatedMedia', { features: [] });
+
+    // S6-T5 quality setting: DSF=2 so caps are measurable; pause Low/Med/High, particle counts, persistence, older-save default.
+    await client.eval(`localStorage.clear()`);
+    await client.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=l19&fps=1`);
+    await sleep(500);
+    const t5Burst = () => client.eval(`(() => {
+      const r = window.__jellygo.getRenderer();
+      const before = r.fxParticlesSpawned;
+      r.processEvents([{ type: 'captured', x: 400, y: 300, owner: 'blue' }]);
+      return r.fxParticlesSpawned - before;
+    })()`);
+    const t5Dpr = () => client.eval(`window.__jellygo.getPerfStats().dpr`);
+    const t5HiDpr = await t5Dpr();
+    const t5HiQ = await client.eval(`window.__jellygo.getSave().state.quality ?? null`);
+    const t5HiBurst = await t5Burst();
+    await client.eval(`window.__jellygo.resetPerfStats()`);
+    await sleep(3000);
+    const t5HiFps = await client.eval(`window.__jellygo.getPerfStats()`);
+    assert(t5HiDpr === 2 && t5HiQ === 'high' && t5HiBurst === 16, `S6-T5 high baseline wrong: dpr=${t5HiDpr} q=${t5HiQ} burst=${t5HiBurst}`);
+
+    await client.setViewport(852, 393, true);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(250);
+    await client.screenshot(path.join(SHOT_DIR, 't5-pause-phone.png'));
+    await client.eval(`document.querySelector('[data-q="low"]').click()`);
+    await sleep(200);
+    const t5LoDpr = await t5Dpr();
+    const t5LoPersisted = await client.eval(`(() => { const p = JSON.parse(localStorage.getItem('jellygo_save_v2')); return { quality: p.quality, version: p.version }; })()`);
+    const t5LoBurst = await t5Burst();
+    const t5LoDressing = await client.eval(`(() => { const r = window.__jellygo.getRenderer(); return { flight: r.flightDressing, cues: r.buildingCuesEnabled, scale: r.particleScale }; })()`);
+    assert(t5LoDpr === 1, `S6-T5 low resolution must drop to 1, got ${t5LoDpr}`);
+    assert(t5LoPersisted.quality === 'low' && t5LoPersisted.version === 2, `S6-T5 low not persisted as v2: ${JSON.stringify(t5LoPersisted)}`);
+    assert(t5LoBurst === 4 && t5LoBurst < t5HiBurst, `S6-T5 low particle count wrong: ${t5LoBurst} vs high ${t5HiBurst}`);
+    assert(t5LoDressing.flight === false && t5LoDressing.cues === false && t5LoDressing.scale === 0.25, `S6-T5 low dressing knobs wrong: ${JSON.stringify(t5LoDressing)}`);
+    await client.eval(`document.querySelector('[data-act="resume"]').click()`);
+    await sleep(200);
+    await client.eval(`window.__jellygo.resetPerfStats()`);
+    await sleep(3000);
+    const t5LoFps = await client.eval(`window.__jellygo.getPerfStats()`);
+    console.log('✓ S6-T5 quality High->Low: resolution 2->1, particles 16->4, persisted v2 low; FPS (SwiftShader, DSF2) recorded:', {
+      hiFps: t5HiFps.avgFps, loFps: t5LoFps.avgFps, hiJsMs: t5HiFps.avgJsMs, loJsMs: t5LoFps.avgJsMs, gl: t5HiFps.glRenderer,
+    });
+
+    await client.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=l19`);
+    await sleep(400);
+    const t5RelQ = await client.eval(`window.__jellygo.getSave().state.quality ?? null`);
+    const t5RelDpr = await t5Dpr();
+    assert(t5RelQ === 'low' && t5RelDpr === 1, `S6-T5 quality did not persist across reload: q=${t5RelQ} dpr=${t5RelDpr}`);
+    await client.eval(`document.querySelector('.jg-pause-btn').click()`);
+    await sleep(200);
+    await client.eval(`document.querySelector('[data-q="med"]').click()`);
+    await sleep(150);
+    const t5MedDpr = await t5Dpr();
+    const t5MedBurst = await t5Burst();
+    await client.eval(`document.querySelector('[data-q="high"]').click()`);
+    await sleep(150);
+    const t5BackDpr = await t5Dpr();
+    const t5BackBurst = await t5Burst();
+    assert(t5MedDpr === 1.5 && t5MedBurst === 8, `S6-T5 med wrong: dpr=${t5MedDpr} burst=${t5MedBurst}`);
+    assert(t5BackDpr === 2 && t5BackBurst === 16, `S6-T5 restore to High wrong: dpr=${t5BackDpr} burst=${t5BackBurst}`);
+    console.log('✓ S6-T5 reload keeps Low, Med caps 1.5/8 particles, High restores 2/16');
+
+    await client.eval(`(() => {
+      const raw = JSON.parse(localStorage.getItem('jellygo_save_v2'));
+      delete raw.quality;
+      localStorage.setItem('jellygo_save_v2', JSON.stringify(raw));
+    })()`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/?level=l19`);
+    await sleep(400);
+    const t5OldQ = await client.eval(`window.__jellygo.getSave().state.quality ?? null`);
+    const t5OldVer = await client.eval(`window.__jellygo.getSave().state.version`);
+    assert(t5OldQ === 'high' && t5OldVer === 2, `S6-T5 older save must default High at v2: q=${t5OldQ} v=${t5OldVer}`);
+    console.log('✓ S6-T5 older save without quality field defaults to High, version stays 2');
 
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);

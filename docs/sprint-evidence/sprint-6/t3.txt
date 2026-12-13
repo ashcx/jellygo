@@ -8,7 +8,7 @@ What changed
 
 Verify
 - Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6 node scripts/verify_browser.mjs -> ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
-- Scripted final capture on l1 (last red n=1 flipped by arrival): at +0.3s no victory card, beat-lock on, fight cue active on fallen building, tutorial strip hidden; screenshot final-blow-beat.png shows fallen building mid-squash (13) beside untouched blue (297), no modal. Pointer spam (5 clicks + P key) during beat dispatched nothing and opened no pause. Modal appeared after the beat: measured 1605ms from first poll seeing victory status in the full-suite run (probe run measured 1267ms); both include 25ms polling plus eval/ticker latency under SwiftShader on top of the 700ms page-side delay, and exceed the 600ms acceptance floor. Baseline was 11ms.
+- Scripted final capture on l1 (last red n=1 flipped by arrival): at +0.3s no victory card, beat-lock on, fight cue active on fallen building, tutorial strip hidden; screenshot final-blow-beat.png shows fallen building mid-squash (13) beside untouched blue (297), no modal. Pointer spam (5 clicks + P key) during beat dispatched nothing and opened no pause. Modal appeared after the beat: page-side watcher (10ms in-page interval) measured 709ms from victory status to visible modal in the final suite run; poll-based measurement in the same run read 1637ms because it includes CDP eval latency under SwiftShader. Baseline was 11ms.
 - Forced defeat on l1: defeat card in 6ms (unchanged).
 - First l45 victory (King removed first): ending modal only after the beat (2361ms measured with same poll latency), no victory card.
 - Capture inspected at 852x393: fallen building impact squash readable, no text clipping/overlap.

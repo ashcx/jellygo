@@ -4,6 +4,7 @@ export type WeaponType = 'freeze' | 'infect' | 'capture';
 export type LabState = 'idle' | 'charging' | 'loaded';
 export type BonusStat = 'production' | 'defense' | 'speed';
 export type BotType = 'easy' | 'expand' | 'defense' | 'lab' | 'smart' | 'boss' | 'story';
+export type QualityLevel = 'low' | 'med' | 'high';
 export type Rng = () => number;
 
 export const FACTION_HEX: Record<FactionColor, number> = {
@@ -278,6 +279,7 @@ export interface SaveStateV2 {
   storySeen: boolean;
   sfx: boolean;
   music: boolean;
+  quality?: QualityLevel;
 }
 
 export interface SimSnapshot {

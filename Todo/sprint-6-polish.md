@@ -55,7 +55,7 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
   - Accept: **Given** a victory on `l1`, **when** the modal opens after the beat, **then** numbers visibly count up and settle exactly on snapshot values, stars appear left-to-right ending at the correct count, and tick sounds fire during counting (audio state asserted via `getAudio()` play counts); **given** reduced-motion emulation, **then** final values show immediately.
   - Verify: `node scripts/verify_browser.mjs` → roll-up assertions (mid-count value strictly between 0 and final for score, final equality, reduced-motion path) + captures.
   - Evidence: `docs/sprint-evidence/sprint-6/t4.txt`, `victory-rollup.png`
-- [ ] **S6-T5 — Quality setting** (route: feature)
+- [x] **S6-T5 — Quality setting** (route: feature)
   - Files: `src/ui/hud.ts`, `src/main.ts`, `src/game/save.ts`, `src/game/types.ts`, `src/render/worldRenderer.ts`, `scripts/verify_browser.mjs` (may write)
   - Shape: pause-menu Low/Med/High segmented control mapping AS3 `StageQuality` to web equivalents: High = current (resolution min(dpr,2), full FX), Med = resolution cap 1.5 + particle count halved, Low = resolution 1 + particles minimal + glow/bubble dressing off (T1/T2 cues reduced). Persisted additively as optional `quality?: 'low'|'med'|'high'` in `SaveStateV2` (default `'high'` for older saves; schema stays version 2, sanitizer defaults unknown/missing to high). Applied live on toggle (renderer resolution/FX knobs), no reload. FPS pill (`?fps=1`) used for the before/after number.
   - Accept: **Given** pause on `l19`, **when** switching High→Low, **then** renderer resolution drops to 1, particle spawn counts drop measurably (probe counter), setting persists across reload, and Low→High restores; **given** an older save without the field, **then** quality defaults High with no migration error.
@@ -117,3 +117,7 @@ Status: done. Victory-only 700ms beat with fight squash on the fallen building, 
 ### 2026-12-13 — S6-T4 victory sequence
 
 Status: done. Sequential count-up (200ms fields, 600ms score) landing exactly on snapshot values, stars reveal left-to-right with good chimes, result_tick during counting, reduced-motion instant finals. Verify: full `verify_browser.mjs` passed (mid score 266 in-suite, finals 50/0/0/1000 with 3 stars, reduced-motion instant). Evidence: `docs/sprint-evidence/sprint-6/t4.txt`, `victory-rollup.png` (inspected; red Hats badge disc is the pre-existing Sprint 4 dot, unchanged). Next: S6-T5.
+
+### 2026-12-13 — S6-T5 quality setting
+
+Status: done. Optional `quality` on SaveStateV2 (version stays 2, older saves default High), pause Low/Med/High applied live (resolution caps 2/1.5/1, particle scale 1/0.5/0.25, Low drops bubble/cue/ambient dressing). Verify: full `verify_browser.mjs` passed at DSF=2 on l19 (resolution 2→1→1.5→2, burst particles 16→4→8→16, persists across reload, older-save default High). FPS under SwiftShader at DSF=2: High 2.4 FPS vs Low 19.0 FPS with JS under 0.4ms both ways, so the limiter is software raster, not JS. T3 beat re-measured page-side at 709ms in the same run. Evidence: `docs/sprint-evidence/sprint-6/t5.txt`, `t5-pause-phone.png` (inspected). Next: S6-T6.
