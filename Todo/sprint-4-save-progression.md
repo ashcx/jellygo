@@ -1,11 +1,11 @@
 ---
 sprint: 4
 name: save-progression
-status: in-progress
+status: verified
 tier: L
 detail: full
 depends_on: [1, 2]
-pr: ""
+pr: "local:sprint-4-save-progression"
 ---
 
 # Sprint 4 — Save store, achievements, hats, and progression (sandbox-default)
@@ -74,8 +74,8 @@ Sprint 1 (accurate counters), Sprint 2 (sounds). Sprint 3 AI (for winnability ti
 - [x] Real surface driven: migration, corrupt-save boot, locked/unlocked hats, skip+refund, ending modal captures inspected at desktop + phone landscape/portrait; 0 console errors.
 - [x] Contracts preserved: legacy keys migrated, never deleted silently; `sandboxUnlock` is a pure display/selection gate — toggling never mutates earned stars, scores, or achievements (asserted in tests). `SaveStateV2` frozen in T1 and recorded in orchestration Contracts before T3–T6 consumers.
 - [x] deslop and no-comments passed on the diff.
-- [ ] Interrogate completed, `docs/sprint-evidence/sprint-4/interrogate.md` saved with a verdict.
-- [ ] Swarm live lanes passed (corrupt/quota storage fuzz, rapid modal navigation, skip/refund races, achievement-toast overlap at 852×393).
+- [x] Interrogate completed, `docs/sprint-evidence/sprint-4/interrogate.md` saved with a verdict. PASS, diversity not established (provider credits), disclosed.
+- [x] Swarm live lanes passed (storage fuzz PASS, toast PASS; skip race FAIL found and fixed with regression, rerun green).
 - [x] PR: none opened (local-only). Local branch `sprint-4-save-progression` recorded as the PR stand-in.
 
 ## Out of scope
@@ -134,3 +134,7 @@ All 25 regenerated captures inspected. One further clear mistake fixed at exit: 
 
 Nine proven findings fixed in small commits on `sprint-4-save-progression` (base `0475045`), no push/PR, interrogate/swarm boxes left unticked. (1) Story pollution: `processAchievements`/`processLevelEnd` in `main.ts` now early-return when `sim.level.id==='story'` (the `recordVictory` path sits inside `processLevelEnd`); browser regression steps the story demo 60s and the lifetime JSON is byte-identical before/after with no story topScore/bestStars. (2) Merge moves: removed the `moves` bump from the `mergeOrSendRemaining` merge branch (`simulation.ts`); counters regression launch 100 + merge 100 leaves moves at 1 (`countersMerge {"sent":100,"merged":100,"movesAfterLaunch":1,"moves":1}`). (3) Stars: `recordVictory` no longer accumulates `lifetime.stars`; the ending modal Stars row sums `bestStars` (`starRes`: victories 3★+1★+replay 1★ give bestStars {l1:3,l2:1}, lifetimeStars 0, sumBestStars 4; browser asserts the ending row equals the bestStars sum). (4) Future save: a `version>2` blob loads defaults in-memory (legacy migration skipped) and `save()` becomes a no-op returning false until `resetProgress()` clears the block and writes v2 (`futureRes.blobUntouched=true`, afterReset version 2). (5) Sanitize: `sanitizeRecord` keeps 0 values (`topScores {l1:0,l2:56}` survives reload, `completed('l1')` true via `in`; specs -5/'bad' dropped) and `skipped` filters to canonical l1..l75 only (`['l1','l75']` from a mixed list). (6) Boot deep link: `?level=` now resolves through sandbox gating at boot — locked targets fall back to `firstUncompleted()` while `window.__jellygo.loadLevel` stays ungated; browser: seeded save (sandbox off, l1 beaten) `?level=l75` lands on l2, sandbox on lands on l75. (7) Skip/load race: `loadLevel` sets a loading flag for its duration (`try/finally`); `handleSkipLevel` and `togglePause` early-return while loading; browser: pipelined triple skip click burns exactly 1 token and advances one level (`{level:'l2', skipped:['l1']}`), and a pause click dispatched synchronously during load opens nothing with the next genuine toggles opening then closing. (8) Hats phone density: compact-height hat icons 24px→34px and requirement text 7.5px→9px; computed sizes asserted at 852x393 and the capture re-inspected clean (all 17 cards, requirement text fully visible, no clipping). (9) Evidence disclosures: `t6.txt` gains a correction note (ending.png is a forced-win rig — all buildings flipped blue + `stepSim(0.2)`; routing proven, stats are rig artifacts) and the "blue dots" plural is corrected to a single blue dot wherever it appeared (l75 has exactly 1 blue building).
 Verify: `npx tsc --noEmit` exit 0; `npm run build` exit 0; `npm run test:sim` exit 0 (`test:sim ok`, countersMerge/sanitize/star/future assertions green); `JG_EVIDENCE_DIR=/tmp/opencode/s4_verify_fix node scripts/verify_browser.mjs` exit 0, ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS (77 checks). Recorded attempts: attempt 1 CDP detach at startup ("Not attached to an active page", 0 checks run); attempt 2 (the allowed CDP retry) reached the fix-round pause assertion and failed on a test-selector bug — `closeModal` leaves the pause card in the hidden backdrop, so presence alone read true; selector fixed to require a visible backdrop, product guard was already correct (triple-skip proved it in the same run); attempt 3 CDP detach at startup again (0 checks); attempt 4 clean exit 0. Hats phone capture from the passing run inspected at 852x393, no clipping.
+
+### 2026-12-13 — Sprint gate
+
+Interrogate FAIL-WITH-FINDINGS x2 seats + swarm B FAIL -> fix round 7ec3733..daa6d23 -> coordinator reruns green (77 browser checks). Status verified; local branch is PR stand-in.
