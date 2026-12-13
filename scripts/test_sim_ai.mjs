@@ -123,6 +123,42 @@ function routingProbe(G) {
   return { pairs, totalPairs, failures, byLevel, failedPairs, wallLevelCount: wallLevels.length, slowestArrivalSeconds };
 }
 
+function packetSplitProbe(G) {
+  const totalOf = (sim, srcId, tgtId) =>
+    sim.units.filter((u) => u.sourceId === srcId && u.targetId === tgtId).reduce((a, u) => a + u.n, 0);
+  const packetSizes = (sim, srcId, tgtId) =>
+    sim.units.filter((u) => u.sourceId === srcId && u.targetId === tgtId).map((u) => u.n).sort((a, b) => b - a);
+  const settle = (sim, seconds) => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      sim.update(DT);
+      sim.events.length = 0;
+    }
+  };
+  function scenario(amount, fraction, useMerge) {
+    const { sim } = makeSim(G, 'l7', 4242);
+    const src = strongestBlue(sim);
+    const tgt = sim.buildings.find((b) => b.owner !== 'blue' && b.id !== src.id);
+    src.n = amount;
+    src.capacity = amount;
+    if (useMerge) sim.sendTroops(src, tgt, fraction);
+    const dispatched = useMerge ? sim.mergeOrSendRemaining(src, tgt) : sim.sendTroops(src, tgt, fraction);
+    settle(sim, 0.5);
+    return {
+      dispatched,
+      srcLeft: src.n,
+      packets: packetSizes(sim, src.id, tgt.id),
+      total: totalOf(sim, src.id, tgt.id),
+      maxPacket: Math.max(0, ...packetSizes(sim, src.id, tgt.id)),
+    };
+  }
+  return {
+    dbl2500: scenario(2500, 0.5, true),
+    full2500: scenario(2500, 1, false),
+    full1200: scenario(1200, 1, false),
+    shift2500: scenario(2500, 1, false),
+  };
+}
+
 function parkOthers(sim, keepIds) {
   let i = 0;
   for (const b of sim.buildings) {
@@ -1837,6 +1873,8 @@ async function main() {
 
   const failures = [];
   if (modeBaseline) console.log(`baseline seeds (mulberry32) routing=${BASELINE_SEEDS.routing} enemiesKilled=${BASELINE_SEEDS.enemiesKilled} labFire=${BASELINE_SEEDS.labFire} lockout=${BASELINE_SEEDS.lockout} tutorialBonus=${BASELINE_SEEDS.tutorialBonus} score=${BASELINE_SEEDS.score} l40=${BASELINE_SEEDS.l40} l40Ai=${BASELINE_SEEDS.l40Ai}`);
+  const packetSplit = packetSplitProbe(G);
+  console.log(`packetSplit ${JSON.stringify(packetSplit)}`);
   const routing = routingProbe(G);
   console.log(`routing pairs=${routing.pairs} totalPairs=${routing.totalPairs} wallLevels=${routing.wallLevelCount} failures=${routing.failures} slowestArrivalS=${routing.slowestArrivalSeconds}`);
   console.log(`routing byLevel l22=${routing.byLevel.l22} l54=${routing.byLevel.l54}`);
@@ -2096,17 +2134,17 @@ async function main() {
         Object.keys(saveStore.afterMig.topScores).length === 0 &&
         saveStore.afterMig.sfx === false &&
         saveStore.afterMig.music === true &&
-        saveStore.afterMig.sandboxUnlock === true &&
+        saveStore.afterMig.sandboxUnlock === false &&
         saveStore.writtenVersion === 2 &&
         saveStore.writtenBestStars.l1 === 3 &&
         saveStore.writtenBestStars.l9 === 2 &&
-        saveStore.writtenSandbox === true &&
+        saveStore.writtenSandbox === false &&
         saveStore.legacyIntact &&
         saveStore.hatAfterReload === 'king' &&
         saveStore.corruptRes.bestStars.l2 === 1 &&
-        saveStore.corruptRes.sandboxUnlock === true &&
+        saveStore.corruptRes.sandboxUnlock === false &&
         saveStore.corruptRes.errors >= 1 &&
-        saveStore.throwGet.sandboxUnlock === true &&
+        saveStore.throwGet.sandboxUnlock === false &&
         saveStore.throwGet.errors >= 1 &&
         saveStore.throwSet.result === false &&
         saveStore.throwSet.errors >= 1 &&
@@ -2116,7 +2154,7 @@ async function main() {
         saveStore.afterReset.hat === '' &&
         saveStore.afterReset.sfx === false &&
         saveStore.afterReset.music === false &&
-        saveStore.afterReset.sandboxUnlock === true &&
+        saveStore.afterReset.sandboxUnlock === false &&
         saveStore.toggleRes.earnedUnchanged &&
         saveStore.toggleRes.total === 181 &&
         saveStore.starRes.bestStars.l1 === 3 &&
@@ -2129,7 +2167,7 @@ async function main() {
         saveStore.starRes.completedL2 &&
         saveStore.futureRes.loaded.hat === '' &&
         Object.keys(saveStore.futureRes.loaded.bestStars).length === 0 &&
-        saveStore.futureRes.loaded.sandboxUnlock === true &&
+        saveStore.futureRes.loaded.sandboxUnlock === false &&
         saveStore.futureRes.blobUntouched &&
         saveStore.futureRes.saveResult === false &&
         saveStore.futureRes.inMemoryHat === 'horns' &&
@@ -2227,6 +2265,23 @@ async function main() {
     }
     if (friendlyHit.friendlySent <= 0 || friendlyHit.friendlyGain !== friendlyHit.friendlySent || friendlyHit.friendlyHits !== 0) failures.push(`friendlyHit=${JSON.stringify(friendlyHit)} expected reinforcement gain=sent with 0 hit events (S2-T6)`);
     if (!(friendlyHit.enemyHits >= 1)) failures.push(`friendlyHit control=${JSON.stringify(friendlyHit)} expected enemy arrival to emit hit events (S2-T6 probe control)`);
+  }
+
+  {
+    const okPackets = (s, total, sizes) =>
+      s.srcLeft === 0 && s.total === total && s.maxPacket <= 999 && JSON.stringify(s.packets) === JSON.stringify(sizes);
+    if (
+      !(
+        okPackets(packetSplit.full1200, 1200, [999, 201]) &&
+        okPackets(packetSplit.full2500, 2500, [999, 999, 502]) &&
+        okPackets(packetSplit.shift2500, 2500, [999, 999, 502]) &&
+        packetSplit.dbl2500.srcLeft === 0 &&
+        packetSplit.dbl2500.total === 2500 &&
+        packetSplit.dbl2500.maxPacket <= 999
+      )
+    ) {
+      failures.push(`packetSplit=${JSON.stringify(packetSplit)} expected conserved <=999 packets [999,201]/(1200) [999,999,502]/(2500) with 0 left`);
+    }
   }
 
   if (!modeBaseline) console.log(`elapsedMs=${Date.now() - started}`);

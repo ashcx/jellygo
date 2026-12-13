@@ -252,7 +252,7 @@ async function boot(): Promise<void> {
     save.setHat(hat);
     hud.setCurrentHat(hat);
     if (sim) {
-      sim.setPlayerHat(tutorial?.isActive() ? '' : hat);
+      sim.setPlayerHat(sim.level.id === 'story' ? '' : hat);
     }
   }
 
@@ -414,7 +414,7 @@ async function boot(): Promise<void> {
       paused = false;
       restartConfirmOpen = false;
       audio.resetLevelAudio();
-      sim = new GameSimulation(lvl, buildingsConfig, playerHat);
+      sim = new GameSimulation(lvl, buildingsConfig, lvl.id === 'story' ? '' : playerHat);
       prevLevelStats = { ...sim.levelStats };
       ai = new AIManager(sim);
       await renderer.attachSimulation(sim);
