@@ -34,7 +34,8 @@ export class TutorialController {
   private initialOwner = new Map<string, string>();
   private levelAtStepEnter = new Map<string, number>();
   private enemyFortFired = false;
-  private weaponsFired = new Set<string>();
+  private weaponsFired: Array<{ weapon: string; stepIndex: number }> = [];
+  private pinnedBlueLabId: string | null = null;
   private lastDispatch: { targetId: string; fraction: number } | null = null;
   private goodUntil = 0;
   private goodTarget: BuildingEntity | null = null;
@@ -53,7 +54,8 @@ export class TutorialController {
     this.skipped = false;
     this.levelAtStepEnter.clear();
     this.enemyFortFired = false;
-    this.weaponsFired.clear();
+    this.weaponsFired = [];
+    this.pinnedBlueLabId = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'lab')?.id ?? null;
     this.lastDispatch = null;
     this.goodUntil = 0;
     this.goodTarget = null;
@@ -90,7 +92,7 @@ export class TutorialController {
         this.enemyFortFired = true;
       }
       if (ev.type === 'weapon_fired' && ev.owner === 'blue' && ev.weapon) {
-        this.weaponsFired.add(ev.weapon);
+        this.weaponsFired.push({ weapon: ev.weapon, stepIndex: this.stepIndex });
       }
     }
   }
@@ -203,6 +205,30 @@ export class TutorialController {
     if (hl) this.levelAtStepEnter.set(hl.id, hl.level);
   }
 
+  private expectedWeaponForChargingStep(stepIndex: number): string | null {
+    const sim = this.sim;
+    const def = sim ? TUTORIALS[sim.level.id] : undefined;
+    if (!def) return null;
+    for (let i = stepIndex + 1; i < def.steps.length; i++) {
+      const [name, arg] = def.steps[i].trigger.split(':');
+      if (name === 'weapon-used') return arg ?? null;
+    }
+    return null;
+  }
+
+  private chargingStepIndexForWeapon(weapon: string, shootStepIndex: number): number {
+    const sim = this.sim;
+    const def = sim ? TUTORIALS[sim.level.id] : undefined;
+    if (!def) return -1;
+    let found = -1;
+    for (let i = 0; i < shootStepIndex && i < def.steps.length; i++) {
+      if (!def.steps[i].trigger.startsWith('lab-charging')) continue;
+      const expected = this.expectedWeaponForChargingStep(i);
+      if (expected === null || expected === weapon) found = i;
+    }
+    return found;
+  }
+
   private buildings(): BuildingEntity[] {
     return this.sim?.buildings ?? [];
   }
@@ -212,7 +238,7 @@ export class TutorialController {
     const blue = bs.filter((b) => b.owner === 'blue');
     const red = bs.filter((b) => b.owner === 'red');
     const firstBlueProducer = blue.find((b) => b.type === 'house' || b.type === 'barracks') ?? blue[0] ?? null;
-    const firstBlueLab = blue.find((b) => b.type === 'lab') ?? null;
+    const firstBlueLab = this.pinnedBlueLabId ? (bs.find((b) => b.id === this.pinnedBlueLabId) ?? null) : null;
     switch (name) {
       case 'first-blue-producer':
         return firstBlueProducer;
@@ -282,6 +308,10 @@ export class TutorialController {
         );
       case 'sent-to':
         return Boolean(hl && this.lastDispatch && this.lastDispatch.targetId === hl.id);
+      case 'sent-full-to':
+        return Boolean(
+          hl && this.lastDispatch && this.lastDispatch.targetId === hl.id && this.lastDispatch.fraction >= 1,
+        );
       case 'sent-full-to-enemy': {
         if (!this.lastDispatch || this.lastDispatch.fraction < 1) return false;
         const target = sim.buildingMap.get(this.lastDispatch.targetId);
@@ -321,16 +351,23 @@ export class TutorialController {
           hl &&
             (this.input.selectedIds.includes(hl.id) || this.input.getHoveredBuilding()?.id === hl.id),
         );
-      case 'lab-charging':
-        return hl?.labState === 'charging';
+      case 'lab-charging': {
+        if (hl?.labState !== 'charging') return false;
+        const expected = this.expectedWeaponForChargingStep(this.stepIndex);
+        return expected === null || hl.labWeapon === expected;
+      }
       case 'lab-loaded':
         return hl?.labState === 'loaded';
       case 'lab-jellies-at-least':
         return Boolean(hl && hl.n >= Number(arg2));
       case 'lab-level-at-least':
         return Boolean(hl && hl.level >= Number(arg2));
-      case 'weapon-used':
-        return this.weaponsFired.has(arg);
+      case 'weapon-used': {
+        const sinceCharging = this.chargingStepIndexForWeapon(arg, this.stepIndex);
+        return this.weaponsFired.some(
+          (r) => r.weapon === arg && (sinceCharging < 0 || r.stepIndex >= sinceCharging),
+        );
+      }
       case 'transformed': {
         const highlighted = step?.highlight ? this.resolveHighlight(step.highlight) : null;
         return Boolean(
