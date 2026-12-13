@@ -2506,6 +2506,157 @@ async function main() {
       `S5-T4 ?level=story manual play broken: ${JSON.stringify(manualStory)}`);
     console.log('✓ S5-T4 ?level=story manual play preserved (storyDemo only from flow)');
 
+    const realMouseAt = async (type, x, y, extra = {}) => {
+      await client.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...extra });
+    };
+    const realClickAt = async (x, y) => {
+      await realMouseAt('mousePressed', x, y);
+      await sleep(60);
+      await realMouseAt('mouseReleased', x, y);
+      await sleep(150);
+    };
+    const centreOf = async (selector) => client.eval(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    const realClickCentre = async (selector) => {
+      const pt = await centreOf(selector);
+      await realClickAt(pt.x, pt.y);
+      return pt;
+    };
+
+    await client.setViewport(1280, 720, false);
+    await client.eval(`window.__jellygo.loadLevel('l10')`);
+    await sleep(450);
+    const l10Lock0 = await tutState();
+    assert(l10Lock0.stepId === 'transform-lab' && l10Lock0.lock.active,
+      `S5-fix l10 lock regression setup wrong: ${JSON.stringify(l10Lock0)}`);
+    const l10LockPts = await tutPoints(`(() => {
+      const blues = s.buildings.filter(b => b.owner === 'blue');
+      const foe = s.buildings.find(b => b.owner === 'red');
+      return { hl: pt(blues[0]), other: pt(blues[1]), foe: pt(foe) };
+    })()`);
+    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Space', key: ' ', windowsVirtualKeyCode: 32 });
+    await sleep(250);
+    const l10SelSpace = await client.eval(`window.__jellygo.getInput().selectedIds`);
+    assert(l10SelSpace.length === 0, `S5-fix l10 Space selected under lock: ${JSON.stringify(l10SelSpace)}`);
+    await realClickCentre('.jg-all-btn');
+    await sleep(200);
+    const l10SelAll = await client.eval(`window.__jellygo.getInput().selectedIds`);
+    assert(l10SelAll.length === 0, `S5-fix l10 ALL selected under lock: ${JSON.stringify(l10SelAll)}`);
+    await realMouseAt('mousePressed', l10LockPts.hl.p.x, l10LockPts.hl.p.y);
+    await sleep(120);
+    await realMouseAt('mouseMoved', l10LockPts.other.p.x, l10LockPts.other.p.y, { buttons: 1 });
+    await sleep(250);
+    const l10ChainDuringDrag = await client.eval(`window.__jellygo.getInput().getPreviewState().chainIds`);
+    assert(l10ChainDuringDrag.length === 1 && l10ChainDuringDrag[0] === l10LockPts.hl.id,
+      `S5-fix l10 chain collected extra buildings under lock: ${JSON.stringify(l10ChainDuringDrag)}`);
+    await realMouseAt('mouseMoved', l10LockPts.hl.p.x, l10LockPts.hl.p.y, { buttons: 1 });
+    await sleep(120);
+    await realMouseAt('mouseReleased', l10LockPts.hl.p.x, l10LockPts.hl.p.y);
+    await sleep(350);
+    const l10SelHl = await client.eval(`window.__jellygo.getInput().selectedIds`);
+    assert(l10SelHl.length === 1 && l10SelHl[0] === l10LockPts.hl.id,
+      `S5-fix l10 tap-select of highlighted failed: ${JSON.stringify(l10SelHl)}`);
+    const l10ConvertTitles = await client.eval(`[...document.querySelectorAll('.jg-radial-btn')].map(b => b.title)`);
+    assert(l10ConvertTitles.length === 1 && l10ConvertTitles[0].startsWith('Convert to Lab'),
+      `S5-fix l10 radial wrong-type converts present: ${JSON.stringify(l10ConvertTitles)}`);
+    const l10UnitsBefore = await client.eval(`window.__jellygo.getSim().units.filter(u => u.sourceId === ${JSON.stringify(l10LockPts.hl.id)}).length`);
+    await realClickAt(l10LockPts.foe.p.x, l10LockPts.foe.p.y);
+    await sleep(300);
+    const l10TapTarget = await client.eval(`(() => ({
+      sel: [...window.__jellygo.getInput().selectedIds],
+      unitsFromHl: window.__jellygo.getSim().units.filter(u => u.sourceId === ${JSON.stringify(l10LockPts.hl.id)}).length,
+    }))()`);
+    assert(l10TapTarget.unitsFromHl === l10UnitsBefore && l10TapTarget.sel.length === 1 && l10TapTarget.sel[0] === l10LockPts.hl.id,
+      `S5-fix l10 tap-target dispatched under lock: ${JSON.stringify(l10TapTarget)} before=${l10UnitsBefore}`);
+    console.log('✓ S5-fix l10 real-pointer lock: Space/ALL select nothing, chain stays on highlighted, radial offers only Lab, tap-target sends nothing');
+
+    await client.eval(`window.__jellygo.loadLevel('l1')`);
+    await sleep(450);
+    const l1TutVisibleBefore = await client.eval(`(() => ({
+      strip: !document.querySelector('.jg-tutorial-strip').classList.contains('hidden'),
+      bubble: !document.querySelector('.jg-tutorial-bubble').classList.contains('hidden'),
+      highlight: !document.querySelector('.jg-tutorial-highlight').classList.contains('hidden'),
+      skip: !document.querySelector('.jg-tutorial-skip').classList.contains('hidden'),
+    }))()`);
+    assert(l1TutVisibleBefore.strip && l1TutVisibleBefore.skip,
+      `S5-fix l1 victory regression setup failed (tutorial not visible): ${JSON.stringify(l1TutVisibleBefore)}`);
+    await client.eval(`(() => {
+      window.__jellygo.getSim().status = 'victory';
+      window.__jellygo.stepSim(1 / 60);
+    })()`);
+    await sleep(400);
+    const l1EndOverlays = await client.eval(`(() => ({
+      victoryCard: Boolean(document.querySelector('.jg-victory-card')),
+      strip: document.querySelector('.jg-tutorial-strip').classList.contains('hidden'),
+      bubble: document.querySelector('.jg-tutorial-bubble').classList.contains('hidden'),
+      highlight: document.querySelector('.jg-tutorial-highlight').classList.contains('hidden'),
+      skip: document.querySelector('.jg-tutorial-skip').classList.contains('hidden'),
+    }))()`);
+    assert(l1EndOverlays.victoryCard && l1EndOverlays.strip && l1EndOverlays.bubble && l1EndOverlays.highlight && l1EndOverlays.skip,
+      `S5-fix tutorial overlays visible over victory modal: ${JSON.stringify(l1EndOverlays)}`);
+    console.log('✓ S5-fix forced l1 victory hides all tutorial overlays over the modal:', l1EndOverlays);
+
+    await client.eval(`localStorage.clear()`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(500);
+    const paintedPt = async (fx, fy) => client.eval(`(() => {
+      const r = document.querySelector('.jg-title-frame').getBoundingClientRect();
+      const x = r.left + r.width * ${fx};
+      const y = r.top + r.height * ${fy};
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, hitPlay: Boolean(hit && hit.closest && hit.closest('.jg-title-play')) };
+    })()`);
+    const moreGamesPt = await paintedPt(0.421, 0.826);
+    await realClickAt(moreGamesPt.x, moreGamesPt.y);
+    await sleep(300);
+    const moreGamesState = await client.eval(`(() => ({
+      flow: window.__jellygo.getFlowState().screen,
+      creditsHidden: document.querySelector('.jg-credits-panel').classList.contains('hidden'),
+      titleVisible: !document.querySelector('.jg-title-screen').classList.contains('hidden'),
+    }))()`);
+    assert(moreGamesState.flow === 'title' && moreGamesState.creditsHidden && moreGamesState.titleVisible,
+      `S5-fix painted More games triggered a hotspot: ${JSON.stringify(moreGamesState)}`);
+    const startPt = await paintedPt(0.226, 0.806);
+    assert(startPt.hitPlay, `S5-fix painted START centre does not hit the Play hotspot: ${JSON.stringify(startPt)}`);
+    await realClickAt(startPt.x, startPt.y);
+    await waitForFlow(`window.__jellygo.getFlowState().screen === 'story'`, 'painted START click starts story flow', 15000);
+    const startFlow = await client.eval(`window.__jellygo.getFlowState()`);
+    assert(startFlow.screen === 'story' && startFlow.storyPhase === 'cards',
+      `S5-fix painted START click did not start flow: ${JSON.stringify(startFlow)}`);
+    console.log('✓ S5-fix real-pointer title: painted More games inert, painted START centre starts story flow');
+
+    await client.eval(`localStorage.clear()`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(500);
+    await client.eval(`window.__jellygo.setPlayerHat('king')`);
+    await realClickCentre('.jg-title-hats-btn');
+    await sleep(400);
+    const hatsCardPt = await client.eval(`(() => {
+      const el = document.querySelector('.jg-hat-card[data-hat=""]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, hitCard: Boolean(hit && hit.closest && hit.closest('.jg-hat-card')) };
+    })()`);
+    assert(hatsCardPt && hatsCardPt.hitCard,
+      `S5-fix title Hats card centre hit-test failed: ${JSON.stringify(hatsCardPt)}`);
+    await realClickAt(hatsCardPt.x, hatsCardPt.y);
+    await sleep(400);
+    const hatsPicked = await client.eval(`(() => ({
+      hat: window.__jellygo.getSave().state.hat,
+      flow: window.__jellygo.getFlowState().screen,
+      titleVisible: !document.querySelector('.jg-title-screen').classList.contains('hidden'),
+      cardOpen: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-hat-card')),
+    }))()`);
+    assert(hatsPicked.hat === '' && hatsPicked.flow === 'title' && hatsPicked.titleVisible && !hatsPicked.cardOpen,
+      `S5-fix title Hats card centre click did not select hat: ${JSON.stringify(hatsPicked)}`);
+    console.log('✓ S5-fix real-pointer title Hats card centre click selects hat and returns to title:', hatsPicked);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');
