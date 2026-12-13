@@ -286,6 +286,7 @@
   transform: translateX(-50%);
   width: min(76vw, calc(440px * var(--jg-ui-scale, 1)));
   aspect-ratio: 429.55 / 18.25;
+  min-height: clamp(22px, calc(24px * var(--jg-ui-scale, 1)), 34px);
   pointer-events: none;
 }
 
@@ -1621,6 +1622,7 @@
   }
   .jg-tutorial-skip {
     right: 12px;
+    bottom: calc(34px + var(--jg-tut-h, 0px) + 84px);
   }
   .jg-power-seg {
     font-size: 11px;
