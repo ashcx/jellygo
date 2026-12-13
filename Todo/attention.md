@@ -42,3 +42,4 @@
 None at plan time. Independent-review availability is re-checked at each sprint gate;
 if no independent reviewer can run, the gate records `BLOCKED: independent review`
 per scrum-mode rules and shipping stays closed for that sprint.
+- **Story replay:** AS3 replays the intro on every menu Play until the first score exists (`method_253`). Port deviation (Sprint 5 T4): `storySeen` persisted at story start, shown once. Reversible: remove the flag check to restore AS3 routing.

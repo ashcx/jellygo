@@ -1,9 +1,9 @@
 ---
 sprint: 5
 name: tutorials-story
-status: not-started
+status: in-progress
 tier: L
-detail: outline
+detail: full
 depends_on: [2, 3, 4]
 pr: ""
 ---
@@ -15,51 +15,74 @@ pr: ""
 First-run experience matches the original flow — Title → (first-time story) → Level Select →
 guided tutorials on `l1–l5, l8–l10` → campaign — rebuilt as efficient native implementations
 close to the originals (user decision 3), extracting original text/art only where a rebuild
-cannot reach parity. Deep links (`?level=lN`) keep bypassing all of it.
+cannot reach parity. Deep links (`?level=lN`) and the `__jellygo` test surface keep bypassing
+all of it. Modern input gestures stay untouched (decision 1); tutorial locks are additive
+gates on top of them.
 
 ## Entry criteria
 
-- [ ] Sprints 2–4 verified (input guards, StoryBot, save with `storySeen`/`sandboxUnlock`).
-- [ ] Extraction spike (T1) scheduled first inside this sprint; no controller code before its format freeze.
+- [ ] Sprints 2–4 verified at stack head (base `1192ee4`): modal discipline, StoryBot + story charge, `SaveStateV2` with `storySeen`.
+- [ ] Extraction spike (T1) runs first; no controller/screen code before its format freeze.
+- [ ] Baseline recorded: `docs/sprint-evidence/sprint-5/baseline.txt` (boot straight into `l1`, no title/story/tutorial UI, `?level=story` manually playable).
 
 ## Depends on
 
-Sprint 2 (modal/hotkey discipline, sounds: good/dialog/menu/level/story), Sprint 3 (`StoryBot`, story charge), Sprint 4 (`SaveStateV2.storySeen`, progression).
+Sprint 2 (modal/hotkey discipline, sounds: good/dialog/menu/level/story), Sprint 3 (`StoryBot`, story charge=1, `storyDemo` flag), Sprint 4 (`SaveStateV2.storySeen`, sandbox gating).
 
 ## Tasks
 
 - [ ] **S5-T1 — Extraction spike: tutorial text/art and story art** (route: investigation)
-  - Parse/convert the 8 tutorial SWF clips (cids 612, 683, 779, 801, 851, 955, 1030, 1087: `actions_mc`/`text_mc` frame labels, speech text, price bubbles, professor `tutor_mc`) and story before/after clip (`class_129` symbol2236) via ffdec/SWF parse. Freeze `tutorials.json` step format (per level: ordered steps with trigger, bubble text, highlight target rule, completion predicate). Decide professor rendering from result: extracted SVG frames if cleanly convertible, else native SVG/CSS character in the same layout. Record unextractable pieces with exact failures.
+  - Files: `docs/sprint-evidence/sprint-5/spike-extraction.md`, `src/data/tutorials.json` (may write, format frozen here); `decompiled/` (read only)
+  - Shape: for the 8 tutorial clips (cids 612, 683, 779, 801, 851, 955, 1030, 1087) and story clip (symbol2236 `Story_mc`, plus 2222 `PreStory_mc`), extract from the SWF (ffdec export if available, else SWF tag parse in the style of `scripts/extract_data.py`): per-frame-label text strings (DefineText), `actions_mc`/`text_mc` frame structure, professor (`tutor_mc`) artwork frames, and story before/after frame art+text. Freeze `tutorials.json` format: per level id → ordered steps `{id, textMouse, textTouch, trigger, highlight, lockSelection, completeSound?}` where trigger/highlight are named predicates the controller implements (see T2). Decide professor rendering from results: extracted SVG frames if cleanly convertible (sprite dirs exist under `decompiled/sprites_svg/DefineSprite_<cid>_...`), else native SVG/CSS character in the same bottom-strip layout — record choice + exact failures for anything unextractable. Also extract credits text (menu credits clip `class_43`) and menu button labels if present as text.
+  - Accept: **Given** the spike report, **when** T2 reads it, **then** every tutorial level has its step texts (both variants where the SWF distinguishes, else one text + documented touch adaptation) and the professor/story art decision is recorded with source character ids; anything unextracted has an explicit `unextracted: <reason tried>` row. Cross-check at least the `l1` and `l8` texts against reference-video frames (speech bubbles visible in walkthrough).
+  - Verify: `python3 -c "import json; d=json.load(open('src/data/tutorials.json')); assert set(d)=={'l1','l2','l3','l4','l5','l8','l9','l10'}, set(d); print('tutorial levels ok')"` → exit 0.
+  - Evidence: `docs/sprint-evidence/sprint-5/spike-extraction.md`, `src/data/tutorials.json`
 - [ ] **S5-T2 — Native TutorialController** (route: feature)
-  - Steps for `l1` select+send, `l2` capture+100% check, `l3` upgrade price/production/attack, `l4` upgrade-arrow glow ×5, `l5` fort threat, `l8` lab freeze select/fire, `l9` infect→capture-upgrade chain, `l10` three-house transforms (lab/fort/barracks) — logic ported from `class_118`, presentation rebuilt natively (speech bubble + bottom professor strip + insets as DOM/SVG). Selection locks honored at AS3 steps (`var_62` disabled on `l1/l2/l3/l8/l10` phases), player hats suppressed on tutorial levels, `good` sound on step completion, always-visible Skip Tutorial recovery, touch/mouse copy variants. Automated verify flows on `l1/l9/l10` updated deliberately (tutorial prompts must not block scripted drags).
+  - Files: `src/ui/tutorialController.ts` (new), `src/ui/inputController.ts`, `src/ui/hud.ts`, `src/main.ts`, `scripts/verify_browser.mjs` (may write)
+  - Shape: controller driven by `tutorials.json` + sim/input state. Steps ported semantically from `class_118`: `l1` select-your-building → send-to-enemy → upgrade-when-ready; `l2` capture neutral → select-all (Space/ALL) → send 100% (AS3 checks double-send via `method_155/98`); `l3` upgrade price glow steps (wait for upgradable arrow → upgrade barracks ×2 → attack prompt); `l4` upgrade-arrow hover glow (complete after first upgrade, non-blocking); `l5` fort threat hint (complete on first send at fort); `l8` lab freeze flow (hover lab → start freeze → loaded → fire at fort; two forts); `l9` infect chain (upgrade lab L0→L1 → infect → upgrade path to capture → fire); `l10` three-house transforms (lab/fort/barracks in AS3 position order) then fill hint. Presentation: bottom blue strip (professor art right, italic text left, inset motif where extracted) above the power bar, speech bubble + highlight pulse over the target building, `good` sound on step completion, idle professor bob. Locks: during lockSelection steps, InputController ignores chain-start/marquee except on the highlighted building (tap-select of highlighted still works; radial actions still gated by sim rules); locks release on step advance or Skip. Skip Tutorial button (bottom-right, above strip) always available outside locked micro-steps, disables controller for the session (not persisted as permanent opt-out). Tutorial levels suppress player hat (AS3 `class_118.method_273`: blue buildings captured during tutorial get hat `''`; initial blue buildings hatless on tutorial levels) and never spawn bonuses (Sprint 1 already gates). Touch vs mouse copy from `tutorials.json` by `input.lastInputMode`. Automated driver flows on `l1/l9/l10` updated deliberately: tutorial highlights/locks must not block scripted drags (driver may press Skip first — record choice).
+  - Accept: **Given** fresh profile `l1` (mouse), **when** the level loads, **then** bubble+strip say to select the blue building with it pulsing, selection locks to it, tap-select advances; sending to red completes the step with `good` sound; **given** `l8`, **when** the lab finishes charging, **then** the prompt switches to firing at a fort and firing completes the tutorial; **given** `l10`, **when** all three houses are transformed, **then** the fill hint shows and tutorial ends; **given** Skip pressed mid-lock, **then** locks release immediately and play proceeds normally.
+  - Verify: `node scripts/verify_browser.mjs` → tutorial scenarios for `l1/l3/l8/l10` green (step text visible, lock enforced, skip releases, hat suppressed on blue), captures at desktop + phone inspected; `npm run test:sim` still ok.
+  - Evidence: `docs/sprint-evidence/sprint-5/t2.txt`, `docs/sprint-evidence/sprint-5/tutorial-l1.png`, `tutorial-l8.png`, `tutorial-l10.png`
 - [ ] **S5-T3 — Title screen and credits (native)** (route: feature)
-  - Native Title (Play/Continue by save state, Credits overlay, audio toggles, Hats entry with New-Hats badge) styled from extracted menu art where convertible; menu music (`Menu_screen_snd`) via Sprint 2 engine. `?level=` deep link and `window.__jellygo` test entry bypass Title entirely.
+  - Files: `src/ui/hud.ts`, `src/ui/styles.css`, `src/main.ts`, `scripts/verify_browser.mjs` (may write)
+  - Shape: native Title overlay shown at boot unless `?level=` present (deep-link bypass preserved exactly, incl. sandbox-off boot gating from Sprint 4 fix round): game logo/title art (extracted menu art if T1 converted it, else composed from existing extracted assets), Play button (label continues AS3 Start semantics), Credits button → overlay panel with extracted credits text + close, audio toggles (SFX/music mirroring pause), Hats shortcut with New-Hats badge. Menu music (`menu_screen.mp3` via Sprint 2 engine) starts after first gesture (autoplay policy) and ducks/stops on entering game. Behind the title, the initial level sim renders paused (frozen attract backdrop, no input). `window.__jellygo.loadLevel` bypasses title (tests unchanged).
+  - Accept: **Given** fresh boot at desktop, **when** the page loads, **then** Title covers the screen with Play/Credits/audio visible and sim paused behind; **given** Credits open, **then** text panel + close work and Play still starts; **given** `?level=l16`, **then** no title appears and gameplay starts directly (0 console errors).
+  - Verify: `node scripts/verify_browser.mjs` → title scenarios green incl. deep-link bypass; captures at desktop + phone landscape read by coordinator pattern (no clipping at 393px height).
+  - Evidence: `docs/sprint-evidence/sprint-5/t3.txt`, `docs/sprint-evidence/sprint-5/title.png`
 - [ ] **S5-T4 — Skippable story intro (native rebuild over live sim)** (route: feature)
-  - First Play with no saved scores: before-cards (extracted/converted art + text) → live `story` demo ~12.3s (BossBot vs StoryBot, 1s lab charge from Sprint 3, input disabled, skip button) → after-cards → Level Select; sets `storySeen`. Returning players skip straight to Level Select (AS3 `method_253` rule). Mid-skip and natural-end transitions both land cleanly with audio state reset.
+  - Files: `src/ui/hud.ts`, `src/ui/styles.css`, `src/main.ts`, `src/ui/inputController.ts`, `scripts/verify_browser.mjs` (may write)
+  - Shape: shown from Title Play when `!save.storySeen` (deliberate deviation from AS3's replay-until-first-score routing — recorded here and in `Todo/attention.md`; `storySeen` persisted at story start so a mid-story reload does not loop it). Sequence: before-cards (extracted/converted story art+text from T1, else text cards over the story level backdrop) → live demo: load `story` level with `sim.storyDemo=true`, player input fully disabled at the InputController gate (pointer actions ignored; keyboard pause/restart ignored except skip), StoryBot (blue) vs BossBot (red) already in level defs, lab charge=1s (Sprint 3), run until sim elapsed ≥12.3s (AS3 `class_31` live window) → after-cards → Level Select (AS3 destination) with `storySeen` saved. Skip button bottom-right (AS3 `class_130` at 750,575) available on cards and during demo; skipping mid-demo stops sim cleanly, resets audio (story music), lands on Level Select. Story music (`story_music.mp3`) during cards+demo, then normal level-select silence/menu handling. Sprint 4 story-stat guard already prevents lifetime pollution; verify it holds through this flow.
+  - Accept: **Given** fresh save + Play, **when** story starts, **then** before-cards show, demo runs with zero player dispatch possible (pointer spam sends nothing), skip at 0.5s lands on Level Select with `storySeen=true`; **given** full run, **then** demo lasts ≥12s sim time then after-cards then Level Select; **given** second Play, **then** story does not replay; **given** `?level=story`, **then** manual play still works (storyDemo only set by this flow).
+  - Verify: `node scripts/verify_browser.mjs` → story scenarios (skip-early, full-run shortened via stepSim where the harness allows, no-replay, pollution check) green; captures inspected.
+  - Evidence: `docs/sprint-evidence/sprint-5/t4.txt`, `docs/sprint-evidence/sprint-5/story-demo.png`
 - [ ] **S5-T5 — Flow wiring and first-run routing** (route: feature)
-  - Screen state machine `title → story? → levels → game → ending?` in `main.ts`/`hud.ts` with the Sprint 4 level select; pause/defeat/skip entries consistent; reload mid-flow never strands the player (storySeen partial states defined in T1/T4 evidence).
+  - Files: `src/main.ts`, `src/ui/hud.ts`, `scripts/verify_browser.mjs` (may write)
+  - Shape: screen state machine `title → story? → levels → game → (ending) → levels` owned by main/hud without breaking existing modal discipline (Sprint 2 guards, Sprint 4 loading guard): exactly one top surface at a time, Escape semantics per surface (title: none; story: skip; levels: close to title? — AS3 level select menu button returns to menu: wire close/back to Title when opened from Title flow, to gameplay-resume when opened from in-game pill), pause/restart/quit from game unchanged, victory-next/replay unchanged, ending routing unchanged. Reload/boot mid-flow: `storySeen` partial states defined (cards seen but demo skipped → seen=true; demo started → seen=true at demo start per T4). `?level=` and `window.__jellygo` bypass every flow screen.
+  - Accept: **Given** the full first-run path, **when** Play is pressed on a fresh save, **then** the sequence title→story→levels→`l1` tutorial runs with exactly one surface visible at each step and no stuck overlays; **given** returning save, **when** Play pressed, **then** title→levels directly; **given** in-game level pill close, **then** gameplay resumes (not title).
+  - Verify: `node scripts/verify_browser.mjs` → flow scenario green end-to-end at desktop + phone; `npm run test:sim` ok.
+  - Evidence: `docs/sprint-evidence/sprint-5/t5.txt`
 
 ## Exit criteria
 
-- [ ] Every task ticked with evidence once expanded to full detail at entry; Log entries per task.
-- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in evidence; `?level=l16` deep link boots straight into gameplay.
-- [ ] Real surface driven: tutorial steps on `l1/l3/l8/l10`, title, story skip-at-0.5s + full run, second-Play no-repeat — captures at desktop + phone landscape, 0 console errors.
-- [ ] Contracts preserved: `tutorials.json` format frozen in T1; save schema only gains `storySeen` use (already in Sprint 4 schema).
+- [ ] Every task ticked with evidence, and the Log has an entry for each.
+- [ ] Checks: `npx tsc --noEmit`, `npm run build`, `npm run test:sim`, `node scripts/verify_browser.mjs` → all exit 0 (local CI substitute), recorded in `docs/sprint-evidence/sprint-5/checks.txt`; `?level=l16` deep link boots straight into gameplay.
+- [ ] Real surface driven: tutorial steps on `l1/l3/l8/l10`, title, story skip-at-0.5s + full demo, second-Play no-repeat — captures at desktop + phone landscape, 0 console errors.
+- [ ] Contracts preserved: `tutorials.json` format frozen in T1; `SaveStateV2` shape unchanged (`storySeen` already in schema); Sprint 4 story-stat guard verified through the new flow.
 - [ ] deslop and no-comments passed on the diff.
 - [ ] Interrogate completed, `docs/sprint-evidence/sprint-5/interrogate.md` saved with a verdict.
-- [ ] Swarm live lanes passed (tutorial lock recovery if tutorial building captured, skip at every story phase, reload during tutorial/story).
+- [ ] Swarm live lanes passed (tutorial lock recovery if tutorial building captured, skip at every story phase, reload during tutorial/story, input spam during demo).
 - [ ] PR: none opened (local-only). Local branch `sprint-5-tutorials-story` recorded as the PR stand-in.
 
 ## Out of scope
 
-Full SWF timeline playback of tutorial clips (native rebuild per decision 3), sponsor/more-games buttons, GamesOne splash, achievements/save changes beyond `storySeen` consumption.
+Playing extracted SWF timelines verbatim (native rebuilds per decision 3), sponsor/more-games buttons, GamesOne splash, save-schema changes, input-model changes.
 
 ## References
 
-AS3: `class_118.as` (tutorial script, locks, `method_302` professor idle), `class_31.as` (story 12.3s flow, skip), `class_24/26/45` (menu/splash flow), `Main.as` routing (`method_253` → story only when no scores), `class_129` story clip, tutorial cids in `src/data/levels.json` (`tutorialCid`). Reference videos: walkthrough tutorial segments (professor strip, bubbles, insets).
+AS3: `class_118.as` (tutorial script/locks/hat suppression, `method_302` professor idle), `class_31.as` (story 12.3s flow + skip), `class_24/26` (menu routing; story only when no scores — deviation recorded in T4), `class_129` story clip, tutorial cids in `src/data/levels.json`. Reference videos: walkthrough tutorial segments (professor strip, bubbles, insets). Decisions in `Todo/attention.md`.
 
 ## Log
 
-### 2026-12-13 — Planning (outline)
+### 2026-12-13 — Expansion to full detail (coordinator)
 
-Tier L: new screens + extraction spike with unknowns; expand to full detail after T1 spike. Biggest schedule risk in the program — T1 exists to price it before committing controller scope.
+Expanded from outline at sprint entry. Grounding: tutorial sprite dirs exist under `decompiled/sprites_svg/` (DefineSprite 612/683/779/851/955/1009/1087…), story clip symbol2236 + PreStory 2222 present, `sim.storyDemo` flag exists (Sprint 3). Tier L: new screens + extraction spike with unknowns; T1 prices extraction before controller scope commits.

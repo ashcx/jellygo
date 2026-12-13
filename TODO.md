@@ -12,5 +12,5 @@ Decisions and defaults: `Todo/attention.md`.
 | 2 | Input guards, restart confirm, audio engine, FX layers | verified | local: sprint-2-input-audio-fx |
 | 3 | 1:1 AI across all 7 bot personalities | verified | local: sprint-3-ai-parity |
 | 4 | Save store, achievements, hats, progression (sandbox-default) | verified | local: sprint-4-save-progression |
-| 5 | Tutorials, title/story flow, credits (native rebuilds) | not-started | local: sprint-5-tutorials-story |
+| 5 | Tutorials, title/story flow, credits (native rebuilds) | in-progress | local: sprint-5-tutorials-story |
 | 6 | Stretch polish: building states, victory roll-up, quality setting | not-started | local: sprint-6-polish |
