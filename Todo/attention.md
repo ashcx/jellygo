@@ -32,6 +32,9 @@
   cannot be measured, Sprint 1 parks that item (`[~]`) instead of guessing. S0-T6/S1-T4/T7.
 - **Story routing:** first Play with no saved scores → story → level select; later Plays
   go straight to level select; `?level=` always bypasses. Sprint 5.
+  Deviation (S5-T4, deliberate): routing keys off `SaveStateV2.storySeen` instead of
+  AS3's no-scores check (`Main.as` class_24 -> class_31 only when `stats.method_253()` is false).
+  `storySeen` is persisted at story start, so a mid-story reload does not loop the intro.
 - **Professor character:** extracted SVG frames if conversion is clean (Sprint 5 spike),
   else a native SVG/CSS character in the same bottom-strip layout.
 - **Tooling installs:** ffdec (SWF extraction) permitted as dev tooling in Sprints 0/5
