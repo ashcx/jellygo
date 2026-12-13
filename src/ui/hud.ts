@@ -7,6 +7,7 @@ import {
   type BuildingEntity,
   type BuildingType,
   type LevelData,
+  type QualityLevel,
   type SimSnapshot,
   type WeaponType,
 } from '../game/types';
@@ -42,6 +43,7 @@ export interface HudCallbacks {
   onSkipStory?: () => void;
   onResultTick?: () => void;
   onStarChime?: () => void;
+  onQualityChange?: (quality: QualityLevel) => void;
 }
 
 export type HudModal =
@@ -115,6 +117,7 @@ export class HudController {
   private sfxEnabled = true;
   private musicEnabled = true;
   private currentHat = '';
+  private qualityLevel: QualityLevel = 'high';
   private modalOpen: HudModal = 'none';
   private hatsReturnToVictory = false;
   private hatsReturnToLevels = false;
@@ -1510,6 +1513,12 @@ export class HudController {
           <img src="./assets/ui/btn_quit.svg" alt="Levels" />
         </button>
         ${this.save?.canSkip(this.sim.level.id) ? `<button class="jg-p-skip-btn" data-act="skip-level" title="Skip this level">Skip Level (${this.save.skipTokens()} left)</button>` : ''}
+        <div class="jg-quality-row">
+          <span class="jg-quality-label">Quality</span>
+          <button class="jg-quality-btn" data-q="low" title="Low quality">Low</button>
+          <button class="jg-quality-btn" data-q="med" title="Medium quality">Med</button>
+          <button class="jg-quality-btn" data-q="high" title="High quality">High</button>
+        </div>
         <div class="jg-p-audio-row">
           <button class="jg-audio-toggle" data-act="toggle-sfx" title="Toggle Sound Effects">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1531,6 +1540,13 @@ export class HudController {
       </div>
     `;
     this.syncPauseAudioUI();
+    this.syncQualityUI();
+    this.modalBackdrop.querySelectorAll('.jg-quality-btn').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        this.cb.onQualityChange?.(el.getAttribute('data-q') as QualityLevel);
+      });
+    });
     this.modalBackdrop.querySelector('[data-act="resume"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
       this.cb.onTogglePause();
@@ -1565,6 +1581,18 @@ export class HudController {
       this.cb.onToggleSandbox();
     });
     this.syncPauseSandboxUI();
+  }
+
+  public setQuality(quality: QualityLevel): void {
+    this.qualityLevel = quality;
+    if (this.modalOpen === 'pause') this.syncQualityUI();
+  }
+
+  private syncQualityUI(): void {
+    const current = this.save?.state.quality ?? this.qualityLevel;
+    this.modalBackdrop.querySelectorAll('.jg-quality-btn').forEach((el) => {
+      el.classList.toggle('active', el.getAttribute('data-q') === current);
+    });
   }
 
   public setSandboxUnlock(on: boolean): void {

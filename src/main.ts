@@ -4,9 +4,9 @@ import levelsRaw from './data/levels.json';
 import { AIManager } from './game/ai';
 import { SoundManager } from './game/audio';
 import { achievementById, endingForVictory, evaluateUnlocks } from './game/achievements';
-import { SaveStore } from './game/save';
+import { SaveStore, sanitizeQuality } from './game/save';
 import { GameSimulation } from './game/simulation';
-import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, WeaponType } from './game/types';
+import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, QualityLevel, WeaponType } from './game/types';
 import { AssetRegistry } from './render/textures';
 import { WorldRenderer } from './render/worldRenderer';
 import { HudController } from './ui/hud';
@@ -223,6 +223,7 @@ async function boot(): Promise<void> {
     onSkipStory: () => skipStory(),
     onResultTick: () => audio.play('result_tick', 0.5),
     onStarChime: () => audio.play('good', 0.7),
+    onQualityChange: (q) => applyQuality(q, true),
   });
 
   tutorial = new TutorialController(hud, input, {
@@ -232,6 +233,19 @@ async function boot(): Promise<void> {
   hud.attachSave(save);
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
   hud.setCurrentHat(playerHat);
+
+  function applyQuality(q: QualityLevel, persist: boolean): void {
+    const level = sanitizeQuality(q);
+    const dpr = window.devicePixelRatio || 1;
+    const cap = level === 'low' ? 1 : level === 'med' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
+    app.renderer.resolution = cap;
+    app.renderer.resize(window.innerWidth, window.innerHeight);
+    renderer.setQuality(level);
+    if (persist) save.setQuality(level);
+    hud.setQuality(level);
+  }
+
+  applyQuality(save.state.quality ?? 'high', false);
 
   function setPlayerHat(hat: string): void {
     playerHat = hat;

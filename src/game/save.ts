@@ -1,4 +1,4 @@
-import type { LifetimeStats, SaveStateV2 } from './types';
+import type { LifetimeStats, QualityLevel, SaveStateV2 } from './types';
 
 export interface StorageAdapter {
   getItem: (key: string) => string | null;
@@ -78,7 +78,12 @@ export function defaultSaveState(): SaveStateV2 {
     storySeen: false,
     sfx: true,
     music: true,
+    quality: 'high',
   };
+}
+
+export function sanitizeQuality(value: unknown): QualityLevel {
+  return value === 'low' || value === 'med' ? value : 'high';
 }
 
 function num(value: unknown, fallback = 0): number {
@@ -205,6 +210,7 @@ export class SaveStore {
       storySeen: parsed.storySeen === true,
       sfx: parsed.sfx !== false,
       music: parsed.music !== false,
+      quality: sanitizeQuality(parsed.quality),
     };
   }
 
@@ -235,11 +241,17 @@ export class SaveStore {
   }
 
   public resetProgress(): void {
-    const { sfx, music } = this.state;
+    const { sfx, music, quality } = this.state;
     this.futureVersionBlocked = false;
     this.state = defaultSaveState();
     this.state.sfx = sfx;
     this.state.music = music;
+    this.state.quality = quality;
+    this.save();
+  }
+
+  public setQuality(quality: QualityLevel): void {
+    this.state.quality = sanitizeQuality(quality);
     this.save();
   }
 
