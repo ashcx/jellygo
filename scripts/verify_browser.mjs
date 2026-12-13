@@ -2758,6 +2758,32 @@ async function main() {
     const t1ratios = t1samples.filter((s) => s.phase === 'moving').map((s) => s.scaleX / s.scaleY);
     assert(t1ratios.length > 2 && Math.max(...t1ratios) - Math.min(...t1ratios) > 0.08,
       `S6-T1 squash variation too small: ${JSON.stringify(t1ratios.slice(0, 8))}`);
+    const t1SquashKeys = [[0, 1, 1], [1, 1, 1], [10, 0.913, 1.087], [39, 1.087, 0.913], [78, 1, 1]];
+    const t1SquashExpected = (framePos) => {
+      const f = ((framePos % 78) + 78) % 78;
+      for (let i = 1; i < t1SquashKeys.length; i++) {
+        const [f1, x1, y1] = t1SquashKeys[i - 1];
+        const [f2, x2, y2] = t1SquashKeys[i];
+        if (f <= f2) { const t = (f - f1) / (f2 - f1); return [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t]; }
+      }
+      return [1, 1];
+    };
+    const t1Moving = t1samples.filter((s) => s.phase === 'moving' && s.movingFrames !== null);
+    for (const target of [0, 10, 39, 77]) {
+      const near = t1Moving.reduce((best, s) => (!best || Math.abs(s.movingFrames - target) < Math.abs(best.movingFrames - target) ? s : best), null);
+      assert(near && Math.abs(near.movingFrames - target) <= 2,
+        `S6-T1 no moving sample near frame ${target}: ${near?.movingFrames}`);
+      const [ex, ey] = t1SquashExpected(near.movingFrames);
+      assert(Math.abs(near.squashX - ex) <= 0.015 && Math.abs(near.squashY - ey) <= 0.015,
+        `S6-T1 squash at frame ${target} (${near.movingFrames}) ${(near.squashX).toFixed(3)},${(near.squashY).toFixed(3)} != expected ${ex.toFixed(3)},${ey.toFixed(3)}`);
+    }
+    const t1FirstMovingIdx = t1samples.findIndex((s) => s.phase === 'moving');
+    const t1LastLaunch = t1samples[t1FirstMovingIdx - 1];
+    const t1FirstMoving = t1samples[t1FirstMovingIdx];
+    assert(t1LastLaunch && t1LastLaunch.phase === 'launching' &&
+      Math.abs(t1FirstMoving.scaleX / t1FirstMoving.scaleY - t1LastLaunch.scaleX / t1LastLaunch.scaleY) <= 0.05 &&
+      Math.abs(t1FirstMoving.squashX - 1) <= 0.05 && Math.abs(t1FirstMoving.squashY - 1) <= 0.05,
+      `S6-T1 launch->moving squash jump too large: launch=${JSON.stringify(t1LastLaunch)} moving=${JSON.stringify(t1FirstMoving)}`);
     assert(t1samples.filter((s) => s.phase !== 'launching').every((s) => s.shownCount === s.n),
       'S6-T1 settled count text differs from sim n');
     const t1launch = t1samples.filter((s) => s.phase === 'launching');

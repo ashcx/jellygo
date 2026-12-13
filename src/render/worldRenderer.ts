@@ -33,8 +33,30 @@ interface BuildingVisualSpec {
 
 const buildingVisuals = buildingVisualsRaw as Record<string, BuildingVisualSpec>;
 
-const SQUASH_CYCLE = 39 / 35;
-const SQUASH_AMP = 0.087;
+const SQUASH_FPS = 35;
+const SQUASH_FRAMES = 78;
+// AS3 class_169.method_481 appends tweens of 1, 9, 29, 39 frames (class_271
+// timeline semantics): cumulative keyframes at frames 0/1/10/39/78.
+const SQUASH_KEYS: Array<[number, number, number]> = [
+  [0, 1, 1],
+  [1, 1, 1],
+  [10, 0.913, 1.087],
+  [39, 1.087, 0.913],
+  [78, 1, 1],
+];
+
+function squashAtFrame(framePos: number): { x: number; y: number } {
+  const f = ((framePos % SQUASH_FRAMES) + SQUASH_FRAMES) % SQUASH_FRAMES;
+  for (let i = 1; i < SQUASH_KEYS.length; i++) {
+    const [f1, x1, y1] = SQUASH_KEYS[i - 1];
+    const [f2, x2, y2] = SQUASH_KEYS[i];
+    if (f <= f2) {
+      const t = f2 === f1 ? 0 : (f - f1) / (f2 - f1);
+      return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
+    }
+  }
+  return { x: 1, y: 1 };
+}
 
 const WEAPON_COLORS: Record<WeaponType, number> = {
   freeze: 0x00dcff,
@@ -125,6 +147,9 @@ interface UnitNodeView {
   glassSprite: Sprite;
   bubbleSprite: Sprite;
   countText: Text;
+  movingSince: number | null;
+  squashX: number;
+  squashY: number;
 }
 
 interface MissileNodeView {
@@ -1000,7 +1025,7 @@ export class WorldRenderer {
         countText.y = 0;
         root.addChild(fillSprite, glassSprite, bubbleSprite, countText);
         this.unitsLayer.addChild(root);
-        uv = { root, fillSprite, glassSprite, bubbleSprite, countText };
+        uv = { root, fillSprite, glassSprite, bubbleSprite, countText, movingSince: null, squashX: 1, squashY: 1 };
         this.unitViews.set(u.id, uv);
       }
 
@@ -1015,15 +1040,20 @@ export class WorldRenderer {
       }
       const burstScale =
         u.phase === 'bursting' ? Math.max(0.2, 1 - 0.8 * Math.min(1, u.phaseTimer / BURST_DURATION)) : 1;
-      // Squash-stretch loop (AS3 class_169.method_481): 1.0 -> (0.913,1.087) -> (1.087,0.913) -> 1.0
-      // over 39 frames at 35fps (~1.11s), applied to units in flight.
+      // Squash-stretch loop (AS3 class_169.method_481): piecewise-linear over
+      // 78 frames at 35fps, starting at moving-phase onset.
       let squashX = 1;
       let squashY = 1;
       if (u.phase === 'moving') {
-        const wobble = Math.sin(((u.age % SQUASH_CYCLE) / SQUASH_CYCLE) * Math.PI * 2) * SQUASH_AMP;
-        squashX = 1 - wobble;
-        squashY = 1 + wobble;
+        if (uv.movingSince === null) uv.movingSince = this.animTime;
+        const s = squashAtFrame((this.animTime - uv.movingSince) * SQUASH_FPS);
+        squashX = s.x;
+        squashY = s.y;
+      } else {
+        uv.movingSince = null;
       }
+      uv.squashX = squashX;
+      uv.squashY = squashY;
       const baseScale = scaleFactor * (0.85 + 0.15 * launchFade) * burstScale;
       uv.root.scale.set(baseScale * squashX, baseScale * squashY);
       uv.root.alpha = launchFade;
@@ -1131,6 +1161,9 @@ export class WorldRenderer {
     n: number;
     x: number;
     y: number;
+    squashX: number;
+    squashY: number;
+    movingFrames: number | null;
   }> {
     if (!this.sim) return [];
     return this.sim.units.flatMap((u) => {
@@ -1147,6 +1180,9 @@ export class WorldRenderer {
           scaleY: uv.root.scale.y,
           shownCount: this.displayedUnitCount(u),
           n: u.n,
+          squashX: uv.squashX,
+          squashY: uv.squashY,
+          movingFrames: uv.movingSince === null ? null : (this.animTime - uv.movingSince) * SQUASH_FPS,
         },
       ];
     });
