@@ -37,7 +37,7 @@ Sprint 2 (audio/FX layers, decay events, tick/good sounds), Sprint 3 (stable AI 
   - Accept: **Given** a unit launched on desktop `l16`, **when** captured at launch+0.3s/mid-flight/arrival frames, **then** bubble wrap is visible only in launch/arrive phases, mid-flight shows squash variation across frames, and count text equals exact `n` at every settled frame (probe via sim state vs screenshot).
   - Verify: `node scripts/verify_browser.mjs` → dressing assertions (phase-based visibility via renderer state) + captures inspected; `npm run test:sim` unchanged ok.
   - Evidence: `docs/sprint-evidence/sprint-6/t1.txt`, `unit-flight.png`
-- [ ] **S6-T2 — Building state subset (native)** (route: visual-parity)
+- [x] **S6-T2 — Building state subset (native)** (route: visual-parity)
   - Files: `src/render/worldRenderer.ts`, `src/ui/hud.ts` (may write if cues need DOM), `scripts/verify_browser.mjs` (may write)
   - Shape: native subset of AS3 states (`class_113/125/128`): sleep `Zzz` cue for neutral buildings idle (no capture/production change) >5s, cleared on capture/production; `help`/panic cue (wide-eye/flash treatment) when incoming enemy units' predicted capture strength >90% of building strength (AS3 `method_411`: `n > buildingStrength(b,5)*0.9` for hostile in-flight units targeting it); rejoice bob on capture for the capturing side's buildings (existing jiggle amplified briefly) + level-start player cheer (AS3 `playerRejoice`: strongest 4 player buildings at game start). Full SWF state timelines only if Sprint 5 extraction tooling makes conversion cheap — otherwise layered Pixi cues (text/sprites) decided at entry and recorded; do not fake per-frame facial animation.
   - Accept: **Given** `l11` neutrals idle 6s, **when** captured, **then** `Zzz` cues visible on neutrals and gone after capture; **given** a hostile wave >90% strength inbound on `l15`, **then** panic cue shows on the target before arrival and clears after resolution; **given** level start on `l9`, **then** player buildings rejoice once in the first second.
@@ -105,3 +105,7 @@ Status: entry criteria ticked. Evidence: `docs/sprint-evidence/sprint-6/baseline
 ### 2026-12-13 — S6-T1 unit flight dressing
 
 Status: done. Renderer-only: bubble wrap in launch/arrive phases, AS3 squash loop in flight, launch count tween 1→n with exact settled counts. Verify: full `verify_browser.mjs` passed (557 samples, squash spread 0.351, first launch shown 12/300), `test:sim` ok. Evidence: `docs/sprint-evidence/sprint-6/t1.txt`, `unit-flight.png`, `t1-midflight.png` (inspected). Scenario note: test unit strengthened to n=300 because a fort zeroed the plain unit mid-flight on l16 before arrival. Next: S6-T2.
+
+### 2026-12-13 — S6-T2 building state subset
+
+Status: done. Native renderer cues: Zzz sleep after 5s neutral idle, flashing "!" help when hostile inbound strength exceeds 90% of `buildingStrength(b,5)`, capture rejoice bob, level-start cheer on strongest 4 blue buildings. Verify: full `verify_browser.mjs` passed (l9 cheer once, l11 sleep→capture clears, l15 help→resolution clears), captures inspected at phone size with no clipping. Evidence: `docs/sprint-evidence/sprint-6/t2.txt`, `building-states.png`, `t2-help.png`. Next: S6-T3.

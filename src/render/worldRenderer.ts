@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import buildingVisualsRaw from '../data/building_visuals.json';
 import { BURST_DURATION, FORT_RANGE, LAUNCH_DURATION, GameSimulation } from '../game/simulation';
+import { buildingStrength } from '../game/pathfinding';
 import {
   FACTION_HEX,
   type BonusStat,
@@ -106,6 +107,15 @@ interface BuildingNodeView {
   lastLabBarW: number;
   hadReticle: boolean;
   fortGrowStart: number;
+  stateText: Text;
+  lastStateText: string;
+  idleSince: number;
+  lastSeenN: number;
+  lastSeenOwner: FactionColor | '';
+  rejoiceStart: number;
+  fightStart: number;
+  cueSleep: boolean;
+  cueHelp: boolean;
 }
 
 interface UnitNodeView {
@@ -176,6 +186,8 @@ export class WorldRenderer {
 
   public aimDebug: { lines: number; halo: boolean } = { lines: 0, halo: false };
   public flightDressing = true;
+  public buildingCuesEnabled = true;
+  public lastCapturedBuildingId: string | null = null;
 
   private animTime = 0;
   private hadBonusBeam = false;
@@ -395,6 +407,20 @@ export class WorldRenderer {
       bonusBadgeSprite.scale.set(0.95 * b.scale);
       bonusBadgeSprite.visible = false;
 
+      const stateText = new Text({
+        text: '',
+        resolution: 2,
+        style: {
+          fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
+          fontSize: 17,
+          fontWeight: '700',
+          fill: 0xbcd8ff,
+          stroke: { color: 0x16283f, width: 4 },
+        },
+      });
+      stateText.anchor.set(0.5);
+      stateText.visible = false;
+
       root.addChild(
         shadowSprite,
         selectRingSprite,
@@ -406,6 +432,7 @@ export class WorldRenderer {
         targetReticleGfx,
         countText,
         bonusBadgeSprite,
+        stateText,
       );
       this.buildingsLayer.addChild(root);
 
@@ -443,8 +470,27 @@ export class WorldRenderer {
         lastLabBarW: -1,
         hadReticle: false,
         fortGrowStart: -1e9,
+        stateText,
+        lastStateText: '',
+        idleSince: this.animTime,
+        lastSeenN: b.n,
+        lastSeenOwner: b.owner,
+        rejoiceStart: -1e9,
+        fightStart: -1e9,
+        cueSleep: false,
+        cueHelp: false,
       });
     }
+
+    const cheerful = this.sim.buildings
+      .filter((b) => b.owner === 'blue')
+      .sort((a, b2) => buildingStrength(b2, 5) - buildingStrength(a, 5))
+      .slice(0, 4);
+    for (const b of cheerful) {
+      const view = this.buildingViews.get(b.id);
+      if (view) view.rejoiceStart = this.animTime;
+    }
+    this.lastCapturedBuildingId = null;
   }
 
   public resize(width: number, height: number): void {
@@ -511,6 +557,11 @@ export class WorldRenderer {
         const col = ev.owner ? FACTION_HEX[ev.owner] : 0xffffff;
         this.spawnBurst(ev.x, ev.y, col, 16, 130);
         this.fxRings.push({ x: ev.x, y: ev.y, color: col, kind: 'ring', life: 0, maxLife: 0.45, maxRadius: 56 });
+        if (ev.buildingId) {
+          this.lastCapturedBuildingId = ev.buildingId;
+          const view = this.buildingViews.get(ev.buildingId);
+          if (view) view.rejoiceStart = this.animTime;
+        }
       } else if (ev.type === 'upgrade' || ev.type === 'transform') {
         if (ev.x !== undefined && ev.y !== undefined) {
           this.spawnBurst(ev.x, ev.y, 0x38bdf8, 14, 100);
@@ -633,6 +684,14 @@ export class WorldRenderer {
           : undefined;
     const activeLab = labCandidateId ? this.sim.buildingMap.get(labCandidateId) : undefined;
     const isLoadedLabSelected = Boolean(activeLab && activeLab.type === 'lab' && activeLab.labState === 'loaded');
+    const hostileIncoming = new Map<string, number>();
+    for (const u of this.sim.units) {
+      if (u.phase === 'bursting' || u.phase === 'dead' || u.owner === 'neutral') continue;
+      const target = this.sim.buildingMap.get(u.targetId);
+      if (target && u.owner !== target.owner) {
+        hostileIncoming.set(u.targetId, (hostileIncoming.get(u.targetId) ?? 0) + u.n);
+      }
+    }
 
     for (const b of this.sim.buildings) {
       const view = this.buildingViews.get(b.id);
@@ -704,7 +763,41 @@ export class WorldRenderer {
       // Overflow scale & subtle idle jelly squash/stretch
       const idleBreathe = Math.sin(b.jigglePhase * 0.5) * 0.012;
       const bounce = Math.sin(b.jigglePhase * 2.4) * b.jiggleAmp;
-      view.bodyGroup.scale.set(b.scale * (1 + bounce + idleBreathe), b.scale * (1 - bounce - idleBreathe));
+      let cueBoost = 0;
+      const rejoiceT = (this.animTime - view.rejoiceStart) / 0.9;
+      if (rejoiceT >= 0 && rejoiceT < 1) cueBoost += Math.sin(rejoiceT * Math.PI * 4) * 0.12 * (1 - rejoiceT);
+      const fightT = (this.animTime - view.fightStart) / 0.7;
+      if (fightT >= 0 && fightT < 1) cueBoost += Math.sin(fightT * Math.PI * 6) * 0.22 * (1 - fightT);
+      view.bodyGroup.scale.set(
+        b.scale * (1 + bounce + idleBreathe + cueBoost),
+        b.scale * (1 - bounce - idleBreathe - cueBoost),
+      );
+
+      if (view.lastSeenOwner !== b.owner || view.lastSeenN !== b.n) {
+        view.lastSeenOwner = b.owner;
+        view.lastSeenN = b.n;
+        view.idleSince = this.animTime;
+      }
+      const incoming = hostileIncoming.get(b.id) ?? 0;
+      view.cueHelp = incoming > buildingStrength(b, 5) * 0.9;
+      view.cueSleep = b.owner === 'neutral' && !view.cueHelp && this.animTime - view.idleSince > 5;
+      const cueShown = this.buildingCuesEnabled && (view.cueHelp || view.cueSleep);
+      view.stateText.visible = cueShown;
+      if (cueShown) {
+        const cueTxt = view.cueHelp ? '!' : 'Zzz';
+        if (view.lastStateText !== cueTxt) {
+          view.lastStateText = cueTxt;
+          view.stateText.text = cueTxt;
+          view.stateText.style.fill = view.cueHelp ? 0xff5252 : 0xbcd8ff;
+          view.stateText.style.fontSize = view.cueHelp ? 26 : 17;
+        }
+        view.stateText.x = 30 * b.scale;
+        view.stateText.y = (-40 + Math.sin(this.animTime * 2.4) * 2) * b.scale;
+        view.stateText.scale.set(b.scale);
+        view.stateText.alpha = view.cueHelp ? 0.7 + 0.3 * Math.sin(this.animTime * 10) : 0.95;
+      } else {
+        view.lastStateText = '';
+      }
       view.shadowSprite.y = 23 * b.scale;
       view.shadowSprite.scale.set(vis.shadowScale * b.scale);
 
@@ -1041,6 +1134,38 @@ export class WorldRenderer {
           scaleY: uv.root.scale.y,
           shownCount: this.displayedUnitCount(u),
           n: u.n,
+        },
+      ];
+    });
+  }
+
+  public cueBuildingFight(buildingId: string): void {
+    const view = this.buildingViews.get(buildingId);
+    if (view) view.fightStart = this.animTime;
+  }
+
+  public getBuildingCueState(): Array<{
+    id: string;
+    owner: FactionColor;
+    sleep: boolean;
+    help: boolean;
+    rejoicing: boolean;
+    fight: boolean;
+  }> {
+    if (!this.sim) return [];
+    return this.sim.buildings.flatMap((b) => {
+      const view = this.buildingViews.get(b.id);
+      if (!view) return [];
+      const rejoiceT = (this.animTime - view.rejoiceStart) / 0.9;
+      const fightT = (this.animTime - view.fightStart) / 0.7;
+      return [
+        {
+          id: b.id,
+          owner: b.owner,
+          sleep: view.cueSleep,
+          help: view.cueHelp,
+          rejoicing: rejoiceT >= 0 && rejoiceT < 1,
+          fight: fightT >= 0 && fightT < 1,
         },
       ];
     });

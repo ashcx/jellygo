@@ -1,0 +1,15 @@
+S6-T2 building state subset (native, renderer only: src/render/worldRenderer.ts)
+
+What changed
+- Sleep: neutral buildings idle (owner/count unchanged in renderer) >5s show a Zzz text cue; cleared on capture/count change. Help cue overrides sleep.
+- Help/panic: hostile in-flight strength targeting a building (sum of enemy unit n, launching/moving/arriving) above 90% of buildingStrength(b,5) (AS3 method_411 shape) shows a flashing red "!" cue (26px) until resolved.
+- Rejoice: capturing building bobs on capture (processEvents captured sets rejoice window, amplified body squash); strongest 4 blue buildings rejoice once at level start (attachSimulation).
+- Fight cue hook (cueBuildingFight) and lastCapturedBuildingId recorded for S6-T3 reuse. getBuildingCueState() probe for the driver.
+- Layered Pixi text cues chosen over SWF state timelines per sprint shape (no per-frame facial animation faked).
+
+Verify
+- Command: JG_EVIDENCE_DIR=docs/sprint-evidence/sprint-6 node scripts/verify_browser.mjs -> ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.
+- l9: blue rejoicing buildings at start [l9_b2, l9_b8], zero after stepSim(1.5) (animTime drives the window; real-time sleep under SwiftShader frame cap was not enough, recorded in probe).
+- l11 (phone 852x393): sleeping neutrals [l11_b3..l11_b10 minus attacked ones] after stepSim(6.5); dispatched capture of a sleeping neutral cleared its sleep cue when owner flipped.
+- l15: hostile n=300 wave on blue target n=5 showed help before arrival (unitId 1, tgt l15_b2) and cleared after the unit resolved.
+- Captures inspected: building-states.png (phone: Zzz cues readable on all idle neutrals, one "!" help on a threatened neutral, no clipping/overlap), t2-help.png (desktop: enlarged red "!" on blue target). No unintentional text clipping found at 852x393.

@@ -2711,6 +2711,86 @@ async function main() {
       phases: [...t1phases], samples: t1samples.length, ratioSpread: Number((Math.max(...t1ratios) - Math.min(...t1ratios)).toFixed(3)), firstLaunchShown: t1launch[0].shownCount, n: t1launch[0].n,
     });
 
+    // S6-T2 building state cues: l9 level-start cheer once, l11 sleep Zzz then capture clears, l15 help panic inbound then clears.
+    await client.setViewport(1280, 720, false);
+    await client.eval(`window.__jellygo.loadLevel('l9')`);
+    const t2cheer1 = await client.eval(`window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.owner === 'blue' && c.rejoicing)`);
+    assert(t2cheer1.length >= 1 && t2cheer1.length <= 4, `S6-T2 l9 start cheer count wrong: ${t2cheer1.length}`);
+    await client.eval(`window.__jellygo.stepSim(1.5)`);
+    const t2cheer2 = await client.eval(`window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.owner === 'blue' && c.rejoicing)`);
+    assert(t2cheer2.length === 0, `S6-T2 l9 cheer persisted: ${JSON.stringify(t2cheer2)}`);
+    console.log('✓ S6-T2 l9 player buildings rejoice once at level start:', t2cheer1.map((c) => c.id));
+
+    await client.setViewport(852, 393, true);
+    await client.eval(`window.__jellygo.loadLevel('l11')`);
+    await client.eval(`window.__jellygo.stepSim(6.5)`);
+    await sleep(300);
+    const t2sleep = await client.eval(`window.__jellygo.getRenderer().getBuildingCueState().filter((c) => c.sleep)`);
+    assert(t2sleep.length >= 1, 'S6-T2 l11 no sleeping neutrals after 6.5s');
+    await client.screenshot(path.join(SHOT_DIR, 'building-states.png'));
+    const t2cap = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const cues = window.__jellygo.getRenderer().getBuildingCueState();
+      const sleeping = cues.find((c) => c.sleep);
+      const tgt = s.buildingMap.get(sleeping.id);
+      const src = s.buildings.filter((b) => b.owner === 'blue').sort((a, b) => Math.hypot(a.x - tgt.x, a.y - tgt.y) - Math.hypot(b.x - tgt.x, b.y - tgt.y))[0];
+      src.n = Math.max(src.n, 60);
+      const before = new Set(s.units.map((u) => u.id));
+      s.sendTroops(src, tgt, 0.9);
+      const u = s.units.find((x) => !before.has(x.id) && x.sourceId === src.id);
+      if (u) u.n = 300;
+      tgt.n = 1;
+      return { tgtId: tgt.id, srcId: src.id };
+    })()`);
+    let t2captured = false;
+    for (let t2i = 0; t2i < 600; t2i++) {
+      await client.eval(`window.__jellygo.stepSim(0.1)`);
+      const st = await client.eval(`(() => { const s = window.__jellygo.getSim(); const c = window.__jellygo.getRenderer().getBuildingCueState().find((x) => x.id === ${JSON.stringify(t2cap.tgtId)}); return { owner: s.buildingMap.get(${JSON.stringify(t2cap.tgtId)}).owner, sleep: c?.sleep ?? null }; })()`);
+      if (st.owner !== 'neutral') { assert(st.sleep === false, 'S6-T2 l11 sleep cue stayed after capture'); t2captured = true; break; }
+    }
+    assert(t2captured, 'S6-T2 l11 sleeping neutral never captured');
+    console.log('✓ S6-T2 l11 Zzz on idle neutrals at phone size, clears on capture:', { sleeping: t2sleep.map((c) => c.id), captured: t2cap.tgtId });
+
+    await client.setViewport(1280, 720, false);
+    await client.eval(`window.__jellygo.loadLevel('l15')`);
+    await sleep(300);
+    const t2helpSetup = await client.eval(`(() => {
+      const s = window.__jellygo.getSim();
+      const tgt = s.buildings.find((b) => b.owner === 'blue') ?? s.buildings[0];
+      const src = s.buildings.filter((b) => b.owner !== 'blue' && b.owner !== 'neutral').sort((a, b) => Math.hypot(a.x - tgt.x, a.y - tgt.y) - Math.hypot(b.x - tgt.x, b.y - tgt.y))[0];
+      tgt.n = 5;
+      src.n = Math.max(src.n, 80);
+      const before = new Set(s.units.map((u) => u.id));
+      s.sendTroops(src, tgt, 1);
+      const u = s.units.find((x) => !before.has(x.id) && x.sourceId === src.id);
+      if (u) u.n = 300;
+      return { tgtId: tgt.id, srcId: src.id, unitId: u?.id ?? null };
+    })()`);
+    assert(t2helpSetup.unitId !== null, `S6-T2 l15 help setup failed: ${JSON.stringify(t2helpSetup)}`);
+    let t2helpSeen = false;
+    let t2helpShot = false;
+    let t2resolved = false;
+    for (let t2i = 0; t2i < 900; t2i++) {
+      await client.eval(`window.__jellygo.stepSim(0.1)`);
+      const st = await client.eval(`(() => {
+        const s = window.__jellygo.getSim();
+        const c = window.__jellygo.getRenderer().getBuildingCueState().find((x) => x.id === ${JSON.stringify(t2helpSetup.tgtId)});
+        return { help: c?.help ?? null, alive: s.units.some((u) => u.id === ${t2helpSetup.unitId}) };
+      })()`);
+      if (st.help && !t2helpShot) { await client.screenshot(path.join(SHOT_DIR, 't2-help.png')); t2helpShot = true; }
+      if (st.help) t2helpSeen = true;
+      if (t2helpSeen && !st.alive) {
+        const after = await client.eval(`window.__jellygo.getRenderer().getBuildingCueState().find((x) => x.id === ${JSON.stringify(t2helpSetup.tgtId)})`);
+        assert(after && after.help === false, 'S6-T2 l15 help cue stayed after resolution');
+        t2resolved = true;
+        break;
+      }
+      if (!st.alive && !t2helpSeen) break;
+    }
+    assert(t2helpSeen, 'S6-T2 l15 help cue never showed for >90% inbound wave');
+    assert(t2resolved, 'S6-T2 l15 hostile unit never resolved');
+    console.log('✓ S6-T2 l15 panic cue on target before arrival, clears after resolution:', t2helpSetup);
+
     assert(errors.length === 0, `Browser errors detected: ${errors.join(' | ')}`);
     assert(failedUrls.length === 0, `404/Failed asset requests: ${failedUrls.join(' | ')}`);
     console.log('ALL CHECKS PASSED WITH 0 CONSOLE ERRORS AND 0 FAILED REQUESTS.');
