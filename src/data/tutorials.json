@@ -123,7 +123,7 @@
         "id": "attack",
         "textMouse": "double-click to send jellies",
         "textTouch": "tap twice to send all your jellies",
-        "trigger": "sent-to:first-enemy",
+        "trigger": "sent-full-to:first-enemy",
         "highlight": "first-enemy",
         "lockSelection": false,
         "completeSound": "good"
