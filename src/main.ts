@@ -28,6 +28,7 @@ async function boot(): Promise<void> {
     document.fonts.load('700 22px "JellyCalibriBold"'),
     document.fonts.load('400 11px "JellyCalibriReg"'),
     document.fonts.load('400 24px "KomikaDisplay"'),
+    document.fonts.load('400 20px "KomikaDisplayTutorial"'),
   ]);
 
   const app = new Application();
