@@ -368,6 +368,7 @@ export class WorldRenderer {
   private bonusBeamGfx = new Graphics();
   private bgBundle: BackgroundBundle | null = null;
   private attachSeq = 0;
+  private canvasEl: HTMLCanvasElement | null = null;
 
   private ambientBubbles: AmbientBubble[] = [];
   private fxParticles: FxParticle[] = [];
@@ -460,12 +461,11 @@ export class WorldRenderer {
   public async attachSimulation(sim: GameSimulation): Promise<boolean> {
     const seq = ++this.attachSeq;
     const bgId = sim.level.backgroundId ?? 559;
-    let nextBg: BackgroundBundle | null = null;
-    try {
-      nextBg = await this.assets.getBackgroundBundle(bgId);
-    } catch {
-      // Fallback cleanly
-    }
+    const [, bgRes] = await Promise.allSettled([
+      this.assets.preloadCore(),
+      this.assets.getBackgroundBundle(bgId),
+    ]);
+    const nextBg = bgRes.status === 'fulfilled' ? bgRes.value : null;
     if (seq !== this.attachSeq) return false;
 
     this.sim = sim;
@@ -879,11 +879,26 @@ export class WorldRenderer {
     };
   }
 
+  public setCanvasElement(el: HTMLCanvasElement): void {
+    this.canvasEl = el;
+  }
+
   public cancelPendingAttach(): void {
     this.attachSeq++;
   }
 
   public screenToWorld(clientX: number, clientY: number): Point2D {
+    if (this.canvasEl) {
+      const rect = this.canvasEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const lx = ((clientX - rect.left) * this.vw) / rect.width;
+        const ly = ((clientY - rect.top) * this.vh) / rect.height;
+        return {
+          x: (lx - this.worldX) / this.worldScale,
+          y: (ly - this.worldY) / this.worldScale,
+        };
+      }
+    }
     return {
       x: (clientX - this.worldX) / this.worldScale,
       y: (clientY - this.worldY) / this.worldScale,
