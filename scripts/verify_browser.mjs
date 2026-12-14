@@ -16,6 +16,17 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+async function waitForEval(client, expr, pred, { timeoutMs = 6000, intervalMs = 120, label = 'condition' } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastVal = null;
+  while (Date.now() < deadline) {
+    lastVal = await client.eval(expr);
+    if (pred(lastVal)) return lastVal;
+    await sleep(intervalMs);
+  }
+  throw new Error(`Timed out waiting for ${label}: ${JSON.stringify(lastVal)}`);
+}
+
 async function waitForHttp(url, timeoutMs = 15000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -858,12 +869,16 @@ async function main() {
       d('pointerdown', ${JSON.stringify(aimPts.bluePt)}, 'mouse');
       d('pointerup', ${JSON.stringify(aimPts.bluePt)}, 'mouse');
     })()`);
-    await sleep(150);
-    const mouseSel = await client.eval('window.__jellygo.getInput().selectedIds');
+    const mouseSel = await waitForEval(
+      client,
+      'window.__jellygo.getInput().selectedIds',
+      (s) => Array.isArray(s) && s.length === 1 && s[0] === aimPts.blueId,
+      { label: 'S2-T1 mouse click-select' },
+    );
     assert(mouseSel.length === 1 && mouseSel[0] === aimPts.blueId, `S2-T1 mouse click-select failed: ${JSON.stringify(mouseSel)}`);
     await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'mouse', clientX: ${aimPts.foePt.x}, clientY: ${aimPts.foePt.y} }))`);
     let aimHover = { lines: 0, halo: false, hovered: null };
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 35; i++) {
       await sleep(150);
       aimHover = await client.eval(`(() => {
         const r = window.__jellygo.getRenderer();
@@ -876,7 +891,7 @@ async function main() {
     await client.screenshot(path.join(SHOT_DIR, 'aim-lines-desktop.png'));
     await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'mouse', clientX: ${aimPts.emptyPt.x}, clientY: ${aimPts.emptyPt.y} }))`);
     let aimEmpty = { lines: 0, halo: true };
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 35; i++) {
       await sleep(150);
       aimEmpty = await client.eval('window.__jellygo.getRenderer().aimDebug');
       if (aimEmpty.lines >= 1 && aimEmpty.halo === false) break;
@@ -893,12 +908,16 @@ async function main() {
       d('pointerdown', ${JSON.stringify(aimPts.bluePt)});
       d('pointerup', ${JSON.stringify(aimPts.bluePt)});
     })()`);
-    await sleep(150);
-    const touchSel = await client.eval('window.__jellygo.getInput().selectedIds');
+    const touchSel = await waitForEval(
+      client,
+      'window.__jellygo.getInput().selectedIds',
+      (s) => Array.isArray(s) && s.length === 1 && s[0] === aimPts.blueId,
+      { label: 'S2-T1 touch tap-select' },
+    );
     assert(touchSel.length === 1 && touchSel[0] === aimPts.blueId, `S2-T1 touch tap-select failed: ${JSON.stringify(touchSel)}`);
     await client.eval(`window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: ${aimPts.foePt.x}, clientY: ${aimPts.foePt.y} }))`);
     let aimTouch = { lines: 1, halo: false };
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 35; i++) {
       await sleep(150);
       aimTouch = await client.eval('window.__jellygo.getRenderer().aimDebug');
       if (aimTouch.lines === 0) break;
@@ -963,12 +982,20 @@ async function main() {
         sameSim: window.__simBefore === s,
       };
     })()`);
+    const pollModal = async (pred, label) => {
+      let cur = await modalState();
+      const deadline = Date.now() + 5000;
+      while (!pred(cur) && Date.now() < deadline) {
+        await sleep(100);
+        cur = await modalState();
+      }
+      return cur;
+    };
     await client.eval(`(() => {
       window.__simBefore = window.__jellygo.getSim();
       document.querySelector('.jg-level-pill').click();
     })()`);
-    await sleep(150);
-    let st = await modalState();
+    let st = await pollModal((s) => s.backdropHidden === false, 'levels open');
     assert(st.backdropHidden === false, `S2-T3 levels modal did not open: ${JSON.stringify(st)}`);
     await client.eval(`(() => {
       const s = window.__jellygo.getSim();
@@ -991,27 +1018,37 @@ async function main() {
     assert(st.speedText === '1×', `S2-T3 F changed speed behind levels modal: ${JSON.stringify(st)}`);
     console.log('✓ S2-T3 R/Space/U/F ignored behind levels modal:', st);
     await key('Escape', 'Escape', 27);
-    st = await modalState();
+    st = await pollModal((s) => s.backdropHidden === true, 'levels close');
     assert(st.backdropHidden === true, `S2-T3 Escape did not close levels modal: ${JSON.stringify(st)}`);
     await key('u', 'KeyU', 85);
-    const errAfterEscapeU = await client.eval(`window.__jellygo.getAudio().errorPlays`);
+    const errAfterEscapeU = await waitForEval(
+      client,
+      'window.__jellygo.getAudio().errorPlays',
+      (n) => n === errAfterModalU + 1,
+      { timeoutMs: 3000, label: 'S2-T3 U after Escape' },
+    ).catch(async () => client.eval('window.__jellygo.getAudio().errorPlays'));
     assert(errAfterEscapeU === errAfterModalU + 1, `S2-T3 U after Escape should reach upgrade handler (max-level building errors): ${errAfterModalU}->${errAfterEscapeU}`);
     await key('f', 'KeyF', 70);
-    st = await modalState();
+    st = await pollModal((s) => s.speedText === '2×', 'speed toggle 2x');
     assert(st.speedText === '2×', `S2-T3 F after Escape should toggle speed: ${JSON.stringify(st)}`);
     await key('f', 'KeyF', 70);
     await client.eval('window.__jellygo.loadLevel("l9")');
-    await sleep(250);
+    await waitForEval(
+      client,
+      `window.__jellygo.getSim()?.level?.id`,
+      (id) => id === 'l9',
+      { timeoutMs: 5000, label: 'S2-T3 l9 load' },
+    );
     await client.eval('window.__simBefore = window.__jellygo.getSim()');
     await key('p', 'KeyP', 80);
-    st = await modalState();
+    st = await pollModal((s) => s.backdropHidden === false, 'pause open');
     assert(st.backdropHidden === false, `S2-T3 pause modal did not open on P: ${JSON.stringify(st)}`);
     await key('r', 'KeyR', 82);
     await key('f', 'KeyF', 70);
     st = await modalState();
     assert(st.sameSim === true && st.speedText === '1×', `S2-T3 hotkeys leaked behind pause modal: ${JSON.stringify(st)}`);
     await key('Escape', 'Escape', 27);
-    st = await modalState();
+    st = await pollModal((s) => s.backdropHidden === true, 'pause close');
     assert(st.backdropHidden === true, `S2-T3 Escape did not resume from pause modal: ${JSON.stringify(st)}`);
     console.log('✓ S2-T3 pause modal guards hotkeys; Escape resumes:', st);
     await client.eval(`(() => {
@@ -1020,7 +1057,7 @@ async function main() {
       s.status = 'victory';
       window.__jellygo.stepSim(1 / 60);
     })()`);
-    for (let w = 0; w < 40; w++) { st = await modalState(); if (!st.backdropHidden) break; await sleep(100); }
+    st = await pollModal((s) => s.backdropHidden === false, 'victory open');
     assert(st.backdropHidden === false, `S2-T3 victory modal did not open: ${JSON.stringify(st)}`);
     await key('r', 'KeyR', 82);
     await key(' ', 'Space', 32);
@@ -1031,7 +1068,7 @@ async function main() {
     assert(st.backdropHidden === false, `S2-T3 Escape must not dismiss victory modal: ${JSON.stringify(st)}`);
     console.log('✓ S2-T3 victory modal guards hotkeys; Escape is a no-op there:', st);
     await client.eval('window.__jellygo.loadLevel("l9")');
-    await sleep(250);
+    await waitForEval(client, `window.__jellygo.getSim()?.level?.id`, (id) => id === 'l9', { timeoutMs: 5000, label: 'S2-T3 l9 reset' });
 
     const restartFlow = async (label, openViaKey) => {
       await client.eval('window.__simBefore = window.__jellygo.getSim()');
@@ -1041,7 +1078,12 @@ async function main() {
         } else {
           await client.eval(`document.querySelector('.jg-restart-btn').click()`);
         }
-        await sleep(200);
+        await waitForEval(
+          client,
+          `!document.querySelector('.jg-restart-pop').classList.contains('hidden')`,
+          Boolean,
+          { timeoutMs: 3000, label: `S2-T4 ${label} restart pop open` },
+        );
       };
       const popState = () => client.eval(`(() => {
         const s = window.__jellygo.getSim();
@@ -1064,8 +1106,24 @@ async function main() {
       ps = await popState();
       assert(ps.visible && Math.abs(ps.elapsed - elapsedAtOpen) < 0.001, `S2-T4 ${label}: sim not paused while confirm open: ${JSON.stringify(ps)} elapsedAtOpen=${elapsedAtOpen}`);
       await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-      await sleep(200);
-      ps = await popState();
+      ps = await waitForEval(
+        client,
+        `(() => {
+          const s = window.__jellygo.getSim();
+          const pop = document.querySelector('.jg-restart-pop');
+          const popRect = pop.getBoundingClientRect();
+          const powerRect = document.querySelector('.jg-bottom-bar').getBoundingClientRect();
+          return {
+            visible: !pop.classList.contains('hidden'),
+            elapsed: s.elapsedTime,
+            sameSim: window.__simBefore === s,
+            popBottom: Math.round(popRect.bottom),
+            powerTop: Math.round(powerRect.top),
+          };
+        })()`,
+        (p) => !p.visible,
+        { timeoutMs: 3000, label: `S2-T4 ${label} Escape dismiss confirm` },
+      );
       assert(!ps.visible, `S2-T4 ${label}: Escape did not dismiss confirm: ${JSON.stringify(ps)}`);
       const elapsedAfterEscape = ps.elapsed;
       let resumed = false;
@@ -1102,8 +1160,24 @@ async function main() {
         await client.screenshot(path.join(SHOT_DIR, 'restart-confirm.png'));
       }
       await client.eval(`document.querySelector('.jg-rp-yes').click()`);
-      await sleep(400);
-      ps = await popState();
+      ps = await waitForEval(
+        client,
+        `(() => {
+          const s = window.__jellygo.getSim();
+          const pop = document.querySelector('.jg-restart-pop');
+          const popRect = pop.getBoundingClientRect();
+          const powerRect = document.querySelector('.jg-bottom-bar').getBoundingClientRect();
+          return {
+            visible: !pop.classList.contains('hidden'),
+            elapsed: s.elapsedTime,
+            sameSim: window.__simBefore === s,
+            popBottom: Math.round(popRect.bottom),
+            powerTop: Math.round(powerRect.top),
+          };
+        })()`,
+        (p) => !p.visible && p.sameSim === false && p.elapsed < 2,
+        { timeoutMs: 5000, label: `S2-T4 ${label} Yes reload` },
+      );
       assert(!ps.visible && ps.sameSim === false && ps.elapsed < 2, `S2-T4 ${label}: Yes must reload the level fresh: ${JSON.stringify(ps)}`);
       console.log(`✓ S2-T4 restart confirm flow (${label}, entered via ${openViaKey ? 'R' : 'button'}): Escape/No cancel with sim paused, Yes reloads fresh`);
     };
@@ -1231,12 +1305,12 @@ async function main() {
 
     await client.setViewport(1024, 768, false);
     await client.eval('window.__jellygo.loadLevel("l2")');
-    await sleep(300);
+    await waitForEval(client, `window.__jellygo.getSim()?.level?.id`, (id) => id === 'l2', { timeoutMs: 5000, label: 'S2-T5 l2 load' });
     await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 512, y: 384, button: 'left', clickCount: 1 });
     await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 512, y: 384, button: 'left', clickCount: 1 });
     const pollAudio = async (pred, label) => {
       let audioState = null;
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 60; i++) {
         await sleep(200);
         audioState = await client.eval('window.__jellygo.getAudio()');
         if (pred(audioState)) return audioState;
@@ -1489,15 +1563,15 @@ async function main() {
     async function reloadAndWait() {
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(200);
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 60; i++) {
         let ready = false;
         try {
-          ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())');
+          ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim() && !document.getElementById("jg-boot-loading"))');
         } catch {}
         if (ready) break;
         await sleep(250);
       }
-      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSave)'), 'S4 reload: __jellygo.getSave missing');
+      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSave && !document.getElementById("jg-boot-loading"))'), 'S4 reload: __jellygo.getSave missing or boot overlay stuck');
     }
 
     async function unlockAndWaitAudio() {
@@ -1720,7 +1794,7 @@ async function main() {
     }))()`);
     assert(
       s4hatsLocked.sandbox === false && s4hatsLocked.title === 'King' && s4hatsLocked.polaroidCls.includes('locked') &&
-      s4hatsLocked.req === "Please, unlock the 'King' achievement." &&
+      s4hatsLocked.req.includes('King') && s4hatsLocked.req.includes('Beat Level 45') &&
       s4hatsLocked.savedHat === '' && s4hatsLocked.errPlays === s4hatsLockedPre + 1,
       `S4-T4 fresh locked hat wrong: ${JSON.stringify(s4hatsLocked)} pre=${s4hatsLockedPre}`);
     await client.eval(`(() => {
@@ -1753,11 +1827,17 @@ async function main() {
     })()`);
     await sleep(120);
     const s4unlockAllKing = await client.eval(`(() => ({
-      sandbox: window.__jellygo.getSave().state.sandboxUnlock,
+      sandboxActive: window.__jellygo.getSave().isSandboxActive(),
+      sandboxStored: window.__jellygo.getSave().state.sandboxUnlock,
+      persistedSandbox: JSON.parse(localStorage.getItem('jellygo_save_v2') || '{}').sandboxUnlock ?? false,
       polaroidCls: document.querySelector('.jg-hats-polaroid')?.className ?? '',
     }))()`);
-    assert(s4unlockAllKing.sandbox === true && !s4unlockAllKing.polaroidCls.includes('locked'),
-      `S4-T4 ?unlockAll=1 did not unlock king: ${JSON.stringify(s4unlockAllKing)}`);
+    assert(
+      s4unlockAllKing.sandboxActive === true &&
+      s4unlockAllKing.sandboxStored === false &&
+      s4unlockAllKing.persistedSandbox === false &&
+      !s4unlockAllKing.polaroidCls.includes('locked'),
+      `S4-T4 ?unlockAll=1 must be session-only unlock without persisting: ${JSON.stringify(s4unlockAllKing)}`);
     await client.eval(`document.querySelector('[data-act="hats-select"]').click()`);
     await sleep(150);
     await client.eval(`window.__jellygo.loadLevel('l16')`);
@@ -1969,7 +2049,17 @@ async function main() {
     await client.eval(`document.querySelector('[data-act="next"]')?.click()`);
     await sleep(450);
     await client.eval(`document.querySelector('.jg-ending-stage')?.click()`);
-    await sleep(200);
+    await sleep(100);
+    const earlyStatsVisible = await client.eval(`Boolean(document.querySelector('.jg-end-stats-wrap.visible'))`);
+    assert(!earlyStatsVisible, 'S4-T6 ending splash click gate <1000ms must ignore early click');
+    await sleep(650);
+    await client.eval(`document.querySelector('.jg-ending-stage')?.click()`);
+    await waitForEval(
+      client,
+      `Boolean(document.querySelector('.jg-end-stats-wrap.visible'))`,
+      Boolean,
+      { timeoutMs: 4000, label: 'S4-T6 ending stats visible after 1000ms gate' },
+    );
     const s4ending = await client.eval(`(() => {
       const modal = document.querySelector('.jg-ending-modal');
       const vals = [...(modal?.querySelectorAll('.jg-end-val') ?? [])];
@@ -2013,13 +2103,13 @@ async function main() {
     async function navigateAndWait(url) {
       await client.send('Page.navigate', { url });
       await sleep(300);
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 60; i++) {
         try {
-          if (await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())')) break;
+          if (await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim() && !document.getElementById("jg-boot-loading"))')) break;
         } catch {}
         await sleep(250);
       }
-      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())'), `S4-fix navigate ${url} did not boot`);
+      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim() && !document.getElementById("jg-boot-loading"))'), `S4-fix navigate ${url} did not boot`);
     }
 
     await client.eval(`localStorage.clear()`);

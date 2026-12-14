@@ -1069,15 +1069,6 @@ def prepare_ui_assets() -> None:
     prune_unused_defs(lock_r)
     write_svg(lock_r, ui_out / "ls_lock.svg")
 
-    opt_src = SVG_SRC / "DefineSprite_1424_Options_mc__-Dv" / "1.svg"
-    extract_filtered(
-        opt_src,
-        ui_out / "options_panel.svg",
-        drop_ids={"low_btn", "medium_btn", "high_btn", "music_btn", "sound_btn", "_-79"},
-        drop_cids={"1404", "1411", "1417", "1422", "1423"},
-        padding=2.0,
-    )
-
     hats_src = SVG_SRC / "DefineSprite_372_HatsMenu_mc__-4U" / "1.svg"
     extract_filtered(
         hats_src,
@@ -1183,77 +1174,43 @@ def prepare_ui_assets() -> None:
     set_svg_viewport(s0, 0.0, 0.0, parse_px(s0.attrib.get("width")), parse_px(s0.attrib.get("height")))
     write_svg(s0, ui_out / "story_0.svg")
     for idx, fno in ((1, 150), (2, 270), (3, 380), (4, 560)):
-        sr = ET.parse(pre_dir / f"{fno}.svg").getroot()
-        set_svg_viewport(sr, 0.0, 0.0, parse_px(sr.attrib.get("width")), parse_px(sr.attrib.get("height")))
-        write_svg(sr, ui_out / f"story_{idx}.svg")
-    for idx, panel_cid in ((1, "2209"), (2, "2212"), (3, "2215"), (4, "2218")):
-        pr = ET.parse(pre_dir / "560.svg").getroot()
-        pdefs = {el.attrib["id"]: el for el in pr.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
-        pmg = pr.find(f"{{{SVG_NS}}}g")
-        pmg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"  # type: ignore[union-attr]
-        for ch in list(pmg):  # type: ignore[arg-type]
-            if ch.attrib.get(FF_CHAR_ID) != panel_cid:
-                pmg.remove(ch)  # type: ignore[union-attr]
-            else:
-                ch.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
-        px, py, pw, ph = get_bbox(pmg, pdefs)  # type: ignore[arg-type]
-        set_svg_viewport(pr, px, py, pw, ph)
-        prune_unused_defs(pr)
-        write_svg(pr, ui_out / f"story_panel_{idx}.svg")
-    after_swf = DECOMP / "JellyGo_renamed.swf"
-    if not after_swf.exists():
-        after_swf = SWF_PATH
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_dir = Path(tmp)
-        subprocess.run(
-            [
-                str(JAVA_BIN),
-                "-Xmx2g",
-                "-jar",
-                str(FFDEC_JAR),
-                "-selectid",
-                "2235",
-                "-format",
-                "sprite:svg",
-                "-export",
-                "sprite",
-                str(tmp_dir / "sprites"),
-                str(after_swf),
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        after_dir = next((tmp_dir / "sprites").glob("DefineSprite_2235*"))
-        sa_r = ET.parse(after_dir / "341.svg").getroot()
-        set_svg_viewport(sa_r, 0.0, 0.0, parse_px(sa_r.attrib.get("width")), parse_px(sa_r.attrib.get("height")))
-        write_svg(sa_r, ui_out / "story_after.svg")
+        story_dst = ui_out / f"story_{idx}.svg"
+        if not story_dst.exists() or 'height="270"' in story_dst.read_text(encoding="utf-8"):
+            sr = ET.parse(pre_dir / f"{fno}.svg").getroot()
+            set_svg_viewport(sr, 0.0, 0.0, parse_px(sr.attrib.get("width")), parse_px(sr.attrib.get("height")))
+            write_svg(sr, story_dst)
+    after_dst = ui_out / "story_after.svg"
+    if not after_dst.exists() or 'height="270"' in after_dst.read_text(encoding="utf-8"):
+        after_swf = DECOMP / "JellyGo_renamed.swf"
+        if not after_swf.exists():
+            after_swf = SWF_PATH
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            subprocess.run(
+                [
+                    str(JAVA_BIN),
+                    "-Xmx2g",
+                    "-jar",
+                    str(FFDEC_JAR),
+                    "-selectid",
+                    "2235",
+                    "-format",
+                    "sprite:svg",
+                    "-export",
+                    "sprite",
+                    str(tmp_dir / "sprites"),
+                    str(after_swf),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            after_dir = next((tmp_dir / "sprites").glob("DefineSprite_2235*"))
+            sa_r = ET.parse(after_dir / "341.svg").getroot()
+            set_svg_viewport(sa_r, 0.0, 0.0, parse_px(sa_r.attrib.get("width")), parse_px(sa_r.attrib.get("height")))
+            write_svg(sa_r, after_dst)
 
-    tut_folders = {
-        "tut_l1": "DefineSprite_612_Jelly_fla.Tutorial0_mc_368__-1M._-Qa",
-        "tut_l2": "DefineSprite_683_Jelly_fla.Tutorial1_mc_396__-1M._-Jw",
-        "tut_l3": "DefineSprite_779_Jelly_fla.Tutorial2_mc_423__-1M._-Et",
-        "tut_l5": "DefineSprite_851_Jelly_fla.Tutorial3_mc_454__-1M._-NB",
-        "tut_l8": "DefineSprite_955_Jelly_fla.Tutorial4_mc_478__-1M._-K3",
-        "tut_l9": "DefineSprite_1087_Jelly_fla.Tutorial5_mc_534__-1M._-0T",
-    }
-    for out_name, folder in tut_folders.items():
-        tut_svg = SVG_SRC / folder / "10.svg"
-        tr = ET.parse(tut_svg).getroot()
-        tdefs = {el.attrib["id"]: el for el in tr.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
-        tmg = tr.find(f"{{{SVG_NS}}}g")
-        vx, vy, vw, vh = get_bbox(tmg, tdefs)  # type: ignore[arg-type]
-        set_svg_viewport(tr, vx - 2, vy - 2, vw + 4, vh + 4)
-        write_svg(tr, ui_out / "tutorials" / f"{out_name}.svg")
-        _extract_single_element_svg(tut_svg, {"actions_mc"}, ui_out / "tutorials" / f"{out_name}_diagram.svg", padding=2.0)
-    _extract_single_element_svg(
-        SVG_SRC / tut_folders["tut_l1"] / "10.svg",
-        {"tutor_mc"},
-        ui_out / "tutorials" / "tut_professor.svg",
-        padding=2.0,
-    )
-
-    print("Prepared 1:1 Flash UI art (menus, buttons, credits, hats, 18 ach icons, endscreen, story, tutorials)")
+    print("Prepared 1:1 Flash UI art (menus, buttons, credits, hats, 18 ach icons, endscreen, story)")
 
 
 def prepare_building_cues() -> None:

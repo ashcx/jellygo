@@ -441,8 +441,9 @@ export class GameSimulation {
       return cost;
     }
 
+    if (!Number.isFinite(fraction)) return 0;
     const totalAmount = Math.round(source.n * fraction);
-    if (totalAmount <= 0 || source.n < totalAmount) {
+    if (!Number.isFinite(totalAmount) || totalAmount <= 0 || source.n < totalAmount) {
       return 0;
     }
 
@@ -455,6 +456,7 @@ export class GameSimulation {
     totalAmount: number,
     opts: { countMove: boolean; initialDelay?: number },
   ): number {
+    if (!Number.isFinite(totalAmount)) return 0;
     let remaining = Math.min(Math.round(totalAmount), source.n);
     if (remaining <= 0) return 0;
 
