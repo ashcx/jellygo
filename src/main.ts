@@ -437,7 +437,7 @@ async function boot(): Promise<void> {
         flowScreen = opts?.keepTitleBackdrop && flowScreen === 'title' ? 'title' : 'game';
       }
       const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
-      paused = isPreviewMode;
+      paused = storyStarting ? true : isPreviewMode;
       restartConfirmOpen = false;
       audio.resetLevelAudio();
       sim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
@@ -445,7 +445,13 @@ async function boot(): Promise<void> {
       ai = new AIManager(sim);
       await renderer.attachSimulation(sim);
       renderer.resize(window.innerWidth, window.innerHeight);
+      syncUiScale();
       input.setSimulation(sim);
+      if (storyStarting && flowScreen !== 'story') {
+        paused = true;
+        return;
+      }
+      paused = isPreviewMode;
       hud.attachSimulation(sim);
       if (!isPreviewMode) {
         tutorial?.attach(sim);
@@ -462,8 +468,15 @@ async function boot(): Promise<void> {
     }
   }
 
+  function syncUiScale(): void {
+    const uiScale = Math.max(0.78, Math.min(2.0, renderer.worldScale * 0.92));
+    document.documentElement.style.setProperty('--world-scale', renderer.worldScale.toFixed(4));
+    document.documentElement.style.setProperty('--jg-ui-scale', uiScale.toFixed(4));
+  }
+
   const onResize = () => {
     renderer.resize(window.innerWidth, window.innerHeight);
+    syncUiScale();
   };
   window.addEventListener('resize', onResize);
 

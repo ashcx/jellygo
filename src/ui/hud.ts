@@ -74,9 +74,8 @@ const SLOT_OFFSETS: Record<ActionSlot, { x: number; y: number }> = {
 const BUTTON_DIAMETER_UNITS = 36;
 /** Smallest panel scale, so buttons stay touchable on phones. */
 const MIN_PANEL_SCALE = 0.95;
-const MIN_RADIAL_BUTTON_PX = 58;
 /** Info_mc spans y 24.85..58.8 below the building origin. */
-const INFO_CARD_TOP_UNITS = 26;
+const INFO_CARD_TOP_UNITS = 34;
 
 const VICTORY_BEAT_MS = 700;
 
@@ -178,6 +177,7 @@ export class HudController {
   private levelsOpenedFromTitle = false;
   private pauseOptionsOpen = false;
   private tutorialStripEl!: HTMLElement;
+  private tutorialPhotoEl!: HTMLElement;
   private tutorialTextEl!: HTMLElement;
   private tutorialProfEl!: HTMLImageElement;
   private tutorialBubbleEl!: HTMLElement;
@@ -200,6 +200,7 @@ export class HudController {
   private lastBonusTickKey = '';
   private lastRightKey = '';
   private lastTooltipKey = '';
+  private lastTutPhotoLevel = '';
   private previewSpec: { buildingId: string; type: BuildingType; level: number } | null = null;
   private save: SaveStore | null = null;
 
@@ -302,6 +303,7 @@ export class HudController {
       <div class="jg-tutorial-highlight hidden"></div>
       <div class="jg-tutorial-bubble hidden"></div>
       <div class="jg-tutorial-strip hidden">
+        <div class="jg-tut-photo hidden" aria-hidden="true"></div>
         <span class="jg-tutorial-text"></span>
         <img class="jg-tutorial-professor" src="./assets/tutorial/professor-1.png" alt="" />
       </div>
@@ -381,6 +383,7 @@ export class HudController {
     this.achToastEl = this.root.querySelector('.jg-ach-toast')!;
     this.tutorialStripEl = this.root.querySelector('.jg-tutorial-strip')!;
     this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.png')";
+    this.tutorialPhotoEl = this.root.querySelector('.jg-tut-photo')!;
     this.tutorialTextEl = this.root.querySelector('.jg-tutorial-text')!;
     this.tutorialProfEl = this.root.querySelector('.jg-tutorial-professor') as HTMLImageElement;
     this.tutorialBubbleEl = this.root.querySelector('.jg-tutorial-bubble')!;
@@ -846,20 +849,47 @@ export class HudController {
     // Original canvas keeps the upper sky uncluttered
   }
 
+  private renderTutorialPhoto(levelId: string): void {
+    if (levelId === this.lastTutPhotoLevel) return;
+    this.lastTutPhotoLevel = levelId;
+    const cards: Record<string, string> = {
+      l3: `<div class="jg-tut-photo-figs"><img src="./assets/buildings/barracks_l0_shell.svg" alt="" /><span class="jg-tut-arrow">→</span><img src="./assets/buildings/barracks_l4_shell.svg" alt="" /></div><span>Upgrades Lv 1-5</span>`,
+      l5: `<div class="jg-tut-photo-figs"><img src="./assets/buildings/fort_l0_shell.svg" alt="" /><img src="./assets/sprites/icon_fort.svg" alt="" /></div><span>Fort Defense</span>`,
+      l8: `<div class="jg-tut-photo-figs"><img src="./assets/buildings/lab_l0_shell.svg" alt="" /><img src="./assets/sprites/icon_freeze.svg" alt="" /><img src="./assets/sprites/icon_infect.svg" alt="" /><img src="./assets/sprites/icon_capture.svg" alt="" /></div><span>Lab Weapons</span>`,
+      l10: `<div class="jg-tut-photo-figs"><img src="./assets/sprites/icon_barracks.svg" alt="" /><img src="./assets/sprites/icon_fort.svg" alt="" /><img src="./assets/sprites/icon_lab.svg" alt="" /></div><span>Transform House</span>`,
+    };
+    const markup = cards[levelId];
+    if (!markup) {
+      this.tutorialPhotoEl.classList.add('hidden');
+      this.tutorialPhotoEl.innerHTML = '';
+      return;
+    }
+    this.tutorialPhotoEl.innerHTML = markup;
+    this.tutorialPhotoEl.classList.remove('hidden');
+  }
+
   public showTutorialStrip(text: string | null): void {
+    this.root.classList.add('tutorial-active');
     this.tutorialSkipEl.classList.remove('hidden');
     if (text === null) {
+      this.root.classList.remove('tutorial-strip-active');
       this.tutorialStripEl.classList.add('hidden');
+      this.tutorialPhotoEl.classList.add('hidden');
       this.stopProfSwap();
       return;
     }
+    this.root.classList.add('tutorial-strip-active');
     this.tutorialStripEl.classList.remove('hidden');
+    this.renderTutorialPhoto(this.sim?.level.id ?? '');
     if (this.tutorialTextEl.textContent !== text) this.tutorialTextEl.textContent = text;
     this.startProfSwap();
   }
 
   public hideTutorial(): void {
+    this.root.classList.remove('tutorial-active', 'tutorial-strip-active');
     this.tutorialStripEl.classList.add('hidden');
+    this.tutorialPhotoEl.classList.add('hidden');
+    this.lastTutPhotoLevel = '';
     this.tutorialBubbleEl.classList.add('hidden');
     this.tutorialHighlightEl.classList.add('hidden');
     this.tutorialSkipEl.classList.add('hidden');
@@ -867,30 +897,129 @@ export class HudController {
   }
 
   public setTutorialBubble(text: string, target: BuildingEntity | null): void {
-    if (!target) {
-      this.tutorialBubbleEl.classList.add('hidden');
-      this.tutorialHighlightEl.classList.add('hidden');
-      return;
-    }
-    const screen = this.renderer.worldToScreen(target.x, target.y);
-    const ringSize = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, target.baseScale) * 96));
     const ring = this.tutorialHighlightEl;
-    ring.classList.remove('hidden');
-    ring.style.left = `${screen.x}px`;
-    ring.style.top = `${screen.y}px`;
-    ring.style.width = `${ringSize}px`;
-    ring.style.height = `${ringSize}px`;
+    let screen = { x: 0, y: 0 };
+    let ringSize = 0;
+    if (target) {
+      screen = this.renderer.worldToScreen(target.x, target.y);
+      ringSize = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, target.baseScale) * 96));
+      ring.classList.remove('hidden');
+      ring.style.left = `${screen.x}px`;
+      ring.style.top = `${screen.y}px`;
+      ring.style.width = `${ringSize}px`;
+      ring.style.height = `${ringSize}px`;
+    } else {
+      ring.classList.add('hidden');
+    }
+
+    const bubble = this.tutorialBubbleEl;
     if (!text) {
-      this.tutorialBubbleEl.classList.add('hidden');
+      bubble.classList.add('hidden');
       return;
     }
-    const bubble = this.tutorialBubbleEl;
-    bubble.classList.remove('hidden');
+
     if (bubble.textContent !== text) bubble.textContent = text;
-    const bx = Math.max(104, Math.min(window.innerWidth - 104, screen.x));
-    const by = Math.max(84, screen.y - ringSize / 2 - 34);
-    bubble.style.left = `${bx}px`;
-    bubble.style.top = `${by}px`;
+    bubble.classList.remove('hidden');
+
+    if (!target) {
+      bubble.classList.remove('flip-below');
+      bubble.classList.add('is-banner');
+      bubble.style.left = '50%';
+      bubble.style.top = '';
+      bubble.style.removeProperty('--arrow-offset');
+      return;
+    }
+
+    bubble.classList.remove('is-banner');
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const bw = Math.max(84, bubble.offsetWidth);
+    const bh = Math.max(30, bubble.offsetHeight);
+
+    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
+    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
+    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
+    const bottomSafe = Math.max(topSafe + bh + 8, Math.min(vh - 12, stripTop - 8));
+
+    type Box = { left: number; top: number; right: number; bottom: number };
+    const blockers: Box[] = [];
+    let radialMinTop = screen.y - ringSize / 2;
+    const padRect = (r: DOMRect, pad: number): Box => ({
+      left: r.left - pad,
+      top: r.top - pad,
+      right: r.right + pad,
+      bottom: r.bottom + pad,
+    });
+    this.radialContainer.querySelectorAll('.jg-radial-btn, .jg-radial-badge').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        blockers.push(padRect(r, 6));
+        radialMinTop = Math.min(radialMinTop, r.top);
+      }
+    });
+    if (!this.tooltipEl.classList.contains('hidden')) {
+      const tr = this.tooltipEl.getBoundingClientRect();
+      if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
+    }
+    if (!this.tutorialSkipEl.classList.contains('hidden')) {
+      const sr = this.tutorialSkipEl.getBoundingClientRect();
+      if (sr.width > 0 && sr.height > 0) blockers.push(padRect(sr, 4));
+    }
+
+    const minCx = Math.min(vw / 2, 8 + bw / 2);
+    const maxCx = Math.max(vw / 2, vw - 8 - bw / 2);
+    const clampCx = (x: number) => Math.max(minCx, Math.min(maxCx, x));
+    const maxTop = Math.max(topSafe, bottomSafe - bh);
+
+    const candidates: Array<{ name: 'above' | 'below' | 'side'; cx: number; topY: number }> = [
+      { name: 'above', cx: clampCx(screen.x), topY: Math.min(screen.y - ringSize / 2, radialMinTop) - bh - 16 },
+      { name: 'below', cx: clampCx(screen.x), topY: screen.y + ringSize / 2 + 18 },
+      { name: 'side', cx: clampCx(screen.x + ringSize / 2 + bw / 2 + 18), topY: Math.max(topSafe, Math.min(maxTop, screen.y - bh / 2)) },
+      { name: 'side', cx: clampCx(screen.x - ringSize / 2 - bw / 2 - 18), topY: Math.max(topSafe, Math.min(maxTop, screen.y - bh / 2)) },
+    ];
+
+    const overlapArea = (cx: number, topY: number): number => {
+      const aLeft = cx - bw / 2;
+      const aRight = cx + bw / 2;
+      const aBottom = topY + bh;
+      let area = 0;
+      for (const b of blockers) {
+        const ix = Math.max(0, Math.min(aRight, b.right) - Math.max(aLeft, b.left));
+        const iy = Math.max(0, Math.min(aBottom, b.bottom) - Math.max(topY, b.top));
+        area += ix * iy;
+      }
+      return area;
+    };
+
+    let chosen = candidates[0];
+    let foundClean = false;
+    for (const c of candidates) {
+      if (c.topY >= topSafe && c.topY <= maxTop && overlapArea(c.cx, c.topY) === 0) {
+        chosen = c;
+        foundClean = true;
+        break;
+      }
+    }
+    if (!foundClean) {
+      let bestScore = Number.POSITIVE_INFINITY;
+      for (const c of candidates) {
+        const clampedTop = Math.max(topSafe, Math.min(maxTop, c.topY));
+        const area = overlapArea(c.cx, clampedTop) + Math.abs(clampedTop - c.topY) * 12;
+        if (area < bestScore) {
+          bestScore = area;
+          chosen = { name: c.name, cx: c.cx, topY: clampedTop };
+        }
+      }
+    }
+
+    const belowTarget = chosen.name === 'below' || (chosen.name === 'side' && chosen.topY > screen.y);
+    bubble.classList.toggle('flip-below', belowTarget);
+    bubble.style.left = `${chosen.cx}px`;
+    bubble.style.top = `${chosen.topY}px`;
+    const arrowOffset = Math.max(-bw / 2 + 16, Math.min(bw / 2 - 16, screen.x - chosen.cx));
+    bubble.style.setProperty('--arrow-offset', `${arrowOffset.toFixed(1)}px`);
   }
 
   private startProfSwap(): void {
@@ -931,9 +1060,8 @@ export class HudController {
     const vh = window.innerHeight;
     const screen = this.renderer.worldToScreen(b.x, b.y);
     const k = this.panelScale(b);
-    const btnSize = Math.max(
-      MIN_RADIAL_BUTTON_PX,
-      Math.round(BUTTON_DIAMETER_UNITS * Math.max(MIN_PANEL_SCALE, this.renderer.worldScale)),
+    const btnSize = Math.round(
+      Math.max(58, Math.min(96, BUTTON_DIAMETER_UNITS * Math.max(1.25, this.renderer.worldScale))),
     );
     const slotScale = Math.max(k, btnSize / BUTTON_DIAMETER_UNITS);
 
@@ -994,11 +1122,21 @@ export class HudController {
     const pos = this.renderer.worldToScreen(previewTarget.x, previewTarget.y);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const cardScale = Math.max(0.8, Math.min(1, this.renderer.worldScale));
+    const cardScale = Math.max(0.85, Math.min(2.0, this.renderer.worldScale * 0.92));
     const halfW = (114 * cardScale) / 2;
     const cardH = 63 * cardScale;
+    const isSelected =
+      this.input.selectedIds.includes(previewTarget.id) || this.input.radialTargetId === previewTarget.id;
+    const topOffsetUnits = INFO_CARD_TOP_UNITS + (isSelected ? 10 : 0);
+    const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
+    const bottomSafeTop = stripVisible
+      ? this.tutorialStripEl.getBoundingClientRect().top
+      : vh - Math.round(28 * cardScale) - 10;
     const cardLeft = Math.max(halfW + 6, Math.min(vw - halfW - 6, pos.x));
-    const cardTop = Math.min(vh - cardH - 6, pos.y + INFO_CARD_TOP_UNITS * this.panelScale(previewTarget));
+    const cardTop = Math.max(
+      54,
+      Math.min(Math.min(vh - cardH - 6, bottomSafeTop - cardH - 6), pos.y + topOffsetUnits * this.panelScale(previewTarget)),
+    );
 
     const activePreview = this.previewSpec && this.previewSpec.buildingId === previewTarget.id ? this.previewSpec : null;
     const diffCol = (cur: number, next: number) => (cur === next ? '#ffffff' : cur < next ? '#00ff00' : '#ff0000');
@@ -1121,8 +1259,11 @@ export class HudController {
     // 3. Right thumb contextual Upgrade button (tap empty space clears selection)
     const sel = this.input.selectedIds;
     const selBldg = sel.length === 1 ? this.sim.buildingMap.get(sel[0]) : undefined;
-    const showUpg = Boolean(selBldg && selBldg.owner === 'blue' && this.sim.upgradeExists(selBldg) && this.modalOpen === 'none');
-    const upgCost = showUpg && selBldg ? this.sim.getUpgradeCost(selBldg.type, selBldg.level + 1) : 0;
+    const upgCost =
+      selBldg && selBldg.owner === 'blue' && this.sim.upgradeExists(selBldg)
+        ? this.sim.getUpgradeCost(selBldg.type, selBldg.level + 1)
+        : 10000;
+    const showUpg = Boolean(selBldg && upgCost < 10000 && this.modalOpen === 'none');
     const upgCan = showUpg && selBldg ? this.sim.canUpgrade(selBldg) : false;
     const rightKey = `${showUpg ? `${upgCost}:${upgCan}` : 'no'}`;
 
@@ -1286,18 +1427,20 @@ export class HudController {
 
     if (this.sim.upgradeExists(b)) {
       const cost = this.sim.getUpgradeCost(b.type, b.level + 1);
-      out.push({
-        id: 'upgrade',
-        label: `Upgrade (${cost})`,
-        icon: 'icon_upgrade',
-        slot: 'top',
-        badgePos: 'tl',
-        costText: String(cost),
-        enabled: this.sim.canTransformNow(b),
-        active: false,
-        previewTarget: { type: b.type, level: b.level + 1 },
-        onClick: () => this.cb.onUpgradeBuilding(b),
-      });
+      if (cost < 10000) {
+        out.push({
+          id: 'upgrade',
+          label: `Upgrade (${cost})`,
+          icon: 'icon_upgrade',
+          slot: 'top',
+          badgePos: 'tl',
+          costText: String(cost),
+          enabled: this.sim.canTransformNow(b),
+          active: false,
+          previewTarget: { type: b.type, level: b.level + 1 },
+          onClick: () => this.cb.onUpgradeBuilding(b),
+        });
+      }
     }
 
     if (b.type === 'lab') {

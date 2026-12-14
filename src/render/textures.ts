@@ -16,8 +16,11 @@ export interface BuildingAssetSet {
 export interface BackgroundBundle {
   center: Texture;
   centerFeathered: Texture;
+  centerFeatheredVert: Texture;
   leftWing: Texture;
   rightWing: Texture;
+  topWing: Texture;
+  bottomWing: Texture;
 }
 
 const cache = new Map<string, Texture>();
@@ -306,45 +309,61 @@ export class AssetRegistry {
         source: new CanvasSource({ resource: canvas, resolution: scale, autoDensity: false }),
       });
 
-      // Soft horizontal alpha feather on outermost 36px edges for seamless widescreen blending
-      const fCanvas = document.createElement('canvas');
-      fCanvas.width = canvas.width;
-      fCanvas.height = canvas.height;
-      const fCtx = fCanvas.getContext('2d')!;
-      fCtx.drawImage(canvas, 0, 0);
-      const fadePx = 36 * scale;
-      fCtx.globalCompositeOperation = 'destination-out';
-      const lGrad = fCtx.createLinearGradient(0, 0, fadePx, 0);
-      lGrad.addColorStop(0, 'rgba(0,0,0,1)');
-      lGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      fCtx.fillStyle = lGrad;
-      fCtx.fillRect(0, 0, fadePx, fCanvas.height);
+      const featherCanvas = (horizontal: boolean): Texture => {
+        const fCanvas = document.createElement('canvas');
+        fCanvas.width = canvas.width;
+        fCanvas.height = canvas.height;
+        const fCtx = fCanvas.getContext('2d')!;
+        fCtx.drawImage(canvas, 0, 0);
+        const fadePx = 36 * scale;
+        fCtx.globalCompositeOperation = 'destination-out';
+        if (horizontal) {
+          const lGrad = fCtx.createLinearGradient(0, 0, fadePx, 0);
+          lGrad.addColorStop(0, 'rgba(0,0,0,1)');
+          lGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          fCtx.fillStyle = lGrad;
+          fCtx.fillRect(0, 0, fadePx, fCanvas.height);
 
-      const rGrad = fCtx.createLinearGradient(fCanvas.width - fadePx, 0, fCanvas.width, 0);
-      rGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      rGrad.addColorStop(1, 'rgba(0,0,0,1)');
-      fCtx.fillStyle = rGrad;
-      fCtx.fillRect(fCanvas.width - fadePx, 0, fadePx, fCanvas.height);
-      fCtx.globalCompositeOperation = 'source-over';
+          const rGrad = fCtx.createLinearGradient(fCanvas.width - fadePx, 0, fCanvas.width, 0);
+          rGrad.addColorStop(0, 'rgba(0,0,0,0)');
+          rGrad.addColorStop(1, 'rgba(0,0,0,1)');
+          fCtx.fillStyle = rGrad;
+          fCtx.fillRect(fCanvas.width - fadePx, 0, fadePx, fCanvas.height);
+        } else {
+          const tGrad = fCtx.createLinearGradient(0, 0, 0, fadePx);
+          tGrad.addColorStop(0, 'rgba(0,0,0,1)');
+          tGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          fCtx.fillStyle = tGrad;
+          fCtx.fillRect(0, 0, fCanvas.width, fadePx);
 
-      const centerFeathered = new Texture({
-        source: new CanvasSource({ resource: fCanvas, resolution: scale, autoDensity: false }),
-      });
+          const bGrad = fCtx.createLinearGradient(0, fCanvas.height - fadePx, 0, fCanvas.height);
+          bGrad.addColorStop(0, 'rgba(0,0,0,0)');
+          bGrad.addColorStop(1, 'rgba(0,0,0,1)');
+          fCtx.fillStyle = bGrad;
+          fCtx.fillRect(0, fCanvas.height - fadePx, fCanvas.width, fadePx);
+        }
+        fCtx.globalCompositeOperation = 'source-over';
+        return new Texture({
+          source: new CanvasSource({ resource: fCanvas, resolution: scale, autoDensity: false }),
+        });
+      };
 
-      // Smoothly blurred side-wing extensions (eliminates flat rock streaks and edge seams on 16:9 / phones)
-      const makeWing = (side: 'left' | 'right'): Texture => {
-        const wOut = 128;
-        const hOut = 256;
-        const sampleW = 48 * scale;
-        const sx = side === 'left' ? 0 : Math.max(0, canvas.width - sampleW);
+      const makeWing = (side: 'left' | 'right' | 'top' | 'bottom'): Texture => {
+        const horiz = side === 'left' || side === 'right';
+        const wOut = horiz ? 128 : 256;
+        const hOut = horiz ? 256 : 128;
+        const samplePx = 48 * scale;
+        const sx = side === 'right' ? Math.max(0, canvas.width - samplePx) : 0;
+        const sy = side === 'bottom' ? Math.max(0, canvas.height - samplePx) : 0;
+        const sw = horiz ? samplePx : canvas.width;
+        const sh = horiz ? canvas.height : samplePx;
 
-        // Draw clamped border Strip onto an oversized canvas first so Canvas blur has zero alpha bleed at boundaries
         const pad = 48;
         const tmp = document.createElement('canvas');
         tmp.width = wOut + pad * 2;
         tmp.height = hOut + pad * 2;
         const tctx = tmp.getContext('2d')!;
-        tctx.drawImage(canvas, sx, 0, sampleW, canvas.height, 0, 0, tmp.width, tmp.height);
+        tctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, tmp.width, tmp.height);
 
         const out = document.createElement('canvas');
         out.width = wOut;
@@ -354,11 +373,14 @@ export class AssetRegistry {
         octx.drawImage(tmp, -pad, -pad);
         octx.filter = 'none';
 
-        // Gentle outer vignette toward screen edges
         const vig =
           side === 'left'
             ? octx.createLinearGradient(0, 0, wOut, 0)
-            : octx.createLinearGradient(wOut, 0, 0, 0);
+            : side === 'right'
+              ? octx.createLinearGradient(wOut, 0, 0, 0)
+              : side === 'top'
+                ? octx.createLinearGradient(0, 0, 0, hOut)
+                : octx.createLinearGradient(0, hOut, 0, 0);
         vig.addColorStop(0, 'rgba(6, 5, 22, 0.28)');
         vig.addColorStop(1, 'rgba(6, 5, 22, 0)');
         octx.fillStyle = vig;
@@ -371,9 +393,12 @@ export class AssetRegistry {
 
       const bundle: BackgroundBundle = {
         center,
-        centerFeathered,
+        centerFeathered: featherCanvas(true),
+        centerFeatheredVert: featherCanvas(false),
         leftWing: makeWing('left'),
         rightWing: makeWing('right'),
+        topWing: makeWing('top'),
+        bottomWing: makeWing('bottom'),
       };
       bgCache.set(bgId, bundle);
       bgPending.delete(bgId);
