@@ -367,6 +367,7 @@ export class WorldRenderer {
   private bonusPickupAnim: { sprite: Sprite; life: number; maxLife: number; startY: number } | null = null;
   private bonusBeamGfx = new Graphics();
   private bgBundle: BackgroundBundle | null = null;
+  private attachSeq = 0;
 
   private ambientBubbles: AmbientBubble[] = [];
   private fxParticles: FxParticle[] = [];
@@ -456,8 +457,19 @@ export class WorldRenderer {
     }
   }
 
-  public async attachSimulation(sim: GameSimulation): Promise<void> {
+  public async attachSimulation(sim: GameSimulation): Promise<boolean> {
+    const seq = ++this.attachSeq;
+    const bgId = sim.level.backgroundId ?? 559;
+    let nextBg: BackgroundBundle | null = null;
+    try {
+      nextBg = await this.assets.getBackgroundBundle(bgId);
+    } catch {
+      // Fallback cleanly
+    }
+    if (seq !== this.attachSeq) return false;
+
     this.sim = sim;
+    this.bgBundle = nextBg;
 
     this.buildingsLayer.removeChildren();
     this.fortRangeLayer.removeChildren();
@@ -466,6 +478,12 @@ export class WorldRenderer {
     this.cuesLayer.removeChildren();
     this.bonusLayer.removeChildren();
     this.fxLayer.removeChildren();
+    this.bonusBeamGfx.clear();
+    this.fxGfx.clear();
+    this.overlayGfx.clear();
+    this.hadBonusBeam = false;
+    this.hadFxRings = false;
+    this.hadOverlay = false;
     this.buildingViews.clear();
     this.cuePollAccum = 0;
     this.unitViews.clear();
@@ -476,18 +494,10 @@ export class WorldRenderer {
     this.bonusGlowSprite = null;
     this.bonusPickupAnim = null;
 
-    const bgId = sim.level.backgroundId ?? 559;
-    try {
-      this.bgBundle = await this.assets.getBackgroundBundle(bgId);
+    if (nextBg) {
       this.bgSprite.width = 800;
       this.bgSprite.height = 600;
-      this.leftMarginSprite.texture = this.bgBundle.leftWing;
-      this.rightMarginSprite.texture = this.bgBundle.rightWing;
-      this.topMarginSprite.texture = this.bgBundle.topWing;
-      this.bottomMarginSprite.texture = this.bgBundle.bottomWing;
       this.layoutWidescreenMargins();
-    } catch {
-      // Fallback cleanly
     }
 
     // Dark dripping ooze walls are already baked directly into the SWF background vector art
@@ -716,6 +726,7 @@ export class WorldRenderer {
     this.lastCapturedBuildingId = null;
     this.victoryRejoiceFired = false;
     this.beatImpactBuildingId = null;
+    return true;
   }
 
   private setBuildingCue(view: BuildingNodeView, b: BuildingEntity, next: CueState, forced = false): void {
@@ -826,6 +837,10 @@ export class WorldRenderer {
           : this.bgBundle.center;
       this.bgSprite.width = 800;
       this.bgSprite.height = 600;
+      if (isWide && leftW > 2) this.leftMarginSprite.texture = this.bgBundle.leftWing;
+      if (isWide && rightW > 2) this.rightMarginSprite.texture = this.bgBundle.rightWing;
+      if (isTall && topH > 2) this.topMarginSprite.texture = this.bgBundle.topWing;
+      if (isTall && bottomH > 2) this.bottomMarginSprite.texture = this.bgBundle.bottomWing;
     }
 
     this.leftMarginSprite.visible = isWide && leftW > 2;

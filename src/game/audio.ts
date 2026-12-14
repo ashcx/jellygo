@@ -60,6 +60,7 @@ const MIN_NORM_GAIN = 0.65;
 export interface SoundManagerOptions {
   sfxEnabled?: boolean;
   musicEnabled?: boolean;
+  autoPrefetch?: boolean;
   onSfxChange?: (on: boolean) => void;
   onMusicChange?: (on: boolean) => void;
 }
@@ -109,6 +110,12 @@ export class SoundManager {
     this.musicEnabled = options.musicEnabled ?? legacyPref('jg_music');
     this.onSfxChange = options.onSfxChange;
     this.onMusicChange = options.onMusicChange;
+    if (options.autoPrefetch !== false) {
+      void this.prefetchRaw();
+    }
+  }
+
+  public startBackgroundPrefetch(): void {
     void this.prefetchRaw();
   }
 
@@ -138,7 +145,14 @@ export class SoundManager {
   private async prefetchRaw(): Promise<void> {
     if (this.prefetchStarted || typeof window === 'undefined' || typeof fetch !== 'function') return;
     this.prefetchStarted = true;
-    await Promise.all(SFX_FILES.map((name) => this.fetchRaw(name)));
+    const BATCH_SIZE = 2;
+    for (let i = 0; i < SFX_FILES.length; i += BATCH_SIZE) {
+      const batch = SFX_FILES.slice(i, i + BATCH_SIZE);
+      await Promise.all(batch.map((name) => this.fetchRaw(name)));
+      if (i + BATCH_SIZE < SFX_FILES.length) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+    }
     if (this.ctx) {
       void this.decodeAll();
     }
@@ -218,25 +232,32 @@ export class SoundManager {
       try {
         do {
           this.decodeNeeded = false;
-          await Promise.all(
-            SFX_FILES.map(async (name) => {
-              if (!this.ctx) return;
-              if (this.buffers.has(name)) {
-                this.flushPendingPlay(name);
-                return;
-              }
-              const raw = await this.fetchRaw(name);
-              if (!raw || !this.ctx) return;
-              try {
-                const buf = await this.ctx.decodeAudioData(raw.slice(0));
-                this.buffers.set(name, buf);
-                this.normGains.set(name, this.computePeakGain(buf));
-                this.flushPendingPlay(name);
-              } catch {
-                this.pendingPlays.delete(name);
-              }
-            }),
-          );
+          const CHUNK_SIZE = 6;
+          for (let i = 0; i < SFX_FILES.length; i += CHUNK_SIZE) {
+            const chunk = SFX_FILES.slice(i, i + CHUNK_SIZE);
+            await Promise.all(
+              chunk.map(async (name) => {
+                if (!this.ctx) return;
+                if (this.buffers.has(name)) {
+                  this.flushPendingPlay(name);
+                  return;
+                }
+                const raw = await this.fetchRaw(name);
+                if (!raw || !this.ctx) return;
+                try {
+                  const buf = await this.ctx.decodeAudioData(raw.slice(0));
+                  this.buffers.set(name, buf);
+                  this.normGains.set(name, this.computePeakGain(buf));
+                  this.flushPendingPlay(name);
+                } catch {
+                  this.pendingPlays.delete(name);
+                }
+              }),
+            );
+            if (i + CHUNK_SIZE < SFX_FILES.length) {
+              await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            }
+          }
         } while (this.decodeNeeded);
       } finally {
         this.decodePromise = null;

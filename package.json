@@ -8,6 +8,7 @@
     "build": "tsc && vite build && node scripts/stamp-sw.mjs",
     "preview": "vite preview",
     "test:sim": "node scripts/test_sim_ai.mjs",
+    "bake-assets": "node scripts/bake_assets.mjs",
     "extract": "python3 scripts/extract_data.py"
   },
   "dependencies": {
