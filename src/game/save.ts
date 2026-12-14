@@ -73,9 +73,7 @@ export function defaultSaveState(): SaveStateV2 {
     achievements: [],
     hat: '',
     newHats: false,
-    sandboxUnlock:
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('unlockAll') === '1',
+    sandboxUnlock: true,
     skipped: [],
     storySeen: false,
     sfx: true,
@@ -207,7 +205,7 @@ export class SaveStore {
       achievements: sanitizeStrings(parsed.achievements),
       hat: typeof parsed.hat === 'string' ? parsed.hat : '',
       newHats: parsed.newHats === true,
-      sandboxUnlock: parsed.sandboxUnlock === true,
+      sandboxUnlock: parsed.sandboxUnlock !== false,
       skipped: sanitizeStrings(parsed.skipped).filter((id) => /^l[1-9]\d*$/.test(id) && levelNumber(id) <= MAX_LEVEL),
       storySeen: parsed.storySeen === true,
       sfx: parsed.sfx !== false,

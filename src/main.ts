@@ -3,7 +3,7 @@ import buildingsRaw from './data/buildings.json';
 import levelsRaw from './data/levels.json';
 import { AIManager } from './game/ai';
 import { SoundManager } from './game/audio';
-import { achievementById, evaluateUnlocks } from './game/achievements';
+import { achievementById, endingForVictory, evaluateUnlocks } from './game/achievements';
 import { SaveStore, sanitizeQuality } from './game/save';
 import { GameSimulation } from './game/simulation';
 import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, QualityLevel, WeaponType } from './game/types';
@@ -28,7 +28,6 @@ async function boot(): Promise<void> {
     document.fonts.load('700 22px "JellyCalibriBold"'),
     document.fonts.load('400 11px "JellyCalibriReg"'),
     document.fonts.load('400 24px "KomikaDisplay"'),
-    document.fonts.load('400 20px "KomikaDisplayTutorial"'),
   ]);
 
   const app = new Application();
@@ -112,8 +111,10 @@ async function boot(): Promise<void> {
     recordedSim = sim;
     const snap = sim.getSnapshot();
     if (sim.status === 'victory') {
+      const ending = endingForVictory(sim.level.id, save.state.achievements);
       save.recordVictory(sim.level.id, snap.score, snap.stars, snap.elapsedTime, snap.factionTotals.blue);
       collectUnlocks(sim.level.id);
+      if (ending) hud?.setEndingOnNextVictory(true);
     } else {
       save.recordDefeat(snap.elapsedTime, snap.factionTotals.blue);
     }
@@ -123,7 +124,6 @@ async function boot(): Promise<void> {
   let tutorial: TutorialController | undefined;
   let flowScreen: 'title' | 'story' | 'levels' | 'game' = 'game';
   let storyPhase: 'none' | 'cards' | 'demo' | 'after' = 'none';
-  let storyCardIndex = 0;
   let storyTimer: number | null = null;
   let storyStarting = false;
   const STORY_CARD_MS = 2600;
@@ -221,7 +221,6 @@ async function boot(): Promise<void> {
     onTitlePlay: () => titlePlay(),
     onReturnToTitle: () => returnToTitle(),
     onSkipStory: () => skipStory(),
-    onStoryNext: () => advanceStory(),
     onResultTick: () => audio.play('result_tick', 0.5),
     onStarChime: () => audio.play('good', 0.7),
     onQualityChange: (q) => applyQuality(q, true),
@@ -253,7 +252,7 @@ async function boot(): Promise<void> {
     save.setHat(hat);
     hud.setCurrentHat(hat);
     if (sim) {
-      sim.setPlayerHat(sim.level.id === 'story' ? '' : hat);
+      sim.setPlayerHat(tutorial?.isActive() ? '' : hat);
     }
   }
 
@@ -338,31 +337,16 @@ async function boot(): Promise<void> {
     storyTimer = window.setTimeout(() => {
       storyTimer = null;
       if (flowScreen !== 'story' || storyPhase !== 'cards') return;
-      advanceStory();
+      if (index < 4) {
+        hud.showStoryCard((index + 1) as 1 | 2 | 3 | 4);
+        scheduleStoryCard(index + 1);
+      } else {
+        hud.showStoryDemo();
+        storyPhase = 'demo';
+        paused = false;
+      }
     }, STORY_CARD_MS);
-    storyCardIndex = index;
   }
-
-  function advanceStory(): void {
-    if (flowScreen !== 'story' || storyPhase !== 'cards') return;
-    clearStoryTimer();
-    if (storyCardIndex < 3) {
-      storyCardIndex += 1;
-      hud.showStoryCard(storyCardIndex as 1 | 2 | 3);
-      scheduleStoryCard(storyCardIndex);
-    } else {
-      hud.showStoryDemo();
-      storyPhase = 'demo';
-      paused = false;
-    }
-  }
-
-  window.addEventListener('keydown', (e) => {
-    if (flowScreen === 'story' && storyPhase === 'cards' && (e.code === 'Space' || e.code === 'Enter')) {
-      e.preventDefault();
-      advanceStory();
-    }
-  });
 
   function checkStoryPhase(): void {
     if (flowScreen !== 'story' || storyPhase !== 'demo' || !sim) return;
@@ -430,7 +414,7 @@ async function boot(): Promise<void> {
       paused = false;
       restartConfirmOpen = false;
       audio.resetLevelAudio();
-      sim = new GameSimulation(lvl, buildingsConfig, lvl.id === 'story' ? '' : playerHat);
+      sim = new GameSimulation(lvl, buildingsConfig, playerHat);
       prevLevelStats = { ...sim.levelStats };
       ai = new AIManager(sim);
       await renderer.attachSimulation(sim);

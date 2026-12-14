@@ -1,6 +1,5 @@
-import { Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import buildingVisualsRaw from '../data/building_visuals.json';
-import buildingCuesRaw from '../data/building_cues.json';
 import { BURST_DURATION, FORT_RANGE, LAUNCH_DURATION, GameSimulation } from '../game/simulation';
 import { buildingStrength } from '../game/pathfinding';
 import {
@@ -33,21 +32,6 @@ interface BuildingVisualSpec {
 }
 
 const buildingVisuals = buildingVisualsRaw as Record<string, BuildingVisualSpec>;
-
-interface BuildingCueSpec {
-  sleep?: { x: number; y: number };
-  help?: { x: number; y: number };
-}
-const buildingCues = buildingCuesRaw as Record<string, BuildingCueSpec>;
-const CUE_PRIORITY = ['', 'sleep', 'idle', 'rejoice', 'over', 'help', 'shoot', 'fight', 'superweapon', 'barracks', 'fort', 'lab', 'upgrade'] as const;
-type CueState = (typeof CUE_PRIORITY)[number];
-const CUE_FPS = 35;
-function eyePositions(type: string): Array<{ x: number; y: number }> {
-  if (type === 'house' || type === 'barracks') return [{ x: 4.95, y: -9 }, { x: -5.7, y: -8.85 }];
-  if (type === 'fort') return [{ x: 5, y: -10 }];
-  if (type === 'lab') return [{ x: 0, y: -12 }];
-  return [{ x: -10, y: -4 }];
-}
 
 const SQUASH_FPS = 35;
 const SQUASH_FRAMES = 78;
@@ -146,20 +130,15 @@ interface BuildingNodeView {
   lastLabBarW: number;
   hadReticle: boolean;
   fortGrowStart: number;
+  stateText: Text;
+  lastStateText: string;
   idleSince: number;
+  lastSeenN: number;
   lastSeenOwner: FactionColor | '';
   rejoiceStart: number;
   fightStart: number;
-  cueState: string;
-  cueStart: number;
-  eyeGfx: Graphics;
-  eyeDrawnFor: string;
-  sleepZ1: Text;
-  sleepZ2: Text;
-  helpGfx: Graphics;
-  helpText: Text;
-  bossGfx: Graphics;
-  bossText: Text;
+  cueSleep: boolean;
+  cueHelp: boolean;
 }
 
 interface UnitNodeView {
@@ -194,8 +173,6 @@ export class WorldRenderer {
   private readonly atmoLayer = new Container();
   private readonly leftMarginSprite = new Sprite();
   private readonly rightMarginSprite = new Sprite();
-  private readonly topMarginSprite = new Sprite();
-  private readonly bottomMarginSprite = new Sprite();
   private readonly atmoRays = new Graphics();
   private readonly bubblesLayer = new Container();
 
@@ -243,6 +220,7 @@ export class WorldRenderer {
     this.particleScale = level === 'low' ? 0.25 : level === 'med' ? 0.5 : 1;
     const dressing = level !== 'low';
     this.flightDressing = dressing;
+    this.buildingCuesEnabled = dressing;
     this.bubblesLayer.visible = dressing;
   }
   public lastCapturedBuildingId: string | null = null;
@@ -252,7 +230,6 @@ export class WorldRenderer {
   private beatImpactColor = 0xffffff;
 
   private animTime = 0;
-  private lastCuePoll = 0;
   private hadBonusBeam = false;
   private hadFxRings = false;
   private hadOverlay = false;
@@ -260,14 +237,7 @@ export class WorldRenderer {
   constructor(assets: AssetRegistry) {
     this.assets = assets;
 
-    this.atmoLayer.addChild(
-      this.leftMarginSprite,
-      this.rightMarginSprite,
-      this.topMarginSprite,
-      this.bottomMarginSprite,
-      this.atmoRays,
-      this.bubblesLayer,
-    );
+    this.atmoLayer.addChild(this.leftMarginSprite, this.rightMarginSprite, this.atmoRays, this.bubblesLayer);
 
     this.bgSprite.width = 800;
     this.bgSprite.height = 600;
@@ -333,17 +303,6 @@ export class WorldRenderer {
       this.bgSprite.height = 600;
       this.leftMarginSprite.texture = this.bgBundle.leftWing;
       this.rightMarginSprite.texture = this.bgBundle.rightWing;
-      const srcTex = this.bgBundle.center;
-      const fw = srcTex.frame.width;
-      const fh = srcTex.frame.height;
-      this.topMarginSprite.texture = new Texture({
-        source: srcTex.source,
-        frame: new Rectangle(srcTex.frame.x, srcTex.frame.y, fw, fh * 0.18),
-      });
-      this.bottomMarginSprite.texture = new Texture({
-        source: srcTex.source,
-        frame: new Rectangle(srcTex.frame.x, srcTex.frame.y, fw, fh),
-      });
       this.layoutWidescreenMargins();
     } catch {
       // Fallback cleanly
@@ -488,34 +447,19 @@ export class WorldRenderer {
       bonusBadgeSprite.scale.set(0.95 * b.scale);
       bonusBadgeSprite.visible = false;
 
-      const eyeGfx = new Graphics();
-      const cueTextStyle = (size: number) => ({
-        fontFamily: '"KomikaDisplay", sans-serif',
-        fontSize: size,
-        fontWeight: '400' as const,
-        fill: 0x21304a,
+      const stateText = new Text({
+        text: '',
+        resolution: 2,
+        style: {
+          fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
+          fontSize: 17,
+          fontWeight: '700',
+          fill: 0xbcd8ff,
+          stroke: { color: 0x16283f, width: 4 },
+        },
       });
-      const sleepZ1 = new Text({ text: 'Z', resolution: 2, style: cueTextStyle(19) });
-      sleepZ1.anchor.set(0.5);
-      const sleepZ2 = new Text({ text: 'Z', resolution: 2, style: cueTextStyle(19) });
-      sleepZ2.anchor.set(0.5);
-      const helpGfx = new Graphics()
-        .ellipse(0, 0, 31, 15)
-        .fill({ color: 0xffffff })
-        .poly([-20, 8, -6, 9, -15, 21])
-        .fill({ color: 0xffffff });
-      const helpText = new Text({ text: 'Help!', resolution: 2, style: cueTextStyle(16) });
-      helpText.anchor.set(0.5);
-      const bossGfx = new Graphics()
-        .ellipse(0, 0, 70, 18)
-        .fill({ color: 0xffffff })
-        .poly([40, 9, 56, 10, 47, 24])
-        .fill({ color: 0xffffff });
-      const bossText = new Text({ text: 'ARRRRRRR!', resolution: 2, style: cueTextStyle(15) });
-      bossText.anchor.set(0.5);
-      for (const el of [sleepZ1, sleepZ2, helpGfx, helpText, bossGfx, bossText]) el.visible = false;
-      const cueLayer = new Container();
-      cueLayer.addChild(eyeGfx, sleepZ1, sleepZ2, helpGfx, helpText, bossGfx, bossText);
+      stateText.anchor.set(0.5);
+      stateText.visible = false;
 
       root.addChild(
         shadowSprite,
@@ -528,7 +472,7 @@ export class WorldRenderer {
         targetReticleGfx,
         countText,
         bonusBadgeSprite,
-        cueLayer,
+        stateText,
       );
       this.buildingsLayer.addChild(root);
 
@@ -566,20 +510,15 @@ export class WorldRenderer {
         lastLabBarW: -1,
         hadReticle: false,
         fortGrowStart: -1e9,
-        idleSince: this.animTime,
+        stateText,
+        lastStateText: '',
+        idleSince: b.owner === 'neutral' ? -Infinity : this.animTime,
+        lastSeenN: b.n,
         lastSeenOwner: b.owner,
         rejoiceStart: -1e9,
         fightStart: -1e9,
-        cueState: b.owner === 'neutral' && b.type !== 'boss' ? 'sleep' : '',
-        cueStart: this.animTime,
-        eyeGfx,
-        eyeDrawnFor: '',
-        sleepZ1,
-        sleepZ2,
-        helpGfx,
-        helpText,
-        bossGfx,
-        bossText,
+        cueSleep: b.owner === 'neutral',
+        cueHelp: false,
       });
     }
 
@@ -641,27 +580,6 @@ export class WorldRenderer {
     this.rightMarginSprite.width = rightW;
     this.rightMarginSprite.height = worldH;
 
-    const hasVerticalVoid = this.worldY > 4 && this.bgBundle;
-    const topH = hasVerticalVoid ? this.worldY : 0;
-    const bottomY = this.worldY + worldH;
-    const bottomH = hasVerticalVoid ? Math.max(0, this.vh - bottomY) : 0;
-    const srcFrame = this.bgBundle?.center.frame;
-    const fw = srcFrame ? srcFrame.width : 800;
-    const fh18 = srcFrame ? srcFrame.height * 0.18 : 108;
-    const fhFull = srcFrame ? srcFrame.height : 600;
-    this.topMarginSprite.visible = topH > 2;
-    if (this.topMarginSprite.visible) {
-      this.topMarginSprite.x = this.worldX;
-      this.topMarginSprite.y = this.worldY;
-      this.topMarginSprite.scale.set(worldW / fw, -topH / fh18);
-    }
-    this.bottomMarginSprite.visible = bottomH > 2;
-    if (this.bottomMarginSprite.visible) {
-      this.bottomMarginSprite.x = this.worldX;
-      this.bottomMarginSprite.y = bottomY + bottomH;
-      this.bottomMarginSprite.scale.set(worldW / fw, -bottomH / fhFull);
-    }
-
     this.atmoRays.clear();
   }
 
@@ -679,176 +597,8 @@ export class WorldRenderer {
     };
   }
 
-  private setBuildingCue(view: BuildingNodeView, b: BuildingEntity, next: CueState, forced = false): void {
-    if (b.frozen && !forced) return;
-    if (forced || CUE_PRIORITY.indexOf(next) > CUE_PRIORITY.indexOf(view.cueState as CueState)) {
-      if (view.cueState !== next) {
-        view.cueState = next;
-        view.cueStart = this.animTime;
-        view.eyeDrawnFor = '';
-      }
-      view.idleSince = this.animTime;
-    }
-  }
-
-  private updateBuildingCue(view: BuildingNodeView, b: BuildingEntity): void {
-    const hideAll = () => {
-      view.sleepZ1.visible = false;
-      view.sleepZ2.visible = false;
-      view.helpGfx.visible = false;
-      view.helpText.visible = false;
-      view.bossGfx.visible = false;
-      view.bossText.visible = false;
-      view.eyeGfx.visible = false;
-    };
-    if (b.frozen) {
-      if (view.cueState !== '') this.setBuildingCue(view, b, '', true);
-      hideAll();
-      return;
-    }
-    const st = view.cueState as CueState;
-    if (!st) {
-      hideAll();
-      return;
-    }
-    const f = (this.animTime - view.cueStart) * CUE_FPS + 1;
-    if ((st === 'help' && f > 90) || (st === 'idle' && f > (b.type === 'boss' ? 90 : 40))) {
-      this.setBuildingCue(view, b, '', true);
-      hideAll();
-      return;
-    }
-
-    const key = `${b.type}_l${b.level}`;
-    const cue = buildingCues[key] ?? buildingCues[`${b.type}_l0`] ?? {};
-    const s = b.scale;
-    const eyes = eyePositions(b.type);
-    const lerp = (a: number, c: number, t: number) => a + (c - a) * t;
-
-    const drawEyes = (mode: 'closed' | 'wide' | 'pupil', sweepX: number, sweepY: number) => {
-      const g = view.eyeGfx;
-      g.clear();
-      for (const e of eyes) {
-        const ex = e.x * s;
-        const ey = e.y * s;
-        if (mode === 'closed') {
-          g.arc(ex, ey, 4.4 * s, Math.PI * 0.15, Math.PI * 0.85).stroke({ color: 0x21304a, width: 1.9 * s, alpha: 0.85 });
-        } else if (mode === 'wide') {
-          g.ellipse(ex, ey, 5.6 * s, 6.4 * s).fill({ color: 0xffffff, alpha: 0.92 });
-          g.circle(ex, ey, 2.3 * s).fill({ color: 0x21304a });
-        } else {
-          g.circle(ex + sweepX * s, ey + sweepY * s, 2.1 * s).fill({ color: 0x21304a, alpha: 0.9 });
-        }
-      }
-      g.visible = true;
-    };
-
-    hideAll();
-    if (st === 'sleep') {
-      const ox = (cue.sleep?.x ?? -18) * s;
-      const oy = (cue.sleep?.y ?? -12) * s;
-      const placeZ = (z: Text, phase: number, dim: number) => {
-        const t = (((f - 1) / 60 + phase) % 1 + 1) % 1;
-        z.visible = true;
-        z.x = ox + lerp(-6.05, -25.8, t) * s;
-        z.y = oy + lerp(-3.15, -19.4, t) * s;
-        const zs = (0.5926 + 0.3451 * t) * s;
-        z.scale.set(zs);
-        z.alpha = (1 - t) * dim;
-      };
-      placeZ(view.sleepZ1, 0, 1);
-      placeZ(view.sleepZ2, 0.5, 0.55);
-      if (view.eyeDrawnFor !== 'sleep') {
-        drawEyes('closed', 0, 0);
-        view.eyeDrawnFor = 'sleep';
-      } else {
-        view.eyeGfx.visible = true;
-      }
-      return;
-    }
-
-    if (st === 'help') {
-      const cx = ((cue.help?.x ?? 0) + 50) * s;
-      const cy = ((cue.help?.y ?? 0) - 30) * s;
-      const popT = f <= 10 ? Math.max(0, Math.min(1, (f - 1) / 9)) : f >= 86 ? Math.max(0, (90 - f) / 4) : 1;
-      const sx = lerp(0.2333, 1, popT) * s;
-      const sy = lerp(0.3694, 1, popT) * s;
-      view.helpGfx.visible = true;
-      view.helpGfx.x = cx;
-      view.helpGfx.y = cy;
-      view.helpGfx.scale.set(sx, sy);
-      view.helpGfx.alpha = Math.min(1, popT * 1.5);
-      const textAlpha = f < 7 ? 0 : f < 15 ? (f - 7) / 8 : f > 80 ? Math.max(0, (85 - f) / 5) : 1;
-      view.helpText.visible = textAlpha > 0;
-      view.helpText.x = cx;
-      view.helpText.y = cy;
-      view.helpText.scale.set(s);
-      view.helpText.alpha = textAlpha;
-      if (view.eyeDrawnFor !== 'help') {
-        drawEyes('wide', 0, 0);
-        view.eyeDrawnFor = 'help';
-      } else {
-        view.eyeGfx.visible = true;
-      }
-      return;
-    }
-
-    if (st === 'idle' && b.type === 'boss') {
-      const slide = f <= 6 ? 0 : f <= 10 ? (f - 6) / 4 : f >= 81 ? Math.max(0, (85 - f) / 4) : 1;
-      const popT = f <= 10 ? Math.max(0, Math.min(1, (f - 1) / 9)) : f >= 81 ? Math.max(0, (90 - f) / 9) : 1;
-      const bs = lerp(0.1707, 1.1389, popT) * s;
-      view.bossGfx.visible = true;
-      view.bossGfx.x = -42 * s;
-      view.bossGfx.y = -30 * s;
-      view.bossGfx.scale.set(-bs, bs);
-      view.bossGfx.alpha = Math.min(1, popT * 1.6);
-      view.bossText.visible = slide > 0;
-      view.bossText.x = lerp(-46, -58, slide) * s;
-      view.bossText.y = lerp(-25.5, -28.5, slide) * s;
-      view.bossText.scale.set(s * lerp(0.4778, 1.127, slide));
-      view.bossText.alpha = slide;
-      return;
-    }
-
-    if (st === 'idle') {
-      let sweepX = 0;
-      let sweepY = 0;
-      if (b.type === 'lab') {
-        const a = ((f - 1) / 40) * Math.PI * 2;
-        sweepX = Math.cos(a) * 2.6;
-        sweepY = Math.sin(a) * 1.8;
-      } else {
-        const stops: Array<[number, number]> = [[1, -2], [10, -2.5], [25, 2.2], [40, 0]];
-        for (let i = 0; i < stops.length - 1; i++) {
-          const [f0, v0] = stops[i];
-          const [f1, v1] = stops[i + 1];
-          if (f >= f0 && f <= f1) sweepX = lerp(v0, v1, (f - f0) / Math.max(1, f1 - f0));
-        }
-      }
-      drawEyes('pupil', sweepX, sweepY);
-      view.eyeDrawnFor = 'idle';
-    }
-  }
-
   public processEvents(events: SimEvent[]): void {
     for (const ev of events) {
-      if (ev.type === 'building_help' && ev.buildingId) {
-        const target = this.sim.buildingMap.get(ev.buildingId);
-        const view = target ? this.buildingViews.get(target.id) : undefined;
-        if (target && view) this.setBuildingCue(view, target, 'help');
-        continue;
-      }
-      if (ev.type === 'boss_idle' && ev.buildingId) {
-        const target = this.sim.buildingMap.get(ev.buildingId);
-        const view = target ? this.buildingViews.get(target.id) : undefined;
-        if (target && view) this.setBuildingCue(view, target, 'idle');
-        continue;
-      }
-      if (ev.type === 'fort_shoot' && ev.buildingId) {
-        const target = this.sim.buildingMap.get(ev.buildingId);
-        const view = target ? this.buildingViews.get(target.id) : undefined;
-        if (target && view && view.cueState === 'sleep') this.setBuildingCue(view, target, '', true);
-        continue;
-      }
       if (ev.type === 'captured' && ev.x !== undefined && ev.y !== undefined) {
         const col = ev.owner ? FACTION_HEX[ev.owner] : 0xffffff;
         this.spawnBurst(ev.x, ev.y, col, 16, 130);
@@ -856,10 +606,7 @@ export class WorldRenderer {
         if (ev.buildingId) {
           this.lastCapturedBuildingId = ev.buildingId;
           const view = this.buildingViews.get(ev.buildingId);
-          if (view) {
-            view.rejoiceStart = this.animTime;
-            view.idleSince = this.animTime;
-          }
+          if (view) view.rejoiceStart = this.animTime;
         }
       } else if (ev.type === 'upgrade' || ev.type === 'transform') {
         if (ev.x !== undefined && ev.y !== undefined) {
@@ -990,24 +737,12 @@ export class WorldRenderer {
           : undefined;
     const activeLab = labCandidateId ? this.sim.buildingMap.get(labCandidateId) : undefined;
     const isLoadedLabSelected = Boolean(activeLab && activeLab.type === 'lab' && activeLab.labState === 'loaded');
-
-    if (this.animTime - this.lastCuePoll >= 1) {
-      this.lastCuePoll = this.animTime;
-      let playedAmbientIdle = false;
-      for (const pb of this.sim.buildings) {
-        const pview = this.buildingViews.get(pb.id);
-        if (!pview) continue;
-        if (pb.frozen) {
-          if (pview.cueState !== '') this.setBuildingCue(pview, pb, '', true);
-          continue;
-        }
-        if (this.animTime - pview.idleSince <= 5) continue;
-        if (pb.owner === 'neutral' && pb.type !== 'boss') {
-          this.setBuildingCue(pview, pb, 'sleep');
-        } else if (!playedAmbientIdle && pb.n <= pb.capacity && Math.random() < 0.1 && (pb.type !== 'boss' || pb.owner !== 'blue')) {
-          this.setBuildingCue(pview, pb, 'idle');
-          playedAmbientIdle = true;
-        }
+    const hostileMax = new Map<string, number>();
+    for (const u of this.sim.units) {
+      if (u.phase === 'bursting' || u.phase === 'dead' || u.owner === 'neutral') continue;
+      const target = this.sim.buildingMap.get(u.targetId);
+      if (target && u.owner !== target.owner) {
+        hostileMax.set(u.targetId, Math.max(hostileMax.get(u.targetId) ?? 0, u.n));
       }
     }
 
@@ -1091,12 +826,31 @@ export class WorldRenderer {
         b.scale * (1 - bounce - idleBreathe - cueBoost),
       );
 
-      if (view.lastSeenOwner !== b.owner) {
+      if (view.lastSeenOwner !== b.owner || view.lastSeenN !== b.n) {
         view.lastSeenOwner = b.owner;
+        view.lastSeenN = b.n;
         view.idleSince = this.animTime;
-        this.setBuildingCue(view, b, '', true);
       }
-      this.updateBuildingCue(view, b);
+      const incoming = hostileMax.get(b.id) ?? 0;
+      view.cueHelp = incoming > buildingStrength(b, 5) * 0.9;
+      view.cueSleep = b.owner === 'neutral' && !view.cueHelp && this.animTime - view.idleSince > 5;
+      const cueShown = this.buildingCuesEnabled && (view.cueHelp || view.cueSleep);
+      view.stateText.visible = cueShown;
+      if (cueShown) {
+        const cueTxt = view.cueHelp ? '!' : 'Zzz';
+        if (view.lastStateText !== cueTxt) {
+          view.lastStateText = cueTxt;
+          view.stateText.text = cueTxt;
+          view.stateText.style.fill = view.cueHelp ? 0xff5252 : 0xbcd8ff;
+          view.stateText.style.fontSize = view.cueHelp ? 26 : 17;
+        }
+        view.stateText.x = 30 * b.scale;
+        view.stateText.y = (-40 + Math.sin(this.animTime * 2.4) * 2) * b.scale;
+        view.stateText.scale.set(b.scale);
+        view.stateText.alpha = view.cueHelp ? 0.7 + 0.3 * Math.sin(this.animTime * 10) : 0.95;
+      } else {
+        view.lastStateText = '';
+      }
       view.shadowSprite.y = 23 * b.scale;
       view.shadowSprite.scale.set(vis.shadowScale * b.scale);
 
@@ -1324,8 +1078,6 @@ export class WorldRenderer {
       const shownCount = this.displayedUnitCount(u);
       if (uv.countText.text !== String(shownCount)) {
         uv.countText.text = String(shownCount);
-        uv.countText.style.fontSize = shownCount >= 100 ? 11 : 14;
-        uv.countText.style.stroke = { color: 0x16283f, width: 2 };
       }
     }
     for (const [id, uv] of this.unitViews) {
@@ -1485,8 +1237,8 @@ export class WorldRenderer {
         {
           id: b.id,
           owner: b.owner,
-          sleep: view.cueState === 'sleep',
-          help: view.cueState === 'help',
+          sleep: view.cueSleep,
+          help: view.cueHelp,
           rejoicing: rejoiceT >= 0 && rejoiceT < 1,
           fight: fightT >= 0 && fightT < 1,
           beatImpact: this.beatImpactBuildingId === b.id,

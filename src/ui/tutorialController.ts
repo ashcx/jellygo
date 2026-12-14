@@ -70,6 +70,7 @@ export class TutorialController {
       this.hud.hideTutorial();
       return;
     }
+    sim.setPlayerHat('');
     this.captureBaselines();
     this.update();
   }

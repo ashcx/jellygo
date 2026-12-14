@@ -21,28 +21,21 @@
         src: url('./assets/fonts/KomikaDisplay.ttf') format('truetype');
         font-weight: 400;
         font-style: normal;
-        font-display: swap;
-      }
-      @font-face {
-        font-family: 'KomikaDisplayTutorial';
-        src: url('./assets/fonts/KomikaDisplayTutorial.ttf') format('truetype');
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
+        font-display: block;
       }
       @font-face {
         font-family: 'JellyCalibriBold';
         src: url('./assets/fonts/JellyCalibriBold.ttf') format('truetype');
         font-weight: 700;
         font-style: normal;
-        font-display: swap;
+        font-display: block;
       }
       @font-face {
         font-family: 'JellyCalibriReg';
         src: url('./assets/fonts/JellyCalibriReg.ttf') format('truetype');
         font-weight: 400;
         font-style: normal;
-        font-display: swap;
+        font-display: block;
       }
       #jg-boot-loading {
         position: fixed;
@@ -58,13 +51,13 @@
         font-family: 'KomikaDisplay', system-ui, sans-serif;
       }
       #jg-boot-loading .jg-boot-title {
-        font-size: clamp(24px, 5.5vw, 46px);
+        font-size: 28px;
         letter-spacing: 1px;
       }
       #jg-boot-loading .jg-boot-track {
-        width: clamp(220px, 42vw, 430px);
-        height: clamp(13px, 2.4vh, 20px);
-        border-radius: 999px;
+        width: 240px;
+        height: 14px;
+        border-radius: 7px;
         background: rgba(255, 255, 255, 0.18);
         overflow: hidden;
       }
@@ -75,7 +68,7 @@
         transition: width 0.15s ease;
       }
       #jg-boot-loading #jg-boot-pct {
-        font-size: clamp(13px, 2.2vw, 18px);
+        font-size: 14px;
         opacity: 0.85;
       }
       html,
@@ -90,7 +83,7 @@
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
-        font-synthesis: style;
+        font-synthesis: none;
       }
     </style>
   </head>
