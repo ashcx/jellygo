@@ -2308,7 +2308,7 @@ async function main() {
     await client.eval(`window.__jellygo.loadLevel('l2')`);
     await sleep(450);
     const l2Tut0 = await tutState();
-    assert(l2Tut0.stepId === 'capture-neutral', `S5-T2 l2 did not auto-advance to capture-neutral: ${JSON.stringify(l2Tut0)}`);
+    assert(l2Tut0.stepId === 'neutral-building', `S5-T2 l2 initial step should be neutral-building: ${JSON.stringify(l2Tut0)}`);
     const l2Eq = await tutPoints(`(() => {
       const blue = s.buildings.find(b => b.owner === 'blue');
       const neu = s.buildings.find(b => b.owner === 'neutral');
@@ -2325,15 +2325,17 @@ async function main() {
       { type: 'pointerdown', p: l2Eq.neu.p, id: 22 },
       { type: 'pointerup', p: l2Eq.neu.p, id: 22 },
     ]);
-    for (let i = 0; i < 6; i++) {
+    let sawProduceStep = false;
+    for (let i = 0; i < 8; i++) {
+      const poll = await tutState();
+      if (poll.stepId === 'buildings-produce') sawProduceStep = true;
+      if (poll.stepId === 'select-all') break;
       await client.eval(`window.__jellygo.stepSim(3)`);
       await sleep(200);
-      const poll = await tutState();
-      if (poll.stepId === 'select-all') break;
     }
     const l2Tut1 = await tutState();
     assert(l2Tut1.stepId === 'select-all' && l2Tut1.stripText.includes('SPACE'),
-      `S5-T2 l2 capture did not advance to select-all: ${JSON.stringify(l2Tut1)}`);
+      `S5-T2 l2 capture did not advance to select-all (sawProduce=${sawProduceStep}): ${JSON.stringify(l2Tut1)}`);
     await client.eval(`document.querySelector('.jg-all-btn')?.click()`);
     await client.eval(`window.__jellygo.stepSim(0.05)`);
     await sleep(350);
@@ -2364,7 +2366,8 @@ async function main() {
     await client.eval(`window.__jellygo.stepSim(14)`);
     await sleep(300);
     const l3Tut1 = await tutState();
-    assert(l3Tut1.stepId === 'click-to-upgrade', `S5-T2 l3 did not reach click-to-upgrade: ${JSON.stringify(l3Tut1)}`);
+    assert(l3Tut1.stepId === 'click-to-upgrade' && l3Tut1.stripFrame === 0 && l3Tut1.stripText.includes('faster it produces'),
+      `S5-T2 l3 did not keep stripFrame=0 on click-to-upgrade: ${JSON.stringify(l3Tut1)}`);
     const l3Eq = await tutPoints(`(() => {
       const blue = s.buildings.find(b => b.owner === 'blue');
       return { blue: pt(blue) };
@@ -2377,7 +2380,7 @@ async function main() {
     assert(await clickWhenReady('.jg-radial-btn[title^="Upgrade"]'), 'S5-T2 l3 upgrade radial button never appeared');
     await sleep(350);
     const l3Tut2 = await tutState();
-    assert(l3Tut2.stepId === 'production' && l3Tut2.stripText.includes('maximum capacity'),
+    assert(l3Tut2.stepId === 'production' && l3Tut2.stripFrame === 1 && l3Tut2.stripText.includes('maximum capacity'),
       `S5-T2 l3 upgrade did not advance to production: ${JSON.stringify(l3Tut2)}`);
     console.log('✓ S5-T2 l3 upgrade-glow flow advances through production step');
 
@@ -2424,9 +2427,34 @@ async function main() {
       const f = window.__jellygo.getSim().buildings.find(b => b.type === 'fort' && b.frozen);
       return f ? { owner: f.owner, frozen: f.frozen } : null;
     })()`);
-    assert(l8Tut4.finished && l8Foe && l8Foe.owner === 'neutral' && l8Foe.frozen,
-      `S5-T2 l8 freeze did not finish tutorial: ${JSON.stringify(l8Tut4)} foe=${JSON.stringify(l8Foe)}`);
-    console.log('✓ S5-T2 l8 lab freeze flow verified');
+    assert(l8Tut4.stepId === 'second-fort-info' && l8Tut4.bubbleText.includes('second building') && l8Foe && l8Foe.owner === 'neutral' && l8Foe.frozen,
+      `S5-T2 l8 freeze did not advance to second-fort-info: ${JSON.stringify(l8Tut4)} foe=${JSON.stringify(l8Foe)}`);
+    const l8Foe2 = await tutPoints(`(() => {
+      const f = s.buildings.find(b => b.owner === 'red' && b.type === 'fort');
+      return { fort2: pt(f) };
+    })()`);
+    await tutPointer([
+      { type: 'pointerdown', p: l8Eq.lab.p, id: 44 },
+      { type: 'pointerup', p: l8Eq.lab.p, id: 44 },
+    ]);
+    await sleep(300);
+    assert(await clickWhenReady('.jg-radial-btn[title^="Freeze"]'), 'S5-T2 l8 2nd freeze radial button never appeared');
+    await sleep(250);
+    await client.eval(`window.__jellygo.stepSim(16)`);
+    await sleep(350);
+    await tutPointer([
+      { type: 'pointerdown', p: l8Eq.lab.p, id: 45 },
+      { type: 'pointerup', p: l8Eq.lab.p, id: 45 },
+    ]);
+    await sleep(300);
+    await tutPointer([
+      { type: 'pointerdown', p: l8Foe2.fort2.p, id: 46 },
+      { type: 'pointerup', p: l8Foe2.fort2.p, id: 46 },
+    ]);
+    await sleep(350);
+    const l8Tut5 = await tutState();
+    assert(l8Tut5.finished, `S5-T2 l8 2nd freeze did not finish tutorial: ${JSON.stringify(l8Tut5)}`);
+    console.log('✓ S5-T2 l8 2-fort lab freeze flow verified');
 
     await client.eval(`window.__jellygo.loadLevel('l10')`);
     await sleep(400);
