@@ -3,7 +3,7 @@ import buildingsRaw from './data/buildings.json';
 import levelsRaw from './data/levels.json';
 import { AIManager } from './game/ai';
 import { SoundManager } from './game/audio';
-import { achievementById, endingForVictory, evaluateUnlocks } from './game/achievements';
+import { achievementById, evaluateUnlocks } from './game/achievements';
 import { SaveStore, sanitizeQuality } from './game/save';
 import { GameSimulation } from './game/simulation';
 import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, QualityLevel, WeaponType } from './game/types';
@@ -88,8 +88,14 @@ async function boot(): Promise<void> {
     }
   }
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const isPreviewMode = urlParams.get('preview') === '1';
+  if (isPreviewMode) {
+    mount.classList.add('jg-preview-mode');
+  }
+
   function processAchievements(): void {
-    if (!sim || sim.level.id === 'story') return;
+    if (isPreviewMode || !sim || sim.level.id === 'story') return;
     if (prevLevelStats) {
       const delta: Partial<LevelStats> = {};
       let any = false;
@@ -107,14 +113,12 @@ async function boot(): Promise<void> {
   }
 
   function processLevelEnd(): void {
-    if (!sim || sim.level.id === 'story' || sim.status === 'playing' || recordedSim === sim) return;
+    if (isPreviewMode || !sim || sim.level.id === 'story' || sim.status === 'playing' || recordedSim === sim) return;
     recordedSim = sim;
     const snap = sim.getSnapshot();
     if (sim.status === 'victory') {
-      const ending = endingForVictory(sim.level.id, save.state.achievements);
       save.recordVictory(sim.level.id, snap.score, snap.stars, snap.elapsedTime, snap.factionTotals.blue);
       collectUnlocks(sim.level.id);
-      if (ending) hud?.setEndingOnNextVictory(true);
     } else {
       save.recordDefeat(snap.elapsedTime, snap.factionTotals.blue);
     }
@@ -210,10 +214,6 @@ async function boot(): Promise<void> {
       audio.unlock();
       if (flowScreen === 'title') audio.startMusic('menu');
     },
-    onToggleSandbox: () => {
-      save.setSandboxUnlock(!save.state.sandboxUnlock);
-      hud.setSandboxUnlock(save.state.sandboxUnlock);
-    },
     onErrorSound: () => audio.play('button_error', 0.5),
     onSkipLevel: () => handleSkipLevel(),
     onSelectAll: () => input.selectAllProducers(),
@@ -230,7 +230,6 @@ async function boot(): Promise<void> {
     onSkipStory: () => skipStory(),
     onResultTick: () => audio.play('result_tick', 0.5),
     onStarChime: () => audio.play('good', 0.7),
-    onQualityChange: (q) => applyQuality(q, true),
   });
 
   tutorial = new TutorialController(hud, input, {
@@ -241,18 +240,16 @@ async function boot(): Promise<void> {
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
   hud.setCurrentHat(playerHat);
 
-  function applyQuality(q: QualityLevel, persist: boolean): void {
+  function applyQuality(q: QualityLevel): void {
     const level = sanitizeQuality(q);
     const dpr = window.devicePixelRatio || 1;
     const cap = level === 'low' ? 1 : level === 'med' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
     app.renderer.resolution = cap;
     app.renderer.resize(window.innerWidth, window.innerHeight);
     renderer.setQuality(level);
-    if (persist) save.setQuality(level);
-    hud.setQuality(level);
   }
 
-  applyQuality(save.state.quality ?? 'high', false);
+  applyQuality(save.state.quality ?? 'high');
 
   function setPlayerHat(hat: string): void {
     playerHat = hat;
@@ -418,20 +415,24 @@ async function boot(): Promise<void> {
         flowScreen = opts?.keepTitleBackdrop && flowScreen === 'title' ? 'title' : 'game';
       }
       const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
-      paused = false;
+      paused = isPreviewMode;
       restartConfirmOpen = false;
       audio.resetLevelAudio();
-      sim = new GameSimulation(lvl, buildingsConfig, lvl.id === 'story' ? '' : playerHat);
+      sim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
       prevLevelStats = { ...sim.levelStats };
       ai = new AIManager(sim);
       await renderer.attachSimulation(sim);
       renderer.resize(window.innerWidth, window.innerHeight);
       input.setSimulation(sim);
       hud.attachSimulation(sim);
-      tutorial?.attach(sim);
+      if (!isPreviewMode) {
+        tutorial?.attach(sim);
+      }
       hud.setPaused(false);
       hud.setSpeed(speed);
-      if (flowScreen !== 'title') {
+      if (isPreviewMode) {
+        renderer.update(0.016, input.getPreviewState());
+      } else if (flowScreen !== 'title') {
         audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
       }
     } finally {
@@ -444,7 +445,6 @@ async function boot(): Promise<void> {
   };
   window.addEventListener('resize', onResize);
 
-  const urlParams = new URLSearchParams(window.location.search);
   const initialParam = urlParams.get('level');
   const bootLevel =
     initialParam && levels.some((l) => l.id === initialParam)
@@ -452,7 +452,7 @@ async function boot(): Promise<void> {
         ? initialParam
         : save.firstUncompleted()
       : 'l1';
-  const hasDeepLink = Boolean(initialParam && levels.some((l) => l.id === initialParam));
+  const hasDeepLink = isPreviewMode || Boolean(initialParam && levels.some((l) => l.id === initialParam));
   flowScreen = hasDeepLink ? 'game' : 'title';
   await loadLevel(bootLevel, { keepTitleBackdrop: true });
   if (!hasDeepLink) {

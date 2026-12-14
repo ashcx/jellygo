@@ -537,6 +537,7 @@ def _extract_single_element_svg(
     out_svg: Path,
     up_only_button: bool = False,
     padding: float = 0.0,
+    drop_nested_ids: set[str] | None = None,
 ) -> None:
     root = ET.parse(src_svg).getroot()
     defs_el = root.find(f"{{{SVG_NS}}}defs")
@@ -550,8 +551,7 @@ def _extract_single_element_svg(
         if ch.attrib.get("id") not in keep_ids:
             mg.remove(ch)
 
-    if up_only_button:
-        # Remove hover/down/hit button frames so only button-frame-up renders
+    if up_only_button or drop_nested_ids:
         def strip_frames(el: ET.Element, visited: set[str]) -> None:
             tag = el.tag.split("}")[-1]
             if tag == "use":
@@ -561,7 +561,10 @@ def _extract_single_element_svg(
                     strip_frames(defs[ref[1:]], visited)
             for child in list(el):
                 cls = child.attrib.get("class", "")
-                if "button-frame" in cls and "button-frame-up" not in cls:
+                cid = child.attrib.get("id", "")
+                if (up_only_button and "button-frame" in cls and "button-frame-up" not in cls) or (
+                    drop_nested_ids and cid in drop_nested_ids
+                ):
                     el.remove(child)
                 else:
                     strip_frames(child, visited)
@@ -907,6 +910,16 @@ def prepare_ui_assets() -> None:
     _extract_single_element_svg(v_src, {"quit_btn"}, ui_out / "btn_quit.svg", up_only_button=True, padding=0.5)
     _extract_single_element_svg(d_src, {"restart_btn"}, ui_out / "btn_restart.svg", up_only_button=True, padding=0.5)
     _extract_single_element_svg(p_src, {"resume_btn"}, ui_out / "btn_resume.svg", up_only_button=True, padding=0.5)
+    _extract_single_element_svg(p_src, {"achievements_btn"}, ui_out / "btn_pause_achievements.svg", up_only_button=True, padding=0.5)
+    _extract_single_element_svg(p_src, {"next_btn"}, ui_out / "btn_pause_next.svg", up_only_button=True, padding=0.5)
+    _extract_single_element_svg(
+        p_src,
+        {"skip_btn"},
+        ui_out / "btn_pause_skip.svg",
+        up_only_button=True,
+        padding=0.5,
+        drop_nested_ids={"skip_txt"},
+    )
 
     # hats_btn keeps new_hats_mc frame 1 (golden crown icon left of "Hats")
     _extract_single_element_svg(v_src, {"hats_btn"}, ui_out / "btn_hats.svg", up_only_button=False, padding=0.5)
@@ -985,7 +998,7 @@ def prepare_ui_assets() -> None:
         menu_src,
         ui_out / "menu_bg.svg",
         drop_ids={"sponsor_btn", "more_games_btn", "start_btn", "credits_btn", "music_btn", "sound_btn"},
-        drop_cids={"112", "87"},
+        drop_cids={"112", "87", "92", "100"},
         fixed_vb=(menu_tx, menu_ty, 800.0, 600.0),
     )
     _extract_single_element_svg(menu_src, {"start_btn"}, ui_out / "btn_menu_start.svg", up_only_button=True, padding=1.0)
@@ -1007,8 +1020,23 @@ def prepare_ui_assets() -> None:
     extract_filtered(
         ls_src,
         ui_out / "level_screen_bg.svg",
-        drop_ids={"sponsor_btn", "moregames_btn", "hats_btn", "achievements_btn", "menu_btn", "play_btn", "sound_btn", "music_btn", "new_hats_mc", "_-0p", "_-Nj", "_-Sh", "_-R9"},
-        drop_cids={"112", "2257"},
+        drop_ids={
+            "sponsor_btn",
+            "moregames_btn",
+            "hats_btn",
+            "achievements_btn",
+            "menu_btn",
+            "play_btn",
+            "sound_btn",
+            "music_btn",
+            "new_hats_mc",
+            "_-0p",
+            "_-Nj",
+            "_-Sh",
+            "_-R9",
+            "_-7X",
+        },
+        drop_cids={"112", "2257", "2465"},
         fixed_vb=(0.0, 0.0, 800.0, 600.0),
     )
     for btn_id, out_n in (
@@ -1016,8 +1044,30 @@ def prepare_ui_assets() -> None:
         ("play_btn", "btn_ls_play.svg"),
         ("hats_btn", "btn_ls_hats.svg"),
         ("achievements_btn", "btn_ls_ach.svg"),
+        ("sound_btn", "btn_ls_sound.svg"),
+        ("music_btn", "btn_ls_music.svg"),
     ):
         _extract_single_element_svg(ls_src, {btn_id}, ui_out / out_n, up_only_button=True, padding=1.0)
+    _extract_single_element_svg(ls_src, {"new_hats_mc"}, ui_out / "ls_new_badge.svg", up_only_button=False, padding=0.5)
+
+    lock_r = ET.parse(ls_src).getroot()
+    lock_defs_el = lock_r.find(f"{{{SVG_NS}}}defs")
+    lock_mg = lock_r.find(f"{{{SVG_NS}}}g")
+    if lock_defs_el is None or lock_mg is None:
+        raise RuntimeError(f"Missing <defs> or root <g> in {ls_src}")
+    lock_defs = {el.attrib["id"]: el for el in lock_defs_el if "id" in el.attrib}
+    lock_mg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+    nj_use = next(c for c in lock_mg if c.attrib.get("id") == "_-Nj")
+    nj_grp = lock_defs[nj_use.attrib[XL_HREF][1:]]
+    lock_use = copy.deepcopy(next(c for c in nj_grp if c.attrib.get("id") == "lock_mc"))
+    lock_use.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+    for ch in list(lock_mg):
+        lock_mg.remove(ch)
+    lock_mg.append(lock_use)
+    lx, ly, lw, lh = get_bbox(lock_mg, lock_defs)
+    set_svg_viewport(lock_r, lx - 2.0, ly - 2.0, lw + 4.0, lh + 4.0)
+    prune_unused_defs(lock_r)
+    write_svg(lock_r, ui_out / "ls_lock.svg")
 
     opt_src = SVG_SRC / "DefineSprite_1424_Options_mc__-Dv" / "1.svg"
     extract_filtered(
@@ -1037,6 +1087,8 @@ def prepare_ui_assets() -> None:
         padding=2.0,
     )
     _extract_single_element_svg(hats_src, {"select_btn"}, ui_out / "btn_hats_select.svg", up_only_button=True, padding=1.0)
+    _extract_single_element_svg(hats_src, {"scroll_left_btn"}, ui_out / "btn_hats_left.svg", up_only_button=True, padding=1.0)
+    _extract_single_element_svg(hats_src, {"scroll_right_btn"}, ui_out / "btn_hats_right.svg", up_only_button=True, padding=1.0)
     h_root = ET.parse(hats_src).getroot()
     for keep_cid, out_n in (("322", "hats_polaroid.svg"), ("323", "hats_jelly.svg")):
         sub_r = copy.deepcopy(h_root)

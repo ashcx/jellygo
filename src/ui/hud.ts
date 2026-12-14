@@ -7,7 +7,6 @@ import {
   type BuildingEntity,
   type BuildingType,
   type LevelData,
-  type QualityLevel,
   type SimSnapshot,
   type WeaponType,
 } from '../game/types';
@@ -22,7 +21,6 @@ export interface HudCallbacks {
   onToggleSpeed: () => void;
   onToggleSfx: () => void;
   onToggleMusic: () => void;
-  onToggleSandbox: () => void;
   onSkipLevel: () => void;
   onErrorSound?: () => void;
   onSelectAll: () => void;
@@ -43,7 +41,6 @@ export interface HudCallbacks {
   onSkipStory?: () => void;
   onResultTick?: () => void;
   onStarChime?: () => void;
-  onQualityChange?: (quality: QualityLevel) => void;
 }
 
 export type HudModal =
@@ -85,6 +82,34 @@ const VICTORY_BEAT_MS = 700;
 const LEVELS_PER_PAGE = 15;
 const LEVEL_PAGES = 5;
 
+const ACHIEVEMENT_DISPLAY_ORDER = [
+  'Student',
+  'Lucky',
+  'Marksman',
+  'Ice age',
+  'Pandemic',
+  'Capturer',
+  'Factory',
+  'Stronghold',
+  'Mass destruction',
+  'Builder',
+  'Scientist',
+  'Defender',
+  'Architect',
+  'Conqueror',
+  'Commander',
+  'Warrior',
+  'King',
+  'Hero',
+] as const;
+
+const LEVEL_DIFFICULTY_BY_PAGE = ['Easy', 'Easy', 'Normal', 'Normal', 'Hard'] as const;
+
+const RED_FLAG_SVG = `<svg viewBox="0 0 24 28" aria-hidden="true">
+  <rect x="3" y="2" width="3" height="24" rx="1.5" fill="#ffffff" stroke="#5c1111" stroke-width="1"/>
+  <path d="M6 3 L22 7.5 L6 14 Z" fill="#ff2e2e" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>`;
+
 const HAT_LIST: Array<{ id: string; label: string }> = [
   { id: '', label: 'None' },
   { id: 'fbi', label: 'FBI' },
@@ -117,7 +142,6 @@ export class HudController {
   private sfxEnabled = true;
   private musicEnabled = true;
   private currentHat = '';
-  private qualityLevel: QualityLevel = 'high';
   private modalOpen: HudModal = 'none';
   private hatsReturnToVictory = false;
   private hatsReturnToLevels = false;
@@ -126,7 +150,6 @@ export class HudController {
   private resultAnimToken = 0;
   private levelsPage = 0;
 
-  // Cached DOM references
   private levelBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private allBtn!: HTMLButtonElement;
@@ -147,8 +170,12 @@ export class HudController {
   private achToastTimer: number | null = null;
   private achToastVisible = '';
   private achPage = 0;
-  private achievementsReturn: 'pause' | 'levels' | 'none' = 'pause';
-  private endingOnNextVictory = false;
+  private achievementsReturn: 'pause' | 'levels' = 'pause';
+  private pendingEndingAfterVictory = false;
+  private endingTimer: number | null = null;
+  private previewRevertTimer: number | null = null;
+  private levelsOpenedFromTitle = false;
+  private pauseOptionsOpen = false;
   private tutorialStripEl!: HTMLElement;
   private tutorialTextEl!: HTMLElement;
   private tutorialProfEl!: HTMLImageElement;
@@ -159,13 +186,12 @@ export class HudController {
   private profRestoreTimer: number | null = null;
   private titleEl!: HTMLElement;
   private creditsEl!: HTMLElement;
-  private titleHatsBadgeEl!: HTMLElement;
   private titleSfxBtn!: HTMLButtonElement;
   private titleMusicBtn!: HTMLButtonElement;
   private storyScreenEl!: HTMLElement;
+  private storyStageEl!: HTMLElement;
   private storyCardEl!: HTMLElement;
-  private hatsReturnToTitle = false;
-  private levelsOpenedFromTitle = false;
+  private storyArtEl!: HTMLImageElement;
 
   private lastRadialKey = '';
   private lastPowerKey = '';
@@ -220,15 +246,11 @@ export class HudController {
 
       <div class="jg-top-right">
         <button class="jg-top-circle jg-speed-btn" title="Speed (F)">1×</button>
-        <button class="jg-top-circle jg-restart-btn" title="Restart (R)" aria-label="Restart">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.1A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/>
-          </svg>
+        <button class="jg-top-circle jg-icon-btn jg-restart-btn" title="Restart (R)" aria-label="Restart">
+          <img src="./assets/ui/btn_quick_restart.svg" alt="Restart" />
         </button>
-        <button class="jg-top-circle jg-pause-btn" title="Pause / Settings (P)" aria-label="Pause and Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19.14 12.94a7.99 7.99 0 0 0 .06-.94c0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.12 7.12 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.07.63-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.26.41.48.41h3.84c.22 0 .43-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" fill="currentColor"/>
-          </svg>
+        <button class="jg-top-circle jg-icon-btn jg-pause-btn" title="Pause / Settings (P)" aria-label="Pause and Settings">
+          <img src="./assets/ui/btn_pause.svg" alt="Pause" />
         </button>
       </div>
 
@@ -263,7 +285,7 @@ export class HudController {
       </div>
 
       <div class="jg-restart-pop hidden" role="dialog" aria-label="Restart level">
-        <p>Restart level?</p>
+        <h3>Restart Level?</h3>
         <div class="jg-restart-pop-btns">
           <button class="jg-rp-yes">Yes</button>
           <button class="jg-rp-no">No</button>
@@ -285,23 +307,43 @@ export class HudController {
       <button class="jg-tutorial-skip hidden">Skip Tutorial</button>
       <div class="jg-title-screen hidden">
         <div class="jg-title-frame">
-          <img class="jg-title-bg" src="./assets/ui/menu-screen.jpg" alt="JellyGo!" />
-          <button class="jg-title-play jg-hotspot" aria-label="Start">START</button>
-          <button class="jg-title-credits-btn jg-hotspot" aria-label="Credits">Credits</button>
-          <button class="jg-title-audio jg-hotspot" data-k="sfx" aria-label="Sound FX">SFX</button>
-          <button class="jg-title-audio jg-hotspot" data-k="music" aria-label="Music">MUSIC</button>
-          <button class="jg-title-hats-btn">Hats<span class="jg-badge-dot jg-badge-inline jg-title-hats-badge hidden"></span></button>
+          <img class="jg-title-bg" src="./assets/ui/menu_bg.svg" alt="JellyGo!" />
+          <button class="jg-title-play jg-swf-btn" aria-label="Start">
+            <img src="./assets/ui/btn_menu_start.svg" alt="Start" />
+          </button>
+          <button class="jg-title-credits-btn jg-swf-btn" aria-label="Credits">
+            <img src="./assets/ui/btn_menu_credits.svg" alt="Credits" />
+          </button>
+          <div class="jg-title-audio-group">
+            <button class="jg-title-audio jg-swf-btn" data-k="sfx" aria-label="Sound FX">
+              <img src="./assets/ui/btn_audio_sound.svg" alt="Sound FX" />
+            </button>
+            <button class="jg-title-audio jg-swf-btn" data-k="music" aria-label="Music">
+              <img src="./assets/ui/btn_audio_music.svg" alt="Music" />
+            </button>
+          </div>
         </div>
         <div class="jg-credits-panel hidden">
           <span class="jg-sr-only">Game was developed by Avox Games</span>
-          <div class="jg-credits-frame">
-            <img src="./assets/ui/credits-screen.jpg" alt="Game was developed by Avox Games" />
-            <button class="jg-credits-close" aria-label="Close credits">Close</button>
+          <div class="jg-flash-card jg-credits-frame">
+            <img class="jg-panel-bg" src="./assets/ui/credits_panel.svg" alt="" />
+            <div class="jg-credits-body">
+              <div class="jg-credits-dev">Avox Games</div>
+              <div class="jg-credits-port-label">Web Port &amp; Polish</div>
+              <a class="jg-credits-link" href="https://ashcx.github.io" target="_blank" rel="noopener noreferrer">https://ashcx.github.io</a>
+            </div>
+            <button class="jg-swf-btn jg-credits-close" aria-label="Close credits">
+              <img src="./assets/ui/btn_close.svg" alt="Close" />
+            </button>
           </div>
         </div>
       </div>
       <div class="jg-story-screen hidden">
-        <div class="jg-story-card"></div>
+        <div class="jg-story-stage">
+          <div class="jg-story-card">
+            <img class="jg-story-art" alt="Jelly Go! story" />
+          </div>
+        </div>
         <button class="jg-story-skip">Skip</button>
       </div>
       <div class="jg-modal-backdrop hidden"></div>
@@ -350,11 +392,12 @@ export class HudController {
     });
     this.titleEl = this.root.querySelector('.jg-title-screen')!;
     this.creditsEl = this.root.querySelector('.jg-credits-panel')!;
-    this.titleHatsBadgeEl = this.root.querySelector('.jg-title-hats-badge')!;
     this.titleSfxBtn = this.root.querySelector('.jg-title-audio[data-k="sfx"]') as HTMLButtonElement;
     this.titleMusicBtn = this.root.querySelector('.jg-title-audio[data-k="music"]') as HTMLButtonElement;
     this.storyScreenEl = this.root.querySelector('.jg-story-screen')!;
+    this.storyStageEl = this.root.querySelector('.jg-story-stage')!;
     this.storyCardEl = this.root.querySelector('.jg-story-card')!;
+    this.storyArtEl = this.root.querySelector<HTMLImageElement>('.jg-story-art')!;
     this.root.querySelector('.jg-title-play')!.addEventListener('click', (e) => {
       e.stopPropagation();
       this.cb.onDomGesture?.();
@@ -371,14 +414,6 @@ export class HudController {
       e.stopPropagation();
       this.cb.onButtonSound();
       this.creditsEl.classList.add('hidden');
-    });
-    this.root.querySelector('.jg-title-hats-btn')!.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.cb.onDomGesture?.();
-      this.cb.onButtonSound();
-      this.hatsReturnToTitle = true;
-      this.hatsReturnToLevels = false;
-      this.openHatsModal(false);
     });
     this.titleSfxBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -490,12 +525,42 @@ export class HudController {
     }
   };
 
+  private clearModalTimers(): void {
+    if (this.previewRevertTimer !== null) {
+      window.clearTimeout(this.previewRevertTimer);
+      this.previewRevertTimer = null;
+    }
+    if (this.endingTimer !== null) {
+      window.clearTimeout(this.endingTimer);
+      this.endingTimer = null;
+    }
+  }
+
+  private setModalState(modal: HudModal): void {
+    if (this.modalOpen !== modal) this.clearModalTimers();
+    this.modalOpen = modal;
+    const hideHud = modal === 'levels' || modal === 'ending' || modal === 'title';
+    this.root.classList.toggle('levels-active', modal === 'levels');
+    this.root.classList.toggle('ending-active', modal === 'ending');
+    this.root.classList.toggle('title-active', modal === 'title');
+    this.modalBackdrop.classList.toggle('jg-backdrop-levels', modal === 'levels');
+    this.modalBackdrop.classList.toggle('jg-backdrop-ending', modal === 'ending');
+    if (hideHud) {
+      this.tooltipEl.classList.add('hidden');
+      this.radialContainer.innerHTML = '';
+      this.lastRadialKey = '';
+      this.lastTooltipKey = '';
+    }
+  }
+
   public attachSimulation(sim: GameSimulation): void {
     this.sim = sim;
-    this.modalOpen = 'none';
+    this.setModalState('none');
     this.restartPopEl.classList.add('hidden');
     document.removeEventListener('pointerdown', this.onRestartOutside);
     this.resultShown = false;
+    this.pendingEndingAfterVictory = false;
+    this.pauseOptionsOpen = false;
     this.resultAnimToken++;
     this.victoryBeatUntil = null;
     this.root.classList.remove('jg-beat-lock');
@@ -524,24 +589,25 @@ export class HudController {
     this.musicEnabled = music;
     if (this.modalOpen === 'pause') {
       this.syncPauseAudioUI();
+    } else if (this.modalOpen === 'levels') {
+      this.syncLevelsAudioUI();
     }
     this.titleSfxBtn?.classList.toggle('off', !sfx);
     this.titleMusicBtn?.classList.toggle('off', !music);
   }
 
   public showTitle(): void {
-    this.modalOpen = 'title';
+    this.setModalState('title');
     this.modalBackdrop.classList.add('hidden');
     this.creditsEl.classList.add('hidden');
     this.titleEl.classList.remove('hidden');
-    this.titleHatsBadgeEl.classList.toggle('hidden', !(this.save?.state.newHats ?? false));
     this.setAudioFlags(this.sfxEnabled, this.musicEnabled);
   }
 
   public hideTitle(): void {
     this.titleEl.classList.add('hidden');
     this.creditsEl.classList.add('hidden');
-    if (this.modalOpen === 'title') this.modalOpen = 'none';
+    if (this.modalOpen === 'title') this.setModalState('none');
   }
 
   public openLevelsFromTitle(): void {
@@ -550,39 +616,34 @@ export class HudController {
   }
 
   public showStoryCard(kind: 0 | 1 | 2 | 3 | 4 | 'after'): void {
-    this.modalOpen = 'story';
+    this.setModalState('story');
     this.root.classList.add('story-active');
     this.storyScreenEl.classList.remove('hidden');
     this.storyScreenEl.classList.remove('demo');
+    this.storyStageEl.classList.remove('hidden');
     this.storyCardEl.classList.remove('hidden');
     if (kind === 'after') {
-      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-after.png')";
-      this.storyCardEl.style.backgroundSize = 'contain';
-      this.storyCardEl.style.backgroundPosition = 'center';
-    } else if (kind === 0) {
-      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-before-1.png')";
-      this.storyCardEl.style.backgroundSize = 'contain';
-      this.storyCardEl.style.backgroundPosition = 'center';
+      this.storyArtEl.src = './assets/story/story-after.png';
     } else {
-      this.storyCardEl.style.backgroundImage = "url('./assets/story/story-before.png')";
-      this.storyCardEl.style.backgroundSize = '200% 200%';
-      this.storyCardEl.style.backgroundPosition =
-        kind === 1 ? '0% 0%' : kind === 2 ? '100% 0%' : kind === 3 ? '0% 100%' : '100% 100%';
+      const idx = kind === 0 ? 1 : kind;
+      this.storyArtEl.src = `./assets/ui/story_${idx}.svg`;
     }
   }
 
   public showStoryDemo(): void {
-    this.modalOpen = 'story';
+    this.setModalState('story');
     this.root.classList.add('story-active');
     this.storyScreenEl.classList.remove('hidden');
     this.storyScreenEl.classList.add('demo');
+    this.storyStageEl.classList.add('hidden');
     this.storyCardEl.classList.add('hidden');
   }
 
   public hideStory(): void {
     this.root.classList.remove('story-active');
     this.storyScreenEl.classList.add('hidden');
-    if (this.modalOpen === 'story') this.modalOpen = 'none';
+    this.storyStageEl.classList.add('hidden');
+    if (this.modalOpen === 'story') this.setModalState('none');
   }
 
   public setSpeed(speed: number): void {
@@ -617,7 +678,8 @@ export class HudController {
         this.closeAchievements();
         return true;
       case 'ending':
-        this.openLevelsModal();
+        this.clearModalTimers();
+        this.openAchievementsModal('levels');
         return true;
       case 'restart':
         this.closeRestartConfirm(false);
@@ -645,12 +707,6 @@ export class HudController {
   }
 
   private finishHats(): void {
-    if (this.hatsReturnToTitle) {
-      this.hatsReturnToTitle = false;
-      this.closeModal();
-      this.showTitle();
-      return;
-    }
     if (this.hatsReturnToVictory && this.sim && this.sim.status !== 'playing') {
       this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
     } else if (this.hatsReturnToLevels) {
@@ -713,59 +769,62 @@ export class HudController {
     this.achToastQueue.length = 0;
     this.hideToast();
     this.achievementsReturn = returnTo;
-    this.modalOpen = 'achievements';
+    this.setModalState('achievements');
     this.modalBackdrop.classList.remove('hidden');
     const unlocked = new Set(this.save?.state.achievements ?? []);
-    const medal = `
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 2l2.9 6.26 6.6.57-5 4.36 1.5 6.44L12 16.9l-6 2.73 1.5-6.44-5-4.36 6.6-.57z" fill="currentColor"/>
-      </svg>`;
+    const byId = new Map(ACHIEVEMENTS.map((def) => [def.id, def]));
+    const ordered = ACHIEVEMENT_DISPLAY_ORDER.map((id) => byId.get(id)).filter(
+      (def): def is (typeof ACHIEVEMENTS)[number] => Boolean(def),
+    );
     const render = () => {
-      const pageItems = ACHIEVEMENTS.slice(this.achPage * 9, this.achPage * 9 + 9);
+      const pageItems = ordered.slice(this.achPage * 9, this.achPage * 9 + 9);
       this.modalBackdrop.innerHTML = `
-        <div class="jg-modal jg-modal-wide jg-ach-modal">
-          <div class="jg-modal-head">
-            <h2>Achievements</h2>
-            <button class="jg-close-btn" data-act="ach-close">✕</button>
-          </div>
+        <div class="jg-flash-card jg-ach-modal">
+          <img class="jg-panel-bg" src="./assets/ui/ach_panel.svg" alt="Achievements" />
           <div class="jg-ach-grid">
             ${pageItems
               .map((def) => {
                 const got = unlocked.has(def.id);
+                const slug = def.id.toLowerCase().replace(/ /g, '_');
                 return `
                   <div class="jg-ach-card ${got ? 'unlocked' : 'locked'}" data-ach="${def.id}">
-                    <span class="jg-ach-medal">${medal}</span>
-                    <strong>${def.id}</strong>
-                    <span class="jg-ach-req">${def.requirement}</span>
+                    <span class="jg-ach-icon-box">
+                      <img class="jg-ach-icon" src="./assets/ui/ach/${slug}.svg" alt="${def.id}" />
+                    </span>
+                    <div class="jg-ach-meta">
+                      <strong>${def.id}</strong>
+                      <span class="jg-ach-req">${def.requirement}</span>
+                    </div>
                   </div>`;
               })
               .join('')}
           </div>
-          <div class="jg-ach-foot">
-            <button class="jg-tab" data-act="ach-prev" ${this.achPage === 0 ? 'disabled' : ''}>‹</button>
-            <button class="jg-ach-dot ${this.achPage === 0 ? 'active' : ''}" data-act="ach-page0" aria-label="Page 1"></button>
-            <button class="jg-ach-dot ${this.achPage === 1 ? 'active' : ''}" data-act="ach-page1" aria-label="Page 2"></button>
-            <button class="jg-tab" data-act="ach-next" ${this.achPage === 1 ? 'disabled' : ''}>›</button>
-          </div>
+          <button class="jg-swf-btn jg-ach-prev" data-act="ach-prev" aria-label="Previous page" ${this.achPage === 0 ? 'disabled' : ''}>
+            <img src="./assets/ui/btn_scroll_left.svg" alt="Previous page" />
+          </button>
+          <span class="jg-ach-page-label">Page ${this.achPage + 1}</span>
+          <button class="jg-swf-btn jg-ach-next" data-act="ach-next" aria-label="Next page" ${this.achPage === 1 ? 'disabled' : ''}>
+            <img src="./assets/ui/btn_scroll_right.svg" alt="Next page" />
+          </button>
+          <button class="jg-swf-btn jg-close-btn jg-ach-close" data-act="ach-close" aria-label="Close">
+            <img src="./assets/ui/btn_close.svg" alt="Close" />
+          </button>
         </div>
       `;
-      const close = () => this.closeAchievements();
       this.modalBackdrop.querySelector('[data-act="ach-close"]')!.addEventListener('click', () => {
         this.cb.onButtonSound();
-        close();
+        this.closeAchievements();
       });
       const goPage = (page: number, dir: 'left' | 'right') => {
         this.achPage = page;
         this.cb.onScrollSound?.(dir);
         render();
       };
-      this.modalBackdrop.querySelector('[data-act="ach-prev"]')?.addEventListener('click', () => goPage(0, 'left'));
-      this.modalBackdrop.querySelector('[data-act="ach-next"]')?.addEventListener('click', () => goPage(1, 'right'));
-      this.modalBackdrop.querySelector('[data-act="ach-page0"]')?.addEventListener('click', () => {
-        if (this.achPage !== 0) goPage(0, 'left');
+      this.modalBackdrop.querySelector('[data-act="ach-prev"]')?.addEventListener('click', () => {
+        if (this.achPage > 0) goPage(0, 'left');
       });
-      this.modalBackdrop.querySelector('[data-act="ach-page1"]')?.addEventListener('click', () => {
-        if (this.achPage !== 1) goPage(1, 'right');
+      this.modalBackdrop.querySelector('[data-act="ach-next"]')?.addEventListener('click', () => {
+        if (this.achPage < 1) goPage(1, 'right');
       });
     };
     render();
@@ -1266,120 +1325,189 @@ export class HudController {
     return out;
   }
 
-  private drawLevelPreview(levelId: string): void {
-    const canvas = this.modalBackdrop.querySelector<HTMLCanvasElement>('.jg-minimap');
-    const label = this.modalBackdrop.querySelector('.jg-ls-preview-label');
+  private syncLevelsAudioUI(): void {
+    const sfxEl = this.modalBackdrop.querySelector('[data-act="ls-sfx"]');
+    const musicEl = this.modalBackdrop.querySelector('[data-act="ls-music"]');
+    sfxEl?.classList.toggle('off', !this.sfxEnabled);
+    musicEl?.classList.toggle('off', !this.musicEnabled);
+  }
+
+  private setLevelPreview(levelId: string, opts?: { armedTouch?: boolean }): void {
+    const previewImg = this.modalBackdrop.querySelector<HTMLImageElement>('.jg-ls-preview-img');
+    const previewLock = this.modalBackdrop.querySelector('.jg-ls-preview-lock');
+    const previewLabel = this.modalBackdrop.querySelector('.jg-ls-preview-label');
+    const previewHint = this.modalBackdrop.querySelector('.jg-ls-preview-hint');
+    const previewBox = this.modalBackdrop.querySelector('.jg-ls-preview');
     const level = this.levels.find((l) => l.id === levelId);
-    if (!canvas || !level) return;
-    if (label) label.textContent = `Level ${level.index}`;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const W = canvas.width;
-    const H = canvas.height;
-    ctx.fillStyle = '#101736';
-    ctx.fillRect(0, 0, W, H);
-    const xs = level.buildings.map((b) => b.x);
-    const ys = level.buildings.map((b) => b.y);
-    for (const w of level.walls) {
-      xs.push(w.x1, w.x2);
-      ys.push(w.y1, w.y2);
-    }
-    const minX = (xs.length ? Math.min(...xs) : 0) - 30;
-    const maxX = (xs.length ? Math.max(...xs) : 800) + 30;
-    const minY = (ys.length ? Math.min(...ys) : 0) - 30;
-    const maxY = (ys.length ? Math.max(...ys) : 600) + 30;
-    const px = (x: number) => ((x - minX) / Math.max(1, maxX - minX)) * W;
-    const py = (y: number) => ((y - minY) / Math.max(1, maxY - minY)) * H;
-    ctx.strokeStyle = '#8b93ad';
-    ctx.lineWidth = 2;
-    for (const w of level.walls) {
-      ctx.beginPath();
-      ctx.moveTo(px(w.x1), py(w.y1));
-      ctx.lineTo(px(w.x2), py(w.y2));
-      ctx.stroke();
-    }
+    if (!level) return;
+
     const locked = this.save ? !this.save.isUnlocked(levelId) : false;
-    for (const b of level.buildings) {
-      ctx.beginPath();
-      ctx.arc(px(b.x), py(b.y), b.type === 'boss' ? 7 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = locked ? '#555b70' : FACTION_CSS[b.owner];
-      ctx.fill();
+    const diffIdx = Math.max(0, Math.min(LEVEL_PAGES - 1, Math.floor((level.index - 1) / LEVELS_PER_PAGE)));
+    const diffLabel = LEVEL_DIFFICULTY_BY_PAGE[diffIdx];
+
+    if (previewImg) previewImg.src = `./assets/previews/${levelId}.webp`;
+    if (previewLock) previewLock.classList.toggle('hidden', !locked);
+    if (previewBox) {
+      previewBox.classList.toggle('is-locked', locked);
+      previewBox.setAttribute('data-preview-id', levelId);
     }
-    if (locked) {
-      ctx.fillStyle = 'rgba(255,210,0,0.9)';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('LOCKED', W / 2, H / 2);
+    if (previewLabel) previewLabel.textContent = `Level ${level.index} · ${diffLabel}`;
+    if (previewHint) {
+      previewHint.textContent = locked ? 'Locked' : opts?.armedTouch ? 'Tap again or Play' : '';
+      previewHint.classList.toggle('hidden', !locked && !opts?.armedTouch);
     }
   }
 
   public openLevelsModal(): void {
     if (this.victoryBeatUntil !== null) return;
     this.resultAnimToken++;
-    this.modalOpen = 'levels';
+    this.setModalState('levels');
     this.modalBackdrop.classList.remove('hidden');
 
     const all = this.levels.filter((l) => l.id !== 'story').sort((a, b) => a.index - b.index);
-    const marker = this.save?.markerLevel() ?? this.sim.level.id;
+    const marker = this.save?.markerLevel() ?? this.sim?.level.id ?? 'l1';
     const markerNum = Number.parseInt(marker.slice(1), 10);
     this.levelsPage = Number.isFinite(markerNum)
       ? Math.max(0, Math.min(LEVEL_PAGES - 1, Math.floor((markerNum - 1) / LEVELS_PER_PAGE)))
       : 0;
 
+    let selectedLevelId = !this.save || this.save.isUnlocked(marker) ? marker : 'l1';
+    let touchArmed = false;
+    let lastPointerType = '';
+
     const render = () => {
+      if (this.previewRevertTimer !== null) {
+        window.clearTimeout(this.previewRevertTimer);
+        this.previewRevertTimer = null;
+      }
       const list = all.slice(this.levelsPage * LEVELS_PER_PAGE, this.levelsPage * LEVELS_PER_PAGE + LEVELS_PER_PAGE);
+      if (!list.some((l) => l.id === selectedLevelId)) {
+        const unlockedInPage = list.find((l) => !this.save || this.save.isUnlocked(l.id));
+        selectedLevelId = (unlockedInPage ?? list[0])?.id ?? marker;
+        touchArmed = false;
+      }
       const total = this.save?.totalScore() ?? 0;
       const newHats = this.save?.state.newHats ?? false;
+      const diff = LEVEL_DIFFICULTY_BY_PAGE[this.levelsPage];
 
       this.modalBackdrop.innerHTML = `
-        <div class="jg-modal jg-modal-wide jg-levels-modal">
-          <div class="jg-modal-head">
+        <div class="jg-flash-card jg-levels-modal">
+          <img class="jg-ls-bg" src="./assets/ui/level_screen_bg.svg" alt="" />
+          <div class="jg-ls-mobile-head">
             <h2>Select Level</h2>
-            <span class="jg-total-score">Total Score: ${total}</span>
-            <button class="jg-tab" data-act="ls-achievements" title="Achievements">Achievements</button>
-            <button class="jg-tab jg-ls-hats-btn" data-act="ls-hats" title="Choose Hat">
-              Hats${newHats ? '<span class="jg-badge-dot jg-badge-inline"></span>' : ''}
+            <span class="jg-ls-mobile-score">Score: ${total}</span>
+          </div>
+          <button class="jg-swf-btn jg-ls-sfx" data-act="ls-sfx" aria-label="Toggle Sound">
+            <img src="./assets/ui/btn_ls_sound.svg" alt="Sound" />
+          </button>
+          <button class="jg-swf-btn jg-ls-music" data-act="ls-music" aria-label="Toggle Music">
+            <img src="./assets/ui/btn_ls_music.svg" alt="Music" />
+          </button>
+          <div class="jg-total-score">${total}</div>
+          <div class="jg-ls-left-panel">
+            <div class="jg-level-grid">
+              ${list
+                .map((l) => {
+                  const locked = this.save ? !this.save.isUnlocked(l.id) : false;
+                  const skipped = this.save?.isSkipped(l.id) ?? false;
+                  const stars = skipped ? 0 : this.bestStarsFor(l.id);
+                  const starIcons =
+                    stars > 0
+                      ? `<span class="jg-lvl-stars">${Array.from({ length: 3 }, (_, idx) => `<img class="${idx < stars ? 'earned' : 'dim'}" src="./assets/ui/star.svg" alt="" />`).join('')}</span>`
+                      : skipped
+                        ? '<span class="tag">SKIP</span>'
+                        : locked
+                          ? '<span class="jg-lvl-lock"><img src="./assets/ui/ls_lock.svg" alt="Locked" /></span>'
+                          : '';
+                  const flagHtml = l.id === marker ? `<span class="jg-lvl-flag" aria-label="Current level">${RED_FLAG_SVG}</span>` : '';
+                  const cur = l.id === marker ? 'current' : '';
+                  const sel = l.id === selectedLevelId ? 'selected' : '';
+                  return `
+                    <button class="jg-lvl-card ${cur} ${sel} ${locked ? 'locked' : ''} ${skipped ? 'skipped' : ''}" data-lid="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
+                      ${flagHtml}
+                      <span class="num">${l.index}</span>
+                      ${starIcons}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+            <div class="jg-ls-pager">
+              <button class="jg-swf-btn jg-ls-arrow" data-act="ls-prev" aria-label="Previous page" ${this.levelsPage === 0 ? 'disabled' : ''}>
+                <img src="./assets/ui/btn_scroll_left.svg" alt="Previous" />
+              </button>
+              <div class="jg-ls-dots">
+                ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot ${i === this.levelsPage ? 'active' : ''}" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
+              </div>
+              <span class="jg-ls-difficulty diff-${diff.toLowerCase()}">${diff}</span>
+              <button class="jg-swf-btn jg-ls-arrow" data-act="ls-next" aria-label="Next page" ${this.levelsPage === LEVEL_PAGES - 1 ? 'disabled' : ''}>
+                <img src="./assets/ui/btn_scroll_right.svg" alt="Next" />
+              </button>
+            </div>
+          </div>
+          <div class="jg-ls-preview" role="button" tabindex="0" aria-label="Level preview">
+            <div class="jg-ls-preview-stage">
+              <img class="jg-ls-preview-img" src="./assets/previews/${selectedLevelId}.webp" alt="Level preview" />
+              <div class="jg-ls-preview-lock hidden">
+                <img src="./assets/ui/ls_lock.svg" alt="Locked" />
+              </div>
+            </div>
+            <div class="jg-ls-preview-meta">
+              <span class="jg-ls-preview-label">Level ${Number.parseInt(selectedLevelId.slice(1), 10) || 1}</span>
+              <span class="jg-ls-preview-hint hidden"></span>
+            </div>
+          </div>
+          <div class="jg-ls-right-actions">
+            <button class="jg-swf-btn jg-ls-ach-btn" data-act="ls-achievements" aria-label="Achievements">
+              <img src="./assets/ui/btn_ls_ach.svg" alt="Achievements" />
             </button>
-            <button class="jg-close-btn">✕</button>
+            <button class="jg-swf-btn jg-ls-hats-btn" data-act="ls-hats" aria-label="Choose Hat">
+              <img src="./assets/ui/btn_ls_hats.svg" alt="Hats" />
+              ${newHats ? '<img class="jg-ls-new-badge" src="./assets/ui/ls_new_badge.svg" alt="New!" />' : ''}
+            </button>
           </div>
-          <div class="jg-level-grid">
-            ${list
-              .map((l) => {
-                const locked = this.save ? !this.save.isUnlocked(l.id) : false;
-                const skipped = this.save?.isSkipped(l.id) ?? false;
-                const stars = skipped ? 0 : this.bestStarsFor(l.id);
-                const starHtml =
-                  stars > 0
-                    ? `<span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>`
-                    : skipped
-                      ? '<span class="tag">SKIPPED</span>'
-                      : locked
-                        ? '<span class="tag lock-tag">🔒</span>'
-                        : '';
-                const cur = l.id === marker ? 'current' : '';
-                return `
-                  <button class="jg-lvl-card ${cur} ${locked ? 'locked' : ''} ${skipped ? 'skipped' : ''}" data-lid="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
-                    <span class="num">${l.index}</span>
-                    ${starHtml}
-                  </button>
-                `;
-              })
-              .join('')}
-          </div>
-          <div class="jg-ls-preview">
-            <canvas class="jg-minimap" width="320" height="150"></canvas>
-            <span class="jg-ls-preview-label">Level ${markerNum || 1}</span>
-          </div>
-          <div class="jg-ach-foot">
-            <button class="jg-tab" data-act="ls-prev" ${this.levelsPage === 0 ? 'disabled' : ''}>‹</button>
-            ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot ${i === this.levelsPage ? 'active' : ''}" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
-            <button class="jg-tab" data-act="ls-next" ${this.levelsPage === LEVEL_PAGES - 1 ? 'disabled' : ''}>›</button>
+          <div class="jg-ls-footer">
+            <button class="jg-swf-btn jg-close-btn jg-ls-menu-btn" data-act="ls-menu" aria-label="Menu">
+              <img src="./assets/ui/btn_ls_menu.svg" alt="Menu" />
+            </button>
+            <button class="jg-swf-btn jg-ls-play-btn" data-act="ls-play" aria-label="Play selected level">
+              <img src="./assets/ui/btn_ls_play.svg" alt="Play" />
+            </button>
           </div>
         </div>
       `;
 
+      this.syncLevelsAudioUI();
+
+      const launchLevel = (lid: string) => {
+        if (this.save && !this.save.isUnlocked(lid)) {
+          this.cb.onErrorSound?.();
+          return;
+        }
+        this.cb.onButtonSound();
+        this.closeModal();
+        this.cb.onSelectLevel(lid);
+      };
+
+      this.modalBackdrop.querySelector('.jg-ls-sfx')!.addEventListener('click', () => {
+        this.cb.onDomGesture?.();
+        this.cb.onToggleSfx();
+      });
+      this.modalBackdrop.querySelector('.jg-ls-music')!.addEventListener('click', () => {
+        this.cb.onDomGesture?.();
+        this.cb.onToggleMusic();
+      });
       this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
+        this.cb.onButtonSound();
         this.closeLevelsBack();
+      });
+      this.modalBackdrop.querySelector('[data-act="ls-play"]')!.addEventListener('click', () => {
+        launchLevel(selectedLevelId);
+      });
+      const previewBox = this.modalBackdrop.querySelector<HTMLElement>('.jg-ls-preview')!;
+      previewBox.addEventListener('click', () => {
+        const targetId = previewBox.getAttribute('data-preview-id') || selectedLevelId;
+        launchLevel(targetId);
       });
       this.modalBackdrop.querySelector('[data-act="ls-achievements"]')!.addEventListener('click', () => {
         this.cb.onButtonSound();
@@ -1395,36 +1523,78 @@ export class HudController {
         this.cb.onScrollSound?.(dir);
         render();
       };
-      this.modalBackdrop.querySelector('[data-act="ls-prev"]')?.addEventListener('click', () => go(this.levelsPage - 1, 'left'));
-      this.modalBackdrop.querySelector('[data-act="ls-next"]')?.addEventListener('click', () => go(this.levelsPage + 1, 'right'));
-      this.modalBackdrop.querySelectorAll('[data-act="ls-page"]').forEach((el) => {
+      this.modalBackdrop.querySelector('[data-act="ls-prev"]')?.addEventListener('click', () => {
+        if (this.levelsPage > 0) go(this.levelsPage - 1, 'left');
+      });
+      this.modalBackdrop.querySelector('[data-act="ls-next"]')?.addEventListener('click', () => {
+        if (this.levelsPage < LEVEL_PAGES - 1) go(this.levelsPage + 1, 'right');
+      });
+      this.modalBackdrop.querySelectorAll<HTMLElement>('[data-act="ls-page"]').forEach((el) => {
         el.addEventListener('click', () => {
-          const p = Number((el as HTMLElement).dataset.page);
+          const p = Number(el.dataset.page);
           if (p !== this.levelsPage) go(p, p < this.levelsPage ? 'left' : 'right');
         });
       });
-      const grid = this.modalBackdrop.querySelector('.jg-level-grid')!;
-      grid.addEventListener('mouseover', (e) => {
-        const card = (e.target as Element | null)?.closest?.('.jg-lvl-card') as HTMLElement | null;
-        if (card?.dataset.lid) this.drawLevelPreview(card.dataset.lid);
+
+      const grid = this.modalBackdrop.querySelector<HTMLElement>('.jg-level-grid')!;
+      grid.addEventListener('pointerdown', (e) => {
+        lastPointerType = e.pointerType || '';
+      });
+      grid.addEventListener('pointerover', (e) => {
+        if (e.pointerType) lastPointerType = e.pointerType;
+        if (e.pointerType !== 'mouse') return;
+        const card = e.target instanceof Element ? e.target.closest<HTMLElement>('.jg-lvl-card') : null;
+        if (!card?.dataset.lid) return;
+        if (this.previewRevertTimer !== null) {
+          window.clearTimeout(this.previewRevertTimer);
+          this.previewRevertTimer = null;
+        }
+        this.setLevelPreview(card.dataset.lid);
+      });
+      grid.addEventListener('pointerleave', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        if (this.previewRevertTimer !== null) window.clearTimeout(this.previewRevertTimer);
+        this.previewRevertTimer = window.setTimeout(() => {
+          this.previewRevertTimer = null;
+          this.setLevelPreview(selectedLevelId);
+        }, 1000);
       });
       grid.addEventListener('focusin', (e) => {
-        const card = (e.target as Element | null)?.closest?.('.jg-lvl-card') as HTMLElement | null;
-        if (card?.dataset.lid) this.drawLevelPreview(card.dataset.lid);
+        const card = e.target instanceof Element ? e.target.closest<HTMLElement>('.jg-lvl-card') : null;
+        if (card?.dataset.lid) this.setLevelPreview(card.dataset.lid);
       });
-      this.modalBackdrop.querySelectorAll('.jg-lvl-card').forEach((el) => {
+
+      const cards = [...this.modalBackdrop.querySelectorAll<HTMLElement>('.jg-lvl-card')];
+      cards.forEach((el) => {
         el.addEventListener('click', () => {
-          const lid = (el as HTMLElement).dataset.lid!;
-          if (this.save && !this.save.isUnlocked(lid)) {
+          const lid = el.dataset.lid!;
+          const locked = Boolean(this.save && !this.save.isUnlocked(lid));
+          const isTouch =
+            lastPointerType === 'touch' ||
+            lastPointerType === 'pen' ||
+            (window.matchMedia('(pointer: coarse)').matches && lastPointerType !== 'mouse');
+          if (locked) {
+            this.setLevelPreview(lid);
             this.cb.onErrorSound?.();
             return;
           }
-          this.cb.onButtonSound();
-          this.closeModal();
-          this.cb.onSelectLevel(lid);
+          if (isTouch) {
+            if (selectedLevelId !== lid || !touchArmed) {
+              selectedLevelId = lid;
+              touchArmed = true;
+              cards.forEach((cardEl) => {
+                cardEl.classList.toggle('selected', cardEl.dataset.lid === lid);
+              });
+              this.setLevelPreview(lid, { armedTouch: true });
+              this.cb.onButtonHoverSound();
+              return;
+            }
+          }
+          launchLevel(lid);
         });
       });
-      this.drawLevelPreview(marker);
+
+      this.setLevelPreview(selectedLevelId, { armedTouch: touchArmed });
     };
 
     render();
@@ -1450,115 +1620,193 @@ export class HudController {
     this.resultAnimToken++;
     this.hatsReturnToVictory = returnToVictory;
     if (returnToVictory) this.hatsReturnToLevels = false;
-    this.modalOpen = 'hats';
+    this.setModalState('hats');
     this.modalBackdrop.classList.remove('hidden');
     if (this.save?.state.newHats) this.save.setNewHats(false);
 
-    this.modalBackdrop.innerHTML = `
-      <div class="jg-modal jg-modal-wide">
-        <div class="jg-modal-head">
-          <h2>Choose Hat</h2>
-          <button class="jg-close-btn">✕</button>
-        </div>
-        <div class="jg-hat-grid">
-          ${HAT_LIST.map((h) => {
-            const cur = this.currentHat === h.id ? 'current' : '';
-            const locked = this.hatLocked(h.id) ? 'locked' : '';
-            const preview = h.id
-              ? `<img src="./assets/hats/${h.id}.svg" alt="${h.label}" />`
-              : `<span class="no-hat">—</span>`;
-            return `
-              <button class="jg-hat-card ${cur} ${locked}" data-hat="${h.id}" ${locked ? 'aria-disabled="true"' : ''}>
-                ${preview}
-                <span>${h.label}</span>
-                <span class="jg-hat-req">${this.hatRequirementText(h.id)}</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
+    let cursor = Math.max(0, HAT_LIST.findIndex((h) => h.id === this.currentHat));
+
+    const wrapIdx = (idx: number) => ((idx % HAT_LIST.length) + HAT_LIST.length) % HAT_LIST.length;
+
+    const renderHatFigure = (hatId: string, cls: string) => `
+      <div class="${cls}">
+        <img class="jg-hat-jelly-img" src="./assets/ui/hats_jelly.svg" alt="" />
+        ${hatId ? `<img class="jg-hat-overlay-img" src="./assets/hats/${hatId}.svg" alt="" />` : ''}
       </div>
     `;
 
-    const finish = () => this.finishHats();
+    const render = () => {
+      const active = HAT_LIST[cursor];
+      const activeLocked = this.hatLocked(active.id);
+      const activeEquipped = active.id === this.currentHat;
+      const slots = [-3, -2, -1, 1, 2, 3].map((offset) => {
+        const idx = wrapIdx(cursor + offset);
+        const item = HAT_LIST[idx];
+        const locked = this.hatLocked(item.id);
+        const equipped = item.id === this.currentHat;
+        return `
+          <button class="jg-hat-card ${locked ? 'locked' : ''}" data-hat="${item.id}" data-offset="${offset}" aria-label="${item.label}">
+            ${renderHatFigure(item.id, 'jg-hat-mini-fig')}
+            ${locked ? '<img class="jg-hat-mini-lock" src="./assets/ui/ls_lock.svg" alt="Locked" />' : ''}
+            ${equipped ? '<span class="jg-hat-equipped-star" aria-label="Equipped">★</span>' : ''}
+          </button>
+        `;
+      });
 
-    this.modalBackdrop.querySelector('.jg-close-btn')!.addEventListener('click', () => {
-      this.cb.onButtonSound();
-      finish();
-    });
-    this.modalBackdrop.querySelectorAll('.jg-hat-card').forEach((el) => {
-      el.addEventListener('click', () => {
-        const hat = (el as HTMLElement).dataset.hat ?? '';
-        if (this.hatLocked(hat)) {
+      this.modalBackdrop.innerHTML = `
+        <div class="jg-flash-card jg-hats-modal">
+          <img class="jg-panel-bg" src="./assets/ui/hats_panel.svg" alt="Choose Hat" />
+          <div class="jg-hats-strip">
+            <div class="jg-hats-strip-group">${slots.slice(0, 3).join('')}</div>
+            <div class="jg-hats-strip-group">${slots.slice(3).join('')}</div>
+          </div>
+          <div class="jg-hats-polaroid ${activeLocked ? 'locked' : ''}">
+            <img class="jg-hats-polaroid-bg" src="./assets/ui/hats_polaroid.svg" alt="" />
+            ${renderHatFigure(active.id, 'jg-hats-featured-fig')}
+            ${activeLocked ? '<img class="jg-hats-lock" src="./assets/ui/ls_lock.svg" alt="Locked" />' : ''}
+            ${activeEquipped ? '<span class="jg-hats-ribbon" title="Equipped">★</span>' : ''}
+          </div>
+          <button class="jg-swf-btn jg-hats-prev" data-act="hats-prev" aria-label="Previous hat">
+            <img src="./assets/ui/btn_hats_left.svg" alt="Previous" />
+          </button>
+          <button class="jg-swf-btn jg-hats-next" data-act="hats-next" aria-label="Next hat">
+            <img src="./assets/ui/btn_hats_right.svg" alt="Next" />
+          </button>
+          <div class="jg-hats-caption">
+            <strong class="jg-hats-title">${active.label}</strong>
+            <span class="jg-hat-req">${this.hatRequirementText(active.id)}</span>
+          </div>
+          <button class="jg-swf-btn jg-hats-select ${activeLocked ? 'disabled' : ''} ${activeEquipped ? 'equipped' : ''}" data-act="hats-select" aria-label="Select hat" ${activeLocked ? 'aria-disabled="true"' : ''}>
+            <img src="./assets/ui/btn_hats_select.svg" alt="${activeEquipped ? 'Equipped' : 'Select'}" />
+          </button>
+          <button class="jg-swf-btn jg-close-btn jg-hats-close" data-act="hats-close" aria-label="Close">
+            <img src="./assets/ui/btn_close.svg" alt="Close" />
+          </button>
+        </div>
+      `;
+
+      const step = (delta: number) => {
+        cursor = wrapIdx(cursor + delta);
+        this.cb.onScrollSound?.(delta < 0 ? 'left' : 'right');
+        render();
+      };
+
+      this.modalBackdrop.querySelector('[data-act="hats-prev"]')!.addEventListener('click', () => step(-1));
+      this.modalBackdrop.querySelector('[data-act="hats-next"]')!.addEventListener('click', () => step(1));
+      this.modalBackdrop.querySelectorAll<HTMLElement>('.jg-hat-card').forEach((el) => {
+        el.addEventListener('click', () => {
+          const offset = Number(el.dataset.offset || 0);
+          if (offset !== 0) step(offset);
+        });
+      });
+
+      const swipeZone = this.modalBackdrop.querySelector<HTMLElement>('.jg-hats-polaroid')!;
+      let swipeStartX: number | null = null;
+      swipeZone.addEventListener('pointerdown', (e) => {
+        swipeStartX = e.clientX;
+      });
+      swipeZone.addEventListener('pointerup', (e) => {
+        if (swipeStartX === null) return;
+        const dx = e.clientX - swipeStartX;
+        swipeStartX = null;
+        if (Math.abs(dx) >= 34) step(dx < 0 ? 1 : -1);
+      });
+
+      this.modalBackdrop.querySelector('[data-act="hats-select"]')!.addEventListener('click', () => {
+        const chosen = HAT_LIST[cursor];
+        if (this.hatLocked(chosen.id)) {
           this.cb.onErrorSound?.();
           return;
         }
-        this.currentHat = hat;
+        this.currentHat = chosen.id;
         this.cb.onButtonSound();
-        this.cb.onSelectHat(hat);
-        finish();
+        this.cb.onSelectHat(chosen.id);
+        render();
       });
-    });
+
+      this.modalBackdrop.querySelector('[data-act="hats-close"]')!.addEventListener('click', () => {
+        this.cb.onButtonSound();
+        this.finishHats();
+      });
+    };
+
+    render();
   }
 
   private openPauseModal(): void {
     if (this.victoryBeatUntil !== null) return;
-    this.modalOpen = 'pause';
+    this.setModalState('pause');
     this.modalBackdrop.classList.remove('hidden');
+
+    const nextIdx = this.sim ? this.sim.level.index + 1 : 99;
+    const nextId = `l${nextIdx}`;
+    const showSkip = Boolean(this.sim && this.save?.canSkip(this.sim.level.id));
+    const showNext = Boolean(!showSkip && this.sim && nextIdx <= 75 && this.save?.isUnlocked(nextId));
+
     this.modalBackdrop.innerHTML = `
-      <div class="jg-flash-card jg-pause-card">
-        <img class="jg-panel-bg" src="./assets/ui/pause_panel.svg" alt="Paused" />
-        <button class="jg-swf-btn jg-p-resume" data-act="resume" title="Resume">
-          <img src="./assets/ui/btn_resume.svg" alt="Resume" />
-        </button>
-        <button class="jg-swf-btn jg-p-restart" data-act="restart" title="Restart">
-          <img src="./assets/ui/btn_restart.svg" alt="Restart" />
-        </button>
-        <button class="jg-swf-btn jg-p-levels" data-act="levels" title="Level Select">
-          <img src="./assets/ui/btn_quit.svg" alt="Levels" />
-        </button>
-        ${this.save?.canSkip(this.sim.level.id) ? `<button class="jg-p-skip-btn" data-act="skip-level" title="Skip this level">Skip Level (${this.save.skipTokens()} left)</button>` : ''}
-        <div class="jg-quality-row">
-          <span class="jg-quality-label">Quality</span>
-          <button class="jg-quality-btn" data-q="low" title="Low quality">Low</button>
-          <button class="jg-quality-btn" data-q="med" title="Medium quality">Med</button>
-          <button class="jg-quality-btn" data-q="high" title="High quality">High</button>
+      <div class="jg-pause-wrap">
+        <div class="jg-flash-card jg-pause-card">
+          <img class="jg-panel-bg" src="./assets/ui/pause_panel.svg" alt="Paused" />
+          <div class="jg-pause-btn-stack">
+            <button class="jg-swf-btn jg-p-item" data-act="resume" title="Resume">
+              <img src="./assets/ui/btn_resume.svg" alt="Resume" />
+            </button>
+            ${
+              showSkip
+                ? `<button class="jg-swf-btn jg-p-item jg-p-skip-item" data-act="skip-level" title="Skip this level">
+                     <img src="./assets/ui/btn_pause_skip.svg" alt="Skip level" />
+                     <span class="jg-skip-count">${this.save!.skipTokens()}</span>
+                   </button>`
+                : showNext
+                  ? `<button class="jg-swf-btn jg-p-item" data-act="next-level" title="Next level">
+                       <img src="./assets/ui/btn_pause_next.svg" alt="Next level" />
+                     </button>`
+                  : ''
+            }
+            <button class="jg-swf-btn jg-p-item" data-act="achievements" title="Achievements">
+              <img src="./assets/ui/btn_pause_achievements.svg" alt="Achievements" />
+            </button>
+            <button class="jg-swf-btn jg-p-item" data-act="levels" title="Quit to Levels">
+              <img src="./assets/ui/btn_quit.svg" alt="Quit" />
+            </button>
+          </div>
         </div>
-        <div class="jg-p-audio-row">
-          <button class="jg-audio-toggle" data-act="toggle-sfx" title="Toggle Sound Effects">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" fill="currentColor"/>
-            </svg>
-            <span class="jg-audio-label">SFX ON</span>
-          </button>
-          <button class="jg-audio-toggle" data-act="toggle-music" title="Toggle Background Music">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" fill="currentColor"/>
-            </svg>
-            <span class="jg-audio-label">MUSIC ON</span>
-          </button>
-        </div>
-        <div class="jg-pause-foot-row">
-          <button class="jg-pause-foot-btn" data-act="achievements" title="Achievements">Achievements</button>
-          <button class="jg-pause-foot-btn" data-act="toggle-sandbox" title="Unlock All (sandbox)"><span class="jg-foot-label">Unlock All ON</span></button>
+        <div class="jg-options-drawer ${this.pauseOptionsOpen ? 'open' : ''}">
+          <div class="jg-options-body">
+            <div class="jg-options-row">
+              <span class="jg-opt-label">music</span>
+              <button class="jg-opt-pill" data-act="toggle-music" title="Toggle Background Music">
+                <span class="jg-audio-label">on</span>
+              </button>
+              <span class="jg-opt-label">sound</span>
+              <button class="jg-opt-pill" data-act="toggle-sfx" title="Toggle Sound Effects">
+                <span class="jg-audio-label">on</span>
+              </button>
+            </div>
+          </div>
+          <button class="jg-options-tab" data-act="toggle-options">${this.pauseOptionsOpen ? 'close ×' : 'options'}</button>
         </div>
       </div>
     `;
+
     this.syncPauseAudioUI();
-    this.syncQualityUI();
-    this.modalBackdrop.querySelectorAll('.jg-quality-btn').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.cb.onButtonSound();
-        this.cb.onQualityChange?.(el.getAttribute('data-q') as QualityLevel);
-      });
-    });
+
     this.modalBackdrop.querySelector('[data-act="resume"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
       this.cb.onTogglePause();
     });
-    this.modalBackdrop.querySelector('[data-act="restart"]')!.addEventListener('click', () => {
+    this.modalBackdrop.querySelector('[data-act="next-level"]')?.addEventListener('click', () => {
       this.cb.onButtonSound();
       this.closeModal();
-      this.cb.onRestart();
+      this.cb.onSelectLevel(nextId);
+    });
+    this.modalBackdrop.querySelector('[data-act="skip-level"]')?.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.cb.onSkipLevel();
+    });
+    this.modalBackdrop.querySelector('[data-act="achievements"]')!.addEventListener('click', () => {
+      this.cb.onButtonSound();
+      this.openAchievementsModal('pause');
     });
     this.modalBackdrop.querySelector('[data-act="levels"]')!.addEventListener('click', () => {
       this.cb.onButtonSound();
@@ -1572,43 +1820,14 @@ export class HudController {
       this.cb.onButtonSound();
       this.cb.onToggleMusic();
     });
-    this.modalBackdrop.querySelector('[data-act="achievements"]')!.addEventListener('click', () => {
+    const drawer = this.modalBackdrop.querySelector('.jg-options-drawer')!;
+    const tabBtn = this.modalBackdrop.querySelector('[data-act="toggle-options"]')!;
+    tabBtn.addEventListener('click', () => {
       this.cb.onButtonSound();
-      this.openAchievementsModal('pause');
+      this.pauseOptionsOpen = !this.pauseOptionsOpen;
+      drawer.classList.toggle('open', this.pauseOptionsOpen);
+      tabBtn.textContent = this.pauseOptionsOpen ? 'close ×' : 'options';
     });
-    this.modalBackdrop.querySelector('[data-act="skip-level"]')?.addEventListener('click', () => {
-      this.cb.onButtonSound();
-      this.cb.onSkipLevel();
-    });
-    this.modalBackdrop.querySelector('[data-act="toggle-sandbox"]')!.addEventListener('click', () => {
-      this.cb.onButtonSound();
-      this.cb.onToggleSandbox();
-    });
-    this.syncPauseSandboxUI();
-  }
-
-  public setQuality(quality: QualityLevel): void {
-    this.qualityLevel = quality;
-    if (this.modalOpen === 'pause') this.syncQualityUI();
-  }
-
-  private syncQualityUI(): void {
-    const current = this.save?.state.quality ?? this.qualityLevel;
-    this.modalBackdrop.querySelectorAll('.jg-quality-btn').forEach((el) => {
-      el.classList.toggle('active', el.getAttribute('data-q') === current);
-    });
-  }
-
-  public setSandboxUnlock(on: boolean): void {
-    if (this.modalOpen === 'pause') this.syncPauseSandboxUI(on);
-  }
-
-  private syncPauseSandboxUI(override?: boolean): void {
-    const el = this.modalBackdrop.querySelector('[data-act="toggle-sandbox"]');
-    if (!el) return;
-    const on = override ?? this.save?.state.sandboxUnlock ?? true;
-    el.classList.toggle('active', on);
-    el.querySelector('.jg-foot-label')!.textContent = on ? 'UNLOCK ALL ON' : 'UNLOCK ALL OFF';
   }
 
   private syncPauseAudioUI(): void {
@@ -1617,89 +1836,106 @@ export class HudController {
     if (sfxEl) {
       sfxEl.classList.toggle('active', this.sfxEnabled);
       sfxEl.classList.toggle('muted', !this.sfxEnabled);
-      sfxEl.querySelector('.jg-audio-label')!.textContent = this.sfxEnabled ? 'SFX ON' : 'SFX OFF';
+      sfxEl.querySelector('.jg-audio-label')!.textContent = this.sfxEnabled ? 'on' : 'off';
     }
     if (musicEl) {
       musicEl.classList.toggle('active', this.musicEnabled);
       musicEl.classList.toggle('muted', !this.musicEnabled);
-      musicEl.querySelector('.jg-audio-label')!.textContent = this.musicEnabled ? 'MUSIC ON' : 'MUSIC OFF';
+      musicEl.querySelector('.jg-audio-label')!.textContent = this.musicEnabled ? 'on' : 'off';
     }
-  }
-
-  public setEndingOnNextVictory(on: boolean): void {
-    this.endingOnNextVictory = on;
   }
 
   private openEndingModal(): void {
     this.achToastQueue.length = 0;
     this.hideToast();
-    this.modalOpen = 'ending';
+    this.setModalState('ending');
     this.modalBackdrop.classList.remove('hidden');
+
     const lt = this.save?.state.lifetime;
-    const starTotal = Object.values(this.save?.state.bestStars ?? {}).reduce((acc, v) => acc + v, 0);
-    const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-    const rows: Array<[string, string]> = lt
-      ? [
-          ['Barracks created', String(lt.created_barracks)],
-          ['Forts created', String(lt.created_forts)],
-          ['Labs created', String(lt.created_labs)],
-          ['Upgrades', String(lt.upgrades)],
-          ['Upgrades cost', String(lt.upgrades_cost)],
-          ['Jellies produced', String(lt.jellies_produced)],
-          ['Jellies killed', String(lt.jellies_killed)],
-          ['Killed by forts', String(lt.jellies_killed_fort)],
-          ['Lab freezes', String(lt.lab_freezes)],
-          ['Lab captures', String(lt.lab_captures)],
-          ['Lab infects', String(lt.lab_infects)],
-          ['Bonuses', String(lt.bonuses)],
-          ['Neutrals captured', String(lt.captured_neutral)],
-          ['Buildings captured', String(lt.captured_total)],
-          ['Maxed barracks', String(lt.maxed_barracks)],
-          ['Maxed forts', String(lt.maxed_forts)],
-          ['Maxed labs', String(lt.maxed_labs)],
-          ['Moves', String(lt.moves)],
-          ['Jellies survived', String(lt.jellies_survived)],
-          ['Time', fmtTime(lt.time)],
-          ['Score', String(lt.score)],
-          ['Stars', String(starTotal)],
-        ]
-      : [];
+    const totalScore = this.save?.totalScore() ?? 0;
+    const statItems: Array<{ cls: string; val: number }> = [
+      { cls: 'r1 c1', val: lt?.captured_total ?? 0 },
+      { cls: 'r1 c2', val: lt?.upgrades ?? 0 },
+      { cls: 'r1 c3', val: lt?.jellies_killed ?? 0 },
+      { cls: 'r1 c4', val: lt?.jellies_produced ?? 0 },
+      { cls: 'r2 c1', val: lt?.created_barracks ?? 0 },
+      { cls: 'r2 c2', val: lt?.created_forts ?? 0 },
+      { cls: 'r2 c3', val: lt?.created_labs ?? 0 },
+      { cls: 'r2 c4', val: lt?.upgrades_cost ?? 0 },
+      { cls: 'r3 c1', val: lt?.maxed_barracks ?? 0 },
+      { cls: 'r3 c2', val: lt?.maxed_forts ?? 0 },
+      { cls: 'r3 c3', val: lt?.maxed_labs ?? 0 },
+      { cls: 'r3 c4', val: lt?.jellies_killed_fort ?? 0 },
+      { cls: 'r4 c1', val: lt?.lab_freezes ?? 0 },
+      { cls: 'r4 c2', val: lt?.lab_infects ?? 0 },
+      { cls: 'r4 c3', val: lt?.lab_captures ?? 0 },
+      { cls: 'r4 c4', val: lt?.bonuses ?? 0 },
+    ];
+
     this.modalBackdrop.innerHTML = `
-      <div class="jg-modal jg-modal-wide jg-ending-modal">
-        <div class="jg-modal-head">
-          <h2>The End!</h2>
-          <button class="jg-close-btn" data-act="ending-close">✕</button>
+      <div class="jg-ending-modal">
+        <div class="jg-ending-stage">
+          <img class="jg-end-splash" src="./assets/ui/end_splash.svg" alt="Victory!" />
+          <span class="jg-end-continue-hint">Click to continue</span>
+          <div class="jg-end-stats-wrap">
+            <div class="jg-flash-card jg-end-stats-card">
+              <img class="jg-panel-bg" src="./assets/ui/end_stats_panel.svg" alt="Total information" />
+              ${statItems.map((it) => `<span class="jg-end-val ${it.cls}">${it.val}</span>`).join('')}
+              <span class="jg-end-total-score">${totalScore}</span>
+              <button class="jg-swf-btn jg-end-close" data-act="ending-close" aria-label="Close">
+                <img src="./assets/ui/btn_close.svg" alt="Close" />
+              </button>
+            </div>
+          </div>
         </div>
-        <p class="jg-ending-sub">Lifetime statistics after beating ${this.sim.level.id.toUpperCase()}</p>
-        <div class="jg-ending-grid">
-          ${rows.map(([label, value]) => `<div class="jg-ending-row"><span>${label}</span><strong>${value}</strong></div>`).join('')}
-        </div>
-        <button class="jg-tab jg-ending-btn" data-act="ending-close">Level Select</button>
       </div>
     `;
-    this.modalBackdrop.querySelectorAll('[data-act="ending-close"]').forEach((el) => {
-      el.addEventListener('click', () => {
-        this.cb.onButtonSound();
-        this.openLevelsModal();
-      });
+
+    const splashEl = this.modalBackdrop.querySelector('.jg-end-splash')!;
+    const hintEl = this.modalBackdrop.querySelector('.jg-end-continue-hint')!;
+    const statsWrap = this.modalBackdrop.querySelector('.jg-end-stats-wrap')!;
+    const openedAt = performance.now();
+    let revealed = false;
+
+    const revealStats = () => {
+      if (revealed) return;
+      revealed = true;
+      if (this.endingTimer !== null) {
+        window.clearTimeout(this.endingTimer);
+        this.endingTimer = null;
+      }
+      splashEl.classList.add('dimmed');
+      hintEl.classList.add('hidden');
+      statsWrap.classList.add('visible');
+    };
+
+    this.endingTimer = window.setTimeout(revealStats, 3000);
+    this.modalBackdrop.querySelector('.jg-ending-stage')!.addEventListener('click', () => {
+      if (revealed) return;
+      if (performance.now() - openedAt >= 350) revealStats();
+    });
+
+    this.modalBackdrop.querySelector('[data-act="ending-close"]')!.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onButtonSound();
+      this.clearModalTimers();
+      this.openAchievementsModal('levels');
     });
   }
 
   private openResultModal(victory: boolean, snap: SimSnapshot): void {
     this.resultAnimToken++;
-    if (victory && this.endingOnNextVictory) {
-      this.endingOnNextVictory = false;
-      this.openEndingModal();
-      return;
+    if (victory && (this.sim.level.id === 'l45' || this.sim.level.id === 'l75')) {
+      this.pendingEndingAfterVictory = true;
     }
-    this.modalOpen = victory ? 'victory' : 'defeat';
+    this.setModalState(victory ? 'victory' : 'defeat');
     this.modalBackdrop.classList.remove('hidden');
 
     const mins = Math.floor(snap.elapsedTime / 60);
     const secs = Math.floor(snap.elapsedTime % 60);
     const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     const nextIdx = this.sim.level.index + 1;
-    const hasNext = victory && nextIdx <= 75;
+    const isCampaignEnding = this.pendingEndingAfterVictory;
 
     if (victory) {
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1721,13 +1957,13 @@ export class HudController {
           <div class="jg-v-score">${shown(snap.score)}</div>
           <div class="jg-v-stars">${starEls}</div>
 
-          <button class="jg-swf-btn jg-v-hats ${this.save?.state.newHats ? 'has-badge' : ''}" data-act="hats" title="Choose Hat">
+          <button class="jg-swf-btn jg-v-hats" data-act="hats" title="Choose Hat">
             <img src="./assets/ui/btn_hats.svg" alt="Hats" />
-            ${this.save?.state.newHats ? '<span class="jg-badge-dot jg-badge-inline"></span>' : ''}
+            ${this.save?.state.newHats ? '<img class="jg-v-new-badge" src="./assets/ui/ls_new_badge.svg" alt="New!" />' : ''}
           </button>
           ${
-            hasNext
-              ? `<button class="jg-swf-btn jg-v-next" data-act="next" title="Play Next (${nextIdx})">
+            nextIdx <= 75 || isCampaignEnding
+              ? `<button class="jg-swf-btn jg-v-next" data-act="next" title="${isCampaignEnding ? 'Continue to Victory Summary' : `Play Next (${nextIdx})`}">
                    <img src="./assets/ui/btn_play_next.svg" alt="Play Next" />
                  </button>`
               : ''
@@ -1735,7 +1971,7 @@ export class HudController {
           <button class="jg-swf-btn jg-v-replay" data-act="replay" title="Replay">
             <img src="./assets/ui/btn_restart.svg" alt="Restart" />
           </button>
-          <button class="jg-swf-btn jg-v-levels" data-act="levels" title="Level Select">
+          <button class="jg-swf-btn jg-v-levels" data-act="levels" title="${isCampaignEnding ? 'Continue to Victory Summary' : 'Level Select'}">
             <img src="./assets/ui/btn_quit.svg" alt="Quit to Levels" />
           </button>
         </div>
@@ -1752,17 +1988,28 @@ export class HudController {
       if (nextBtn) {
         nextBtn.addEventListener('click', () => {
           this.cb.onButtonSound();
+          if (this.pendingEndingAfterVictory) {
+            this.pendingEndingAfterVictory = false;
+            this.openEndingModal();
+            return;
+          }
           this.closeModal();
           this.cb.onSelectLevel(`l${nextIdx}`);
         });
       }
       this.modalBackdrop.querySelector('[data-act="replay"]')!.addEventListener('click', () => {
         this.cb.onButtonSound();
+        this.pendingEndingAfterVictory = false;
         this.closeModal();
         this.cb.onRestart();
       });
       this.modalBackdrop.querySelector('[data-act="levels"]')!.addEventListener('click', () => {
         this.cb.onButtonSound();
+        if (this.pendingEndingAfterVictory) {
+          this.pendingEndingAfterVictory = false;
+          this.openEndingModal();
+          return;
+        }
         this.openLevelsModal();
       });
 
@@ -1822,17 +2069,26 @@ export class HudController {
       return;
     }
 
-    // Defeat panel (1:1 DefeatMenu_mc)
+    const canSkip = Boolean(this.save?.canSkip(this.sim.level.id));
     this.modalBackdrop.innerHTML = `
       <div class="jg-flash-card jg-defeat-card">
         <img class="jg-panel-bg" src="./assets/ui/defeat_panel.svg" alt="Defeat" />
-        <button class="jg-swf-btn jg-d-restart" data-act="replay" title="Restart">
-          <img src="./assets/ui/btn_restart.svg" alt="Restart" />
-        </button>
-        ${this.save?.canSkip(this.sim.level.id) ? `<button class="jg-d-skip-btn" data-act="skip-level" title="Skip this level">Skip Level (${this.save.skipTokens()} left)</button>` : ''}
-        <button class="jg-swf-btn jg-d-levels" data-act="levels" title="Level Select">
-          <img src="./assets/ui/btn_quit.svg" alt="Levels" />
-        </button>
+        <div class="jg-defeat-btn-stack">
+          <button class="jg-swf-btn jg-d-item" data-act="replay" title="Restart">
+            <img src="./assets/ui/btn_restart.svg" alt="Restart" />
+          </button>
+          ${
+            canSkip
+              ? `<button class="jg-swf-btn jg-d-item jg-p-skip-item" data-act="skip-level" title="Skip this level">
+                   <img src="./assets/ui/btn_pause_skip.svg" alt="Skip level" />
+                   <span class="jg-skip-count">${this.save!.skipTokens()}</span>
+                 </button>`
+              : ''
+          }
+          <button class="jg-swf-btn jg-d-item" data-act="levels" title="Level Select">
+            <img src="./assets/ui/btn_quit.svg" alt="Levels" />
+          </button>
+        </div>
       </div>
     `;
     this.modalBackdrop.querySelector('[data-act="skip-level"]')?.addEventListener('click', () => {
@@ -1852,7 +2108,7 @@ export class HudController {
   }
 
   public closeModal(): void {
-    this.modalOpen = 'none';
+    this.setModalState('none');
     this.modalBackdrop.classList.add('hidden');
     if (this.paused) {
       this.cb.onTogglePause();
