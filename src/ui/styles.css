@@ -681,7 +681,7 @@
 .jg-ending-sub {
   margin: 0 0 10px;
   color: rgba(255, 255, 255, 0.85);
-  font-family: 'JellyCalibriReg', system-ui, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 13px;
 }
 
@@ -701,7 +701,7 @@
   border-radius: 8px;
   background: rgba(34, 15, 76, 0.55);
   color: #ffffff;
-  font-family: 'JellyCalibriBold', system-ui, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 12px;
 }
 
@@ -925,7 +925,8 @@
 }
 
 .jg-ach-toast .jg-ach-label {
-  font-family: 'JellyCalibriBold', system-ui, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 700;
   font-size: 11px;
   color: #ffd200;
   letter-spacing: 0.4px;
@@ -955,7 +956,7 @@
   justify-content: center;
   gap: 3px;
   text-align: center;
-  font-family: 'JellyCalibriBold', system-ui, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 .jg-ach-card .jg-ach-medal svg {
@@ -1312,7 +1313,8 @@
   background: rgba(20, 10, 48, 0.78);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
   color: #ffd200;
-  font-family: 'JellyCalibriBold', monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
   font-size: 11px;
   pointer-events: none;
   z-index: 20;
@@ -1452,7 +1454,7 @@
 
 .jg-pg-card p {
   margin: 0 0 18px;
-  font-family: 'JellyCalibriReg', system-ui, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.35;
   color: rgba(255, 255, 255, 0.9);
@@ -1491,7 +1493,7 @@
 }
 
 .jg-tutorial-text {
-  font-family: 'JellyCalibriBold', system-ui, sans-serif;
+  font-family: 'KomikaDisplayTutorial', 'KomikaDisplay', system-ui, sans-serif;
   font-style: italic;
   font-size: 15px;
   line-height: 1.3;
@@ -1544,7 +1546,7 @@
   transform: translate(-50%, -100%);
   background: #ffffff;
   color: #21304a;
-  font-family: 'JellyCalibriBold', system-ui, sans-serif;
+  font-family: 'KomikaDisplayTutorial', 'KomikaDisplay', system-ui, sans-serif;
   font-style: italic;
   font-size: 14px;
   line-height: 1.25;
