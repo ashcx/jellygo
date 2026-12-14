@@ -1010,7 +1010,6 @@ export class WorldRenderer {
       }
     }
 
-    // 3. Moving Units (exact Jelly_mc fill + glass + JellyCalibri number without harsh black stroke)
     const aliveUnitIds = new Set<number>();
     for (const u of this.sim.units) {
       aliveUnitIds.add(u.id);
@@ -1031,9 +1030,10 @@ export class WorldRenderer {
           resolution: 2,
           style: {
             fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: '700',
             fill: 0xffffff,
+            stroke: { color: 0x0b1220, width: 2.5 },
           },
         });
         countText.anchor.set(0.5);
@@ -1044,6 +1044,10 @@ export class WorldRenderer {
         this.unitViews.set(u.id, uv);
       }
 
+      uv.root.visible = u.delayRemaining <= 0;
+      if (u.delayRemaining > 0) {
+        continue;
+      }
       uv.root.x = u.x;
       uv.root.y = u.y;
       const scaleFactor = Math.min(u.n / 100 + 1, 1.5);
@@ -1079,6 +1083,7 @@ export class WorldRenderer {
       if (uv.countText.text !== String(shownCount)) {
         uv.countText.text = String(shownCount);
       }
+      uv.countText.scale.set(shownCount >= 100 ? 0.84 : 1);
     }
     for (const [id, uv] of this.unitViews) {
       if (!aliveUnitIds.has(id)) {

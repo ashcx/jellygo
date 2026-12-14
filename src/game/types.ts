@@ -153,6 +153,7 @@ export interface UnitEntity {
   waypoints: WaypointNode[];
   distanceRemaining: number;
   radius: number;
+  delayRemaining: number;
 }
 
 export interface MissileEntity {
@@ -190,6 +191,7 @@ export interface SimEvent {
   type:
     | 'shoot'
     | 'merge'
+    | 'reinforce'
     | 'hit'
     | 'captured'
     | 'upgrade'
@@ -205,6 +207,7 @@ export interface SimEvent {
     | 'bonus_landed'
     | 'bonus_activated'
     | 'boss_idle'
+    | 'building_help'
     | 'victory'
     | 'defeat'
     | 'decay'

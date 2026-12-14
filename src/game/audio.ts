@@ -51,6 +51,11 @@ export type SfxName = (typeof SFX_FILES)[number];
 export type MusicTrack = 1 | 2 | 3 | 'story' | 'menu';
 
 const MUSIC_BASE_VOLUME = 0.35;
+const MIN_SFX_INTERVAL_MS = 28;
+const MAX_ACTIVE_VOICES = 14;
+const TARGET_SFX_PEAK = 0.72;
+const MAX_NORM_GAIN = 6.0;
+const MIN_NORM_GAIN = 0.65;
 
 export interface SoundManagerOptions {
   sfxEnabled?: boolean;
@@ -69,7 +74,13 @@ function legacyPref(key: string): boolean {
 
 export class SoundManager {
   private ctx: AudioContext | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private rawBuffers = new Map<SfxName, ArrayBuffer>();
+  private prefetchStarted = false;
+  private decodingInFlight = false;
+  private decodeNeeded = false;
   private buffers = new Map<string, AudioBuffer>();
+  private normGains = new Map<string, number>();
   private musicEl: HTMLAudioElement | null = null;
   private musicTrack: MusicTrack = 1;
   private musicDucked = false;
@@ -79,6 +90,10 @@ export class SoundManager {
   private chargingSource: AudioBufferSourceNode | null = null;
   private chargingStarts = 0;
   private lastPlayAt = new Map<string, number>();
+  private activeVoices = 0;
+  private droppedUnloaded = 0;
+  private droppedSuspended = 0;
+  private droppedThrottled = 0;
   private unlocked = false;
 
   public sfxEnabled: boolean;
@@ -91,64 +106,161 @@ export class SoundManager {
     this.musicEnabled = options.musicEnabled ?? legacyPref('jg_music');
     this.onSfxChange = options.onSfxChange;
     this.onMusicChange = options.onMusicChange;
+    void this.prefetchRaw();
   }
 
-  public unlock(): void {
-    if (this.unlocked) return;
-    this.unlocked = true;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (AudioCtx && !this.ctx) {
-      this.ctx = new AudioCtx();
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
-    void this.preloadAll();
-    if (this.musicEnabled) {
-      this.startMusic(this.musicTrack);
-    }
-  }
-
-  private async preloadAll(): Promise<void> {
-    if (!this.ctx) return;
+  private async prefetchRaw(): Promise<void> {
+    if (this.prefetchStarted || typeof window === 'undefined' || typeof fetch !== 'function') return;
+    this.prefetchStarted = true;
     await Promise.all(
       SFX_FILES.map(async (name) => {
-        if (this.buffers.has(name)) return;
+        if (this.rawBuffers.has(name)) return;
         try {
           const res = await fetch(`./assets/sounds/${name}.mp3`);
           if (!res.ok) return;
           const arr = await res.arrayBuffer();
-          const buf = await this.ctx!.decodeAudioData(arr);
-          this.buffers.set(name, buf);
+          this.rawBuffers.set(name, arr);
         } catch {
-          // Ignore audio decode issues in restricted/headless contexts
         }
       }),
     );
+    if (this.ctx) {
+      void this.decodeAll();
+    }
+  }
+
+  private ensureAudioGraph(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -10;
+      this.compressor.knee.value = 12;
+      this.compressor.ratio.value = 6;
+      this.compressor.attack.value = 0.003;
+      this.compressor.release.value = 0.12;
+      this.compressor.connect(this.ctx.destination);
+    }
+    return this.ctx;
+  }
+
+  public unlock(): void {
+    const firstUnlock = !this.unlocked;
+    this.unlocked = true;
+    const ctx = this.ensureAudioGraph();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    if (!this.prefetchStarted) {
+      void this.prefetchRaw();
+    }
+    void this.decodeAll();
+    if (firstUnlock && this.musicEnabled) {
+      this.startMusic(this.musicTrack);
+    }
+  }
+
+  private computePeakGain(buf: AudioBuffer): number {
+    let maxAbs = 0;
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let i = 0; i < data.length; i++) {
+        const a = Math.abs(data[i]);
+        if (a > maxAbs) maxAbs = a;
+      }
+    }
+    if (maxAbs < 0.01) return 1;
+    return Math.max(MIN_NORM_GAIN, Math.min(MAX_NORM_GAIN, TARGET_SFX_PEAK / maxAbs));
+  }
+
+  private async decodeAll(): Promise<void> {
+    if (!this.ctx) return;
+    if (this.decodingInFlight) {
+      this.decodeNeeded = true;
+      return;
+    }
+    this.decodingInFlight = true;
+    try {
+      do {
+        this.decodeNeeded = false;
+        await Promise.all(
+          SFX_FILES.map(async (name) => {
+            if (this.buffers.has(name) || !this.ctx) return;
+            let raw = this.rawBuffers.get(name);
+            if (!raw) {
+              try {
+                const res = await fetch(`./assets/sounds/${name}.mp3`);
+                if (!res.ok) return;
+                raw = await res.arrayBuffer();
+                this.rawBuffers.set(name, raw);
+              } catch {
+                return;
+              }
+            }
+            try {
+              const buf = await this.ctx.decodeAudioData(raw.slice(0));
+              this.buffers.set(name, buf);
+              this.normGains.set(name, this.computePeakGain(buf));
+            } catch {
+            }
+          }),
+        );
+      } while (this.decodeNeeded);
+    } finally {
+      this.decodingInFlight = false;
+    }
   }
 
   public playCounts = new Map<string, number>();
 
-  public play(name: SfxName, volume = 0.65): void {
+  public play(name: SfxName, volume = 0.65, playbackRate = 1, retryLeft = 1): void {
     if (!this.sfxEnabled) return;
+    const ctx = this.ensureAudioGraph();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    const buf = this.buffers.get(name);
+    if (!buf) {
+      this.droppedUnloaded++;
+      void this.decodeAll();
+      if (retryLeft > 0 && typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          this.play(name, volume, playbackRate, retryLeft - 1);
+        }, 65);
+      }
+      return;
+    }
     const now = performance.now();
     const last = this.lastPlayAt.get(name) ?? -Infinity;
-    if (now - last < 70) return;
+    if (now - last < MIN_SFX_INTERVAL_MS || this.activeVoices >= MAX_ACTIVE_VOICES) {
+      this.droppedThrottled++;
+      return;
+    }
+    if (ctx.state === 'suspended') {
+      this.droppedSuspended++;
+    }
     this.lastPlayAt.set(name, now);
-    this.playCounts.set(name, (this.playCounts.get(name) ?? 0) + 1);
-    if (!this.ctx) return;
-    const buf = this.buffers.get(name);
-    if (!buf) return;
     try {
-      const src = this.ctx.createBufferSource();
-      const gain = this.ctx.createGain();
-      gain.gain.value = volume;
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      const norm = this.normGains.get(name) ?? 1;
+      gain.gain.value = Math.min(2.8, volume * norm);
       src.buffer = buf;
+      src.playbackRate.value = playbackRate;
       src.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.compressor ?? ctx.destination);
+      this.activeVoices++;
+      src.onended = () => {
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+      };
       src.start();
+      this.playCounts.set(name, (this.playCounts.get(name) ?? 0) + 1);
     } catch {
-      // ignore
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
     }
   }
 
@@ -247,7 +359,13 @@ export class SoundManager {
       charging: Boolean(this.chargingSource),
       chargingSource: this.chargingSource,
       chargingStarts: this.chargingStarts,
+      ctxState: this.ctx?.state ?? 'uninitialized',
+      rawLoaded: this.rawBuffers.size,
       loadedSounds: this.buffers.size,
+      droppedUnloaded: this.droppedUnloaded,
+      droppedSuspended: this.droppedSuspended,
+      droppedThrottled: this.droppedThrottled,
+      normGains: Object.fromEntries(this.normGains),
       errorPlays: this.playCounts.get('error') ?? 0,
       playCounts: Object.fromEntries(this.playCounts),
     };
@@ -316,25 +434,32 @@ export class SoundManager {
   public handleSimEvent(ev: SimEvent): void {
     switch (ev.type) {
       case 'shoot':
-        this.play(Math.random() < 0.5 ? 'shoot1' : 'shoot2', 0.45);
+      case 'merge':
+        this.play(Math.random() < 0.5 ? 'shoot1' : 'shoot2', 0.72);
+        break;
+      case 'reinforce':
+        this.play('building_over', 0.42, 1.12);
         break;
       case 'hit':
-        this.play(Math.random() < 0.5 ? 'fight1' : 'fight2', 0.35);
+        this.play(Math.random() < 0.5 ? 'fight1' : 'fight2', 0.68);
+        break;
+      case 'building_help':
+        this.play(Math.random() < 0.5 ? 'building_help1' : 'building_help2', 0.82);
         break;
       case 'captured':
-        this.play('captured', 0.7);
+        this.play('captured', 0.75);
         break;
       case 'upgrade':
-        this.play('upgrade', 0.7);
+        this.play('upgrade', 0.75);
         break;
       case 'transform':
         this.play('transform', 0.75);
         break;
       case 'upgradable_on':
-        this.play('upgrade_arrow', 0.4);
+        this.play('upgrade_arrow', 0.55);
         break;
       case 'fort_shoot':
-        this.play('fort_shoot', 0.35);
+        this.play('fort_shoot', 0.52);
         break;
       case 'jelly_burst':
         this.play('jelly_burst', 0.55);
