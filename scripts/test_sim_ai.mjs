@@ -1945,6 +1945,100 @@ function packetSplitAndSfxProbe(G) {
   return { c1200Dbl, c2500Dbl, c2500Half, c2500FullAndSfx, nonFiniteSend };
 }
 
+function upgradeAllProbe(G) {
+  const { sim } = makeSim(G, 'l9', 8005);
+  const template = sim.buildings[0];
+  const cloneB = (id, owner, type, level, n, busyTimer = 0) => ({
+    ...JSON.parse(JSON.stringify(template)),
+    id,
+    owner,
+    type,
+    level,
+    n,
+    busyTimer,
+    freezeTimer: 0,
+    infectTimer: 0,
+    infectProgress: 0,
+    labState: 'idle',
+    labWeapon: null,
+    labWeaponCost: 0,
+    originalOwner: owner,
+    originalType: type,
+  });
+
+  const maxLvl = sim.buildingsConfig.barracks.length - 1;
+  const b1 = cloneB('u1', 'blue', 'barracks', 0, 120);
+  const b2 = cloneB('u2', 'blue', 'barracks', 0, 120);
+  const bBusy = cloneB('u3', 'blue', 'barracks', 0, 120, 0.5);
+  const bPoor = cloneB('u4', 'blue', 'barracks', 0, 1);
+  const bMax = cloneB('u5', 'blue', 'barracks', maxLvl, 120);
+  const fBlue = cloneB('f1', 'blue', 'fort', 0, 120);
+  const bRed = cloneB('r1', 'red', 'barracks', 0, 120);
+  sim.buildings = [b1, b2, bBusy, bPoor, bMax, fBlue, bRed];
+  sim.buildingMap = new Map(sim.buildings.map((b) => [b.id, b]));
+  for (const b of sim.buildings) {
+    const cfg = sim.getConfig(b.type, b.level);
+    b.capacity = cfg.capacity;
+    b.baseProduction = cfg.production;
+    b.baseDefense = cfg.defense;
+    b.baseSpeed = cfg.speed;
+  }
+
+  const { sim: mSim } = makeSim(G, 'l9', 8006);
+  const mRef = cloneB('m1', 'blue', 'barracks', 0, 120);
+  const mRed = cloneB('mr1', 'red', 'barracks', 0, 120);
+  const mCfg0 = mSim.getConfig('barracks', 0);
+  for (const b of [mRef, mRed]) {
+    b.capacity = mCfg0.capacity;
+    b.baseProduction = mCfg0.production;
+    b.baseDefense = mCfg0.defense;
+    b.baseSpeed = mCfg0.speed;
+  }
+  mSim.buildings = [mRef, mRed];
+  mSim.buildingMap = new Map([['m1', mRef], ['mr1', mRed]]);
+  const manualOk1 = mSim.upgradeBuilding(mRef);
+  for (let i = 0; i < 60; i++) mSim.update(0.05);
+  const manualOk2 = mSim.upgradeBuilding(mRef);
+
+  const count1 = sim.upgradeAllOfType('barracks', 'blue');
+  for (let i = 0; i < 60; i++) sim.update(0.05);
+  const count2 = sim.upgradeAllOfType('barracks', 'blue');
+
+  const statsMatchManual =
+    manualOk1 &&
+    manualOk2 &&
+    b1.level === mRef.level &&
+    b1.n === mRef.n &&
+    b1.capacity === mRef.capacity &&
+    b1.baseProduction === mRef.baseProduction &&
+    b1.baseDefense === mRef.baseDefense &&
+    b1.baseSpeed === mRef.baseSpeed &&
+    Math.abs(b1.busyTimer - mRef.busyTimer) < 1e-9 &&
+    count1 === 2 &&
+    count2 >= 3 &&
+    bMax.level === maxLvl &&
+    bBusy.level === 1 &&
+    bPoor.level === 0 &&
+    fBlue.level === 0 &&
+    bRed.level === 0;
+
+  return {
+    count1,
+    count2,
+    b1Level: b1.level,
+    mLevel: mRef.level,
+    b1N: b1.n,
+    mN: mRef.n,
+    b1Busy: b1.busyTimer,
+    mBusy: mRef.busyTimer,
+    bBusyLevel: bBusy.level,
+    bPoorLevel: bPoor.level,
+    fBlueLevel: fBlue.level,
+    bRedLevel: bRed.level,
+    statsMatchManual,
+  };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const modeBaseline = args.includes('--baseline');
@@ -1995,6 +2089,8 @@ async function main() {
   console.log(`scoreRounding elapsed=${score.elapsedTime} flooredT=${score.flooredT} score=${score.score} expectedAs3=${score.expectedAs3}`);
   const friendlyHit = friendlyHitProbe(G);
   console.log(`friendlyHit ${JSON.stringify(friendlyHit)}`);
+  const upgradeAll = upgradeAllProbe(G);
+  console.log(`upgradeAll ${JSON.stringify(upgradeAll)}`);
   const staleSelection = staleSelectionProbe(G);
   console.log(`staleSelection ${JSON.stringify(staleSelection)}`);
   const centrality = centralityProbe(G, 'l19');
@@ -2384,6 +2480,7 @@ async function main() {
     ) {
       failures.push(`soakL53 builtLabs=${JSON.stringify(soakL53.builtLabsByColor)} builtForts=${JSON.stringify(soakL53.builtFortsByColor)} l0Violations=${JSON.stringify(soakL53.l0BarracksSendViolations)} nan=${soakL53.nan} expected each smart bot to build a lab by 120s with no pre-upgrade L0 sends`);
     }
+    if (!upgradeAll.statsMatchManual) failures.push(`upgradeAll=${JSON.stringify(upgradeAll)} expected batched upgradeAllOfType matching manual upgrade & skipping invalid targets`);
     if (friendlyHit.friendlySent <= 0 || friendlyHit.friendlyGain !== friendlyHit.friendlySent || friendlyHit.friendlyHits !== 0) failures.push(`friendlyHit=${JSON.stringify(friendlyHit)} expected reinforcement gain=sent with 0 hit events (S2-T6)`);
     if (!(friendlyHit.enemyHits >= 1)) failures.push(`friendlyHit control=${JSON.stringify(friendlyHit)} expected enemy arrival to emit hit events (S2-T6 probe control)`);
   }
