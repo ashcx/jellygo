@@ -1899,7 +1899,24 @@ function packetSplitAndSfxProbe(G) {
     };
   })();
 
-  return { c1200Dbl, c2500Dbl, c2500Half, c2500FullAndSfx };
+  const nonFiniteSend = (() => {
+    const { sim, src, tgt } = mkPair(25, 'blue', 10);
+    const startN = src.n;
+    const startMoves = sim.levelStats.moves;
+    const results = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0].map((bad) => ({
+      bad: String(bad),
+      ret: sim.sendTroops(src, tgt, bad),
+    }));
+    return {
+      ok: results.every((r) => r.ret === 0) && src.n === startN && sim.levelStats.moves === startMoves && sim.units.length === 0,
+      results,
+      n: src.n,
+      moves: sim.levelStats.moves,
+      units: sim.units.length,
+    };
+  })();
+
+  return { c1200Dbl, c2500Dbl, c2500Half, c2500FullAndSfx, nonFiniteSend };
 }
 
 async function main() {
@@ -2260,7 +2277,8 @@ async function main() {
         packetSplit.c2500FullAndSfx.delayedShoots === 3 &&
         packetSplit.c2500FullAndSfx.reinforceCount === 3 &&
         packetSplit.c2500FullAndSfx.helpUnfrozen === true &&
-        packetSplit.c2500FullAndSfx.helpFrozen === false
+        packetSplit.c2500FullAndSfx.helpFrozen === false &&
+        packetSplit.nonFiniteSend.ok === true
       )
     ) {
       failures.push(`packetSplit=${JSON.stringify(packetSplit)} expected lossless <=999 packet splitting, 0.78s stagger, shoot/reinforce/building_help SFX events`);

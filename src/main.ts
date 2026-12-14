@@ -483,7 +483,7 @@ async function boot(): Promise<void> {
   const initialParam = urlParams.get('level');
   const bootLevel =
     initialParam && levels.some((l) => l.id === initialParam)
-      ? save.state.sandboxUnlock || save.isUnlocked(initialParam)
+      ? save.isSandboxActive() || save.isUnlocked(initialParam)
         ? initialParam
         : save.firstUncompleted()
       : 'l1';

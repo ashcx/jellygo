@@ -1079,8 +1079,8 @@
 
 .jg-ach-card .jg-ach-req {
   font-family: 'KomikaDisplayTutorial', system-ui, sans-serif;
-  font-size: clamp(12px, 1.65cqw, 14px);
-  line-height: 1.1;
+  font-size: clamp(13px, 1.75cqw, 14.5px);
+  line-height: 1.15;
   color: rgba(255, 255, 255, 0.9);
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1274,6 +1274,11 @@
   border-color: rgba(255, 255, 255, 0.32);
   color: rgba(255, 255, 255, 0.55);
   cursor: not-allowed;
+}
+
+.jg-lvl-card.locked.selected {
+  border-color: rgba(255, 210, 0, 0.85);
+  box-shadow: 0 0 8px rgba(255, 210, 0, 0.45);
 }
 
 .jg-lvl-card.skipped {
@@ -1476,6 +1481,30 @@
   top: 87.40%;
   width: 15.95%;
   height: 10.94%;
+}
+
+.jg-ls-play-btn.disabled,
+.jg-ls-play-btn:disabled {
+  filter: grayscale(0.85) brightness(0.62);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.jg-ls-play-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(34, 15, 68, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: clamp(9px, 1.1cqw, 11px);
+  line-height: 1.15;
+  color: #ffffff;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .jg-hats-modal {
@@ -1693,12 +1722,21 @@
     height: 100dvh;
     max-height: 100dvh;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 8px;
-    padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+    padding: max(10px, env(safe-area-inset-top)) 10px max(18px, env(safe-area-inset-bottom));
     box-sizing: border-box;
+  }
+
+  .jg-ls-mobile-head,
+  .jg-ls-left-panel,
+  .jg-ls-preview,
+  .jg-ls-right-actions,
+  .jg-ls-footer {
+    flex-shrink: 0;
   }
 
   .jg-ls-bg,
@@ -1840,6 +1878,11 @@
     height: 54px;
   }
 
+  .jg-ls-play-tag {
+    bottom: -10px;
+    font-size: 10px;
+  }
+
   .jg-ach-modal {
     aspect-ratio: auto;
     width: min(370px, 94vw);
@@ -1904,7 +1947,7 @@
   }
 
   .jg-ach-card .jg-ach-req {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.2;
     display: block;
     -webkit-line-clamp: unset;
@@ -2055,8 +2098,73 @@
   .jg-hud.story-active .jg-portrait-guard,
   .jg-hud.ending-active .jg-portrait-guard,
   .jg-hud.achievements-active .jg-portrait-guard,
-  .jg-hud.hats-active .jg-portrait-guard {
+  .jg-hud.hats-active .jg-portrait-guard,
+  .jg-hud.modal-active .jg-portrait-guard {
     display: none;
+  }
+}
+
+@media (max-aspect-ratio: 1 / 1) and (max-width: 380px), (max-aspect-ratio: 1 / 1) and (max-height: 640px) {
+  .jg-levels-modal {
+    gap: 5px;
+    padding: max(6px, env(safe-area-inset-top)) 8px max(14px, env(safe-area-inset-bottom));
+  }
+
+  .jg-ls-mobile-head h2 {
+    font-size: 17px;
+  }
+
+  .jg-ls-mobile-score {
+    font-size: 12px;
+    padding: 3px 9px;
+  }
+
+  .jg-ls-sfx,
+  .jg-ls-music {
+    width: 84px;
+    height: 26px;
+  }
+
+  .jg-ls-music {
+    top: calc(max(6px, env(safe-area-inset-top)) + 28px);
+  }
+
+  .jg-ls-left-panel {
+    min-height: 168px;
+    padding: 6px;
+    gap: 5px;
+  }
+
+  .jg-lvl-card {
+    min-height: 38px;
+  }
+
+  .jg-lvl-card .num {
+    font-size: 14px;
+  }
+
+  .jg-ls-pager {
+    height: 30px;
+  }
+
+  .jg-ls-preview {
+    width: min(192px, 58vw);
+    padding: 4px 5px 5px;
+  }
+
+  .jg-ls-preview-label {
+    font-size: 12px;
+  }
+
+  .jg-ls-ach-btn,
+  .jg-ls-hats-btn {
+    height: 40px;
+  }
+
+  .jg-ls-menu-btn,
+  .jg-ls-play-btn {
+    width: 102px;
+    height: 44px;
   }
 }
 
@@ -2171,11 +2279,31 @@
   color: #ffd200;
 }
 
-.jg-tut-photo span {
+.jg-tut-photo-cap {
   font-family: 'KomikaDisplay', system-ui, sans-serif;
   font-size: 11px;
   line-height: 1;
   color: #ffd200;
+  white-space: nowrap;
+}
+
+.jg-tut-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  max-width: 170px;
+}
+
+.jg-tut-pill {
+  font-family: 'KomikaDisplayTutorial', system-ui, sans-serif;
+  font-size: 9.5px;
+  line-height: 1.05;
+  color: #ffffff;
+  background: rgba(18, 9, 44, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 999px;
+  padding: 2px 5px;
   white-space: nowrap;
 }
 
@@ -2290,7 +2418,17 @@
 
 @media (max-width: 680px) {
   .jg-tut-photo {
-    display: none !important;
+    padding: 3px 6px;
+    gap: 2px;
+  }
+  .jg-tut-photo-figs img {
+    height: 18px;
+  }
+  .jg-tut-photo-cap {
+    font-size: 9.5px;
+  }
+  .jg-tut-pills {
+    display: none;
   }
 }
 
@@ -2578,5 +2716,23 @@
   .jg-tutorial-text {
     font-size: 12px;
     padding-right: 112px;
+  }
+  .jg-tut-photo {
+    padding: 3px 6px;
+    gap: 2px;
+  }
+  .jg-tut-photo-figs img {
+    height: 18px;
+  }
+  .jg-tut-photo-cap {
+    font-size: 9.5px;
+  }
+  .jg-tut-pills {
+    max-width: 240px;
+    flex-wrap: nowrap;
+  }
+  .jg-tut-pill {
+    font-size: 8.5px;
+    padding: 1px 4px;
   }
 }

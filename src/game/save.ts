@@ -82,7 +82,7 @@ export function defaultSaveState(): SaveStateV2 {
     achievements: [],
     hat: '',
     newHats: false,
-    sandboxUnlock: isUnlockAllQuery(),
+    sandboxUnlock: false,
     skipped: [],
     storySeen: false,
     sfx: true,
@@ -214,7 +214,7 @@ export class SaveStore {
       achievements: sanitizeStrings(parsed.achievements),
       hat: typeof parsed.hat === 'string' ? parsed.hat : '',
       newHats: parsed.newHats === true,
-      sandboxUnlock: isUnlockAllQuery() || parsed.sandboxUnlock === true,
+      sandboxUnlock: parsed.sandboxUnlock === true,
       skipped: sanitizeStrings(parsed.skipped).filter((id) => /^l[1-9]\d*$/.test(id) && levelNumber(id) <= MAX_LEVEL),
       storySeen: parsed.storySeen === true,
       sfx: parsed.sfx !== false,
@@ -361,9 +361,13 @@ export class SaveStore {
     return true;
   }
 
+  public isSandboxActive(): boolean {
+    return this.state.sandboxUnlock || isUnlockAllQuery();
+  }
+
   public isUnlocked(levelId: string): boolean {
     if (!isCampaignLevelId(levelId)) return false;
-    if (this.state.sandboxUnlock) return true;
+    if (this.isSandboxActive()) return true;
     if (levelId === 'l1' || levelId === 'b1') return true;
     if (this.completed(levelId)) return true;
     const n = levelNumber(levelId);

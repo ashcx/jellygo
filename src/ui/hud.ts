@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS } from '../game/achievements';
+import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById } from '../game/achievements';
 import type { GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -550,6 +550,7 @@ export class HudController {
     this.root.classList.toggle('title-active', modal === 'title');
     this.root.classList.toggle('achievements-active', modal === 'achievements');
     this.root.classList.toggle('hats-active', modal === 'hats');
+    this.root.classList.toggle('modal-active', modal !== 'none');
     this.modalBackdrop.classList.toggle('jg-backdrop-levels', modal === 'levels');
     this.modalBackdrop.classList.toggle('jg-backdrop-ending', modal === 'ending');
     if (hideHud) {
@@ -852,19 +853,44 @@ export class HudController {
   private renderTutorialPhoto(levelId: string): void {
     if (levelId === this.lastTutPhotoLevel) return;
     this.lastTutPhotoLevel = levelId;
-    const cards: Record<string, string> = {
-      l3: `<div class="jg-tut-photo-figs"><img src="./assets/buildings/barracks_l0_shell.svg" alt="" /><span class="jg-tut-arrow">→</span><img src="./assets/buildings/barracks_l4_shell.svg" alt="" /></div><span>Upgrades Lv 1-5</span>`,
-      l5: `<div class="jg-tut-photo-figs"><img src="./assets/buildings/fort_l0_shell.svg" alt="" /><img src="./assets/sprites/icon_fort.svg" alt="" /></div><span>Fort Defense</span>`,
-      l8: `<div class="jg-tut-photo-figs"><img src="./assets/buildings/lab_l0_shell.svg" alt="" /><img src="./assets/sprites/icon_freeze.svg" alt="" /><img src="./assets/sprites/icon_infect.svg" alt="" /><img src="./assets/sprites/icon_capture.svg" alt="" /></div><span>Lab Weapons</span>`,
-      l10: `<div class="jg-tut-photo-figs"><img src="./assets/sprites/icon_barracks.svg" alt="" /><img src="./assets/sprites/icon_fort.svg" alt="" /><img src="./assets/sprites/icon_lab.svg" alt="" /></div><span>Transform House</span>`,
+    const cards: Record<string, { figs: string; caption: string; pills: string[] }> = {
+      l1: {
+        figs: `<img src="./assets/sprites/icon_barracks.svg" alt="" /><span class="jg-tut-arrow">→</span><img src="./assets/sprites/jelly_bubble.svg" style="background:radial-gradient(circle at 35% 30%,#7ae8ff,#0077ff 68%,#0044aa);border-radius:50%;" alt="" />`,
+        caption: 'Send Jellies',
+        pills: ['50% Click', '100% Double-Click'],
+      },
+      l3: {
+        figs: `<img src="./assets/sprites/icon_barracks.svg" alt="" /><img src="./assets/sprites/upgrade_arrow.svg" alt="" /><img src="./assets/sprites/icon_upgrade.svg" alt="" />`,
+        caption: 'Upgrades Lv 1-5',
+        pills: ['+Capacity', '+Production'],
+      },
+      l5: {
+        figs: `<img src="./assets/sprites/icon_fort.svg" alt="" />`,
+        caption: 'Strong Defense',
+        pills: ['No Production', 'Low Speed', 'Auto Range'],
+      },
+      l8: {
+        figs: `<img src="./assets/sprites/icon_lab.svg" alt="" /><img src="./assets/sprites/icon_freeze.svg" alt="" /><img src="./assets/sprites/icon_infect.svg" alt="" /><img src="./assets/sprites/icon_capture.svg" alt="" />`,
+        caption: 'Lab Weapons',
+        pills: ['Freeze 25', 'Infect 30', 'Capture 50'],
+      },
+      l10: {
+        figs: `<img src="./assets/sprites/icon_barracks.svg" alt="" /><img src="./assets/sprites/icon_fort.svg" alt="" /><img src="./assets/sprites/icon_lab.svg" alt="" />`,
+        caption: 'Transform House',
+        pills: ['Barracks', 'Fort', 'Lab'],
+      },
     };
-    const markup = cards[levelId];
-    if (!markup) {
+    const spec = cards[levelId];
+    if (!spec) {
       this.tutorialPhotoEl.classList.add('hidden');
       this.tutorialPhotoEl.innerHTML = '';
       return;
     }
-    this.tutorialPhotoEl.innerHTML = markup;
+    this.tutorialPhotoEl.innerHTML = `
+      <div class="jg-tut-photo-figs">${spec.figs}</div>
+      <span class="jg-tut-photo-cap">${spec.caption}</span>
+      <div class="jg-tut-pills">${spec.pills.map((p) => `<span class="jg-tut-pill">${p}</span>`).join('')}</div>
+    `;
     this.tutorialPhotoEl.classList.remove('hidden');
   }
 
@@ -1483,12 +1509,20 @@ export class HudController {
     const previewLabel = this.modalBackdrop.querySelector('.jg-ls-preview-label');
     const previewHint = this.modalBackdrop.querySelector('.jg-ls-preview-hint');
     const previewBox = this.modalBackdrop.querySelector('.jg-ls-preview');
+    const playBtn = this.modalBackdrop.querySelector<HTMLButtonElement>('[data-act="ls-play"]');
+    const playTag = playBtn?.querySelector('.jg-ls-play-tag');
     const level = this.levels.find((l) => l.id === levelId);
     if (!level) return;
 
     const locked = this.save ? !this.save.isUnlocked(levelId) : false;
     const diffIdx = Math.max(0, Math.min(LEVEL_PAGES - 1, Math.floor((level.index - 1) / LEVELS_PER_PAGE)));
     const diffLabel = LEVEL_DIFFICULTY_BY_PAGE[diffIdx];
+    const stars = this.bestStarsFor(levelId);
+    const best = this.save?.state.topScores[levelId];
+    const statsParts: string[] = [`Level ${level.index}`, diffLabel];
+    if (stars > 0) statsParts.push(`${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`);
+    if (best !== undefined) statsParts.push(`Best ${best}`);
+    else if (locked) statsParts.push('Locked');
 
     if (previewImg) previewImg.src = `./assets/previews/${levelId}.webp`;
     if (previewLock) previewLock.classList.toggle('hidden', !locked);
@@ -1496,10 +1530,19 @@ export class HudController {
       previewBox.classList.toggle('is-locked', locked);
       previewBox.setAttribute('data-preview-id', levelId);
     }
-    if (previewLabel) previewLabel.textContent = `Level ${level.index} · ${diffLabel}`;
+    if (previewLabel) previewLabel.textContent = statsParts.join(' · ');
     if (previewHint) {
-      previewHint.textContent = locked ? 'Locked' : opts?.armedTouch ? 'Tap again or Play' : '';
-      previewHint.classList.toggle('hidden', !locked && !opts?.armedTouch);
+      previewHint.textContent = opts?.armedTouch ? 'Tap again or Play' : '';
+      previewHint.classList.toggle('hidden', !opts?.armedTouch);
+    }
+    if (playBtn) {
+      const ctaText = locked ? `Level ${level.index} Locked` : `Play Lvl ${level.index}`;
+      playBtn.setAttribute('data-play-id', levelId);
+      playBtn.setAttribute('aria-label', ctaText);
+      playBtn.setAttribute('aria-disabled', String(locked));
+      playBtn.disabled = locked;
+      playBtn.classList.toggle('disabled', locked);
+      if (playTag) playTag.textContent = locked ? `Lvl ${level.index} Locked` : `Play Lvl ${level.index}`;
     }
   }
 
@@ -1615,8 +1658,9 @@ export class HudController {
             <button class="jg-swf-btn jg-close-btn jg-ls-menu-btn" data-act="ls-menu" aria-label="Menu">
               <img src="./assets/ui/btn_ls_menu.svg" alt="Menu" />
             </button>
-            <button class="jg-swf-btn jg-ls-play-btn" data-act="ls-play" aria-label="Play selected level">
+            <button class="jg-swf-btn jg-ls-play-btn" data-act="ls-play" data-play-id="${selectedLevelId}" aria-label="Play Lvl ${Number.parseInt(selectedLevelId.slice(1), 10) || 1}">
               <img src="./assets/ui/btn_ls_play.svg" alt="Play" />
+              <span class="jg-ls-play-tag">Play Lvl ${Number.parseInt(selectedLevelId.slice(1), 10) || 1}</span>
             </button>
           </div>
         </div>
@@ -1646,8 +1690,17 @@ export class HudController {
         this.cb.onButtonSound();
         this.closeLevelsBack();
       });
-      this.modalBackdrop.querySelector('[data-act="ls-play"]')!.addEventListener('click', () => {
-        launchLevel(selectedLevelId);
+      const syncSelectedCard = (lid: string) => {
+        selectedLevelId = lid;
+        this.modalBackdrop.querySelectorAll<HTMLElement>('.jg-lvl-card').forEach((cardEl) => {
+          cardEl.classList.toggle('selected', cardEl.dataset.lid === lid);
+        });
+      };
+
+      const playBtn = this.modalBackdrop.querySelector<HTMLButtonElement>('[data-act="ls-play"]')!;
+      playBtn.addEventListener('click', () => {
+        const targetId = playBtn.getAttribute('data-play-id') || selectedLevelId;
+        launchLevel(targetId);
       });
       const previewBox = this.modalBackdrop.querySelector<HTMLElement>('.jg-ls-preview')!;
       previewBox.addEventListener('click', () => {
@@ -1719,22 +1772,23 @@ export class HudController {
             lastPointerType === 'pen' ||
             (window.matchMedia('(pointer: coarse)').matches && lastPointerType !== 'mouse');
           if (locked) {
+            syncSelectedCard(lid);
+            touchArmed = false;
             this.setLevelPreview(lid);
             this.cb.onErrorSound?.();
             return;
           }
           if (isTouch) {
             if (selectedLevelId !== lid || !touchArmed) {
-              selectedLevelId = lid;
+              syncSelectedCard(lid);
               touchArmed = true;
-              cards.forEach((cardEl) => {
-                cardEl.classList.toggle('selected', cardEl.dataset.lid === lid);
-              });
               this.setLevelPreview(lid, { armedTouch: true });
               this.cb.onButtonHoverSound();
               return;
             }
           }
+          syncSelectedCard(lid);
+          this.setLevelPreview(lid);
           launchLevel(lid);
         });
       });
@@ -1750,15 +1804,19 @@ export class HudController {
     if (STANDARD_HATS.includes(hatId)) return 'Standard hat.';
     const achievement = HAT_ACHIEVEMENT[hatId];
     if (!achievement) return 'Standard hat.';
-    return this.save?.hasAchievement(achievement)
-      ? `The achievement '${achievement}' is unlocked.`
+    if (this.save?.hasAchievement(achievement)) {
+      return `The achievement '${achievement}' is unlocked.`;
+    }
+    const meta = achievementById(achievement);
+    return meta
+      ? `Unlock '${achievement}': ${meta.requirement}.`
       : `Please, unlock the '${achievement}' achievement.`;
   }
 
   private hatLocked(hatId: string): boolean {
     if (!hatId || STANDARD_HATS.includes(hatId) || !HAT_ACHIEVEMENT[hatId]) return false;
     if (this.save?.hasAchievement(HAT_ACHIEVEMENT[hatId])) return false;
-    return this.save?.state.sandboxUnlock === false;
+    return !this.save?.isSandboxActive();
   }
 
   public openHatsModal(returnToVictory: boolean): void {
@@ -2054,10 +2112,10 @@ export class HudController {
       statsWrap.classList.add('visible');
     };
 
-    this.endingTimer = window.setTimeout(revealStats, 3000);
+    this.endingTimer = window.setTimeout(revealStats, 3500);
     this.modalBackdrop.querySelector('.jg-ending-stage')!.addEventListener('click', () => {
       if (revealed) return;
-      if (performance.now() - openedAt >= 350) revealStats();
+      if (performance.now() - openedAt >= 1000) revealStats();
     });
 
     this.modalBackdrop.querySelector('[data-act="ending-close"]')!.addEventListener('click', (e) => {
