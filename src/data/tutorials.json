@@ -136,8 +136,8 @@
     "steps": [
       {
         "id": "upgrade-glow",
-        "textMouse": "",
-        "textTouch": "",
+        "textMouse": "Upgrade when ready to boost capacity & rate",
+        "textTouch": "Upgrade when ready to boost capacity & rate",
         "trigger": "upgraded:any-blue",
         "highlight": "first-upgradable-blue",
         "lockSelection": false,

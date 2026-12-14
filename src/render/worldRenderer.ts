@@ -338,6 +338,8 @@ export class WorldRenderer {
   private readonly atmoLayer = new Container();
   private readonly leftMarginSprite = new Sprite();
   private readonly rightMarginSprite = new Sprite();
+  private readonly topMarginSprite = new Sprite();
+  private readonly bottomMarginSprite = new Sprite();
   private readonly atmoRays = new Graphics();
   private readonly bubblesLayer = new Container();
 
@@ -403,7 +405,14 @@ export class WorldRenderer {
   constructor(assets: AssetRegistry) {
     this.assets = assets;
 
-    this.atmoLayer.addChild(this.leftMarginSprite, this.rightMarginSprite, this.atmoRays, this.bubblesLayer);
+    this.atmoLayer.addChild(
+      this.leftMarginSprite,
+      this.rightMarginSprite,
+      this.topMarginSprite,
+      this.bottomMarginSprite,
+      this.atmoRays,
+      this.bubblesLayer,
+    );
 
     this.bgSprite.width = 800;
     this.bgSprite.height = 600;
@@ -472,6 +481,8 @@ export class WorldRenderer {
       this.bgSprite.height = 600;
       this.leftMarginSprite.texture = this.bgBundle.leftWing;
       this.rightMarginSprite.texture = this.bgBundle.rightWing;
+      this.topMarginSprite.texture = this.bgBundle.topWing;
+      this.bottomMarginSprite.texture = this.bgBundle.bottomWing;
       this.layoutWidescreenMargins();
     } catch {
       // Fallback cleanly
@@ -796,13 +807,21 @@ export class WorldRenderer {
     const worldW = 800 * this.worldScale;
     const worldH = 600 * this.worldScale;
     const isWide = this.vw > worldW + 4;
+    const isTall = !isWide && this.vh > worldH + 4;
     const overlap = 38 * this.worldScale;
     const leftW = isWide ? Math.max(0, this.worldX + overlap) : 0;
     const rightX = this.worldX + worldW - overlap;
     const rightW = isWide ? Math.max(0, this.vw - rightX) : 0;
+    const topH = isTall ? Math.max(0, this.worldY + overlap) : 0;
+    const bottomY = this.worldY + worldH - overlap;
+    const bottomH = isTall ? Math.max(0, this.vh - bottomY) : 0;
 
     if (this.bgBundle) {
-      this.bgSprite.texture = isWide ? this.bgBundle.centerFeathered : this.bgBundle.center;
+      this.bgSprite.texture = isWide
+        ? this.bgBundle.centerFeathered
+        : isTall
+          ? this.bgBundle.centerFeatheredVert
+          : this.bgBundle.center;
       this.bgSprite.width = 800;
       this.bgSprite.height = 600;
     }
@@ -819,7 +838,28 @@ export class WorldRenderer {
     this.rightMarginSprite.width = rightW;
     this.rightMarginSprite.height = worldH;
 
+    this.topMarginSprite.visible = isTall && topH > 2;
+    this.topMarginSprite.x = 0;
+    this.topMarginSprite.y = 0;
+    this.topMarginSprite.width = this.vw;
+    this.topMarginSprite.height = topH;
+
+    this.bottomMarginSprite.visible = isTall && bottomH > 2;
+    this.bottomMarginSprite.x = 0;
+    this.bottomMarginSprite.y = bottomY;
+    this.bottomMarginSprite.width = this.vw;
+    this.bottomMarginSprite.height = bottomH;
+
     this.atmoRays.clear();
+  }
+
+  public getMarginDebug(): { left: boolean; right: boolean; top: boolean; bottom: boolean } {
+    return {
+      left: this.leftMarginSprite.visible,
+      right: this.rightMarginSprite.visible,
+      top: this.topMarginSprite.visible,
+      bottom: this.bottomMarginSprite.visible,
+    };
   }
 
   public screenToWorld(clientX: number, clientY: number): Point2D {
