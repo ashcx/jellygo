@@ -1,4 +1,5 @@
-import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Container, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
+import buildingCuesRaw from '../data/building_cues.json';
 import buildingVisualsRaw from '../data/building_visuals.json';
 import { BURST_DURATION, FORT_RANGE, LAUNCH_DURATION, GameSimulation } from '../game/simulation';
 import { buildingStrength } from '../game/pathfinding';
@@ -63,6 +64,168 @@ const WEAPON_COLORS: Record<WeaponType, number> = {
   infect: 0x16ff2b,
   capture: 0xff1f1f,
 };
+
+type CueState =
+  | ''
+  | 'sleep'
+  | 'idle'
+  | 'rejoice'
+  | 'help'
+  | 'shoot'
+  | 'fight'
+  | 'superweapon'
+  | 'barracks'
+  | 'fort'
+  | 'lab'
+  | 'upgrade';
+
+const CUE_PRIORITY: readonly CueState[] = [
+  '',
+  'sleep',
+  'idle',
+  'rejoice',
+  'help',
+  'shoot',
+  'fight',
+  'superweapon',
+  'barracks',
+  'fort',
+  'lab',
+  'upgrade',
+];
+
+const CUE_FPS = 35;
+
+const CUE_TEXTURE_KEY: Record<number, string> = {
+  1634: 'cue_sleep_z',
+  1642: 'cue_help_bubble',
+  1644: 'cue_help_text',
+  2198: 'cue_boss_bubble',
+  2200: 'cue_boss_text',
+  1652: 'cue_idle_pupil',
+};
+
+interface CuePlacement {
+  char: number;
+  x: number;
+  y: number;
+  sx: number | null;
+  sy: number | null;
+}
+
+interface CueLabelSpec {
+  frame: number;
+  sleep?: CuePlacement;
+  help?: CuePlacement;
+  idle?: CuePlacement;
+}
+
+interface RawPlaceRow {
+  frame: number;
+  depth: number;
+  remove?: boolean;
+  char?: number | null;
+  x?: number | null;
+  y?: number | null;
+  sx?: number | null;
+  sy?: number | null;
+  r0?: number | null;
+  r1?: number | null;
+  alpha?: number | null;
+  clipDepth?: number;
+}
+
+interface RawClipSpec {
+  totalFrames: number;
+  place: RawPlaceRow[];
+}
+
+interface BakedCueItem {
+  texKey: string;
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  r0: number;
+  r1: number;
+  alpha: number;
+}
+
+interface BakedClip {
+  totalFrames: number;
+  frames: BakedCueItem[][];
+}
+
+const buildingCues = buildingCuesRaw as {
+  fps: number;
+  labels: Record<string, CueLabelSpec>;
+  clips: Record<string, RawClipSpec>;
+};
+
+const BAKED_CLIPS = new Map<number, BakedClip>();
+for (const [cidStr, clipSpec] of Object.entries(buildingCues.clips)) {
+  const byFrame = new Map<number, RawPlaceRow[]>();
+  for (const row of clipSpec.place) {
+    const list = byFrame.get(row.frame);
+    if (list) list.push(row);
+    else byFrame.set(row.frame, [row]);
+  }
+  const active = new Map<
+    number,
+    {
+      char: number;
+      x: number;
+      y: number;
+      sx: number;
+      sy: number;
+      r0: number;
+      r1: number;
+      alpha: number;
+      clipDepth?: number;
+    }
+  >();
+  const frames: BakedCueItem[][] = [];
+  for (let f = 1; f <= clipSpec.totalFrames; f++) {
+    for (const row of byFrame.get(f) ?? []) {
+      if (row.remove) {
+        active.delete(row.depth);
+        continue;
+      }
+      const prev = active.get(row.depth);
+      const next = {
+        char: row.char ?? prev?.char ?? 0,
+        x: row.x ?? prev?.x ?? 0,
+        y: row.y ?? prev?.y ?? 0,
+        sx: row.sx ?? prev?.sx ?? 1,
+        sy: row.sy ?? prev?.sy ?? 1,
+        r0: row.r0 ?? prev?.r0 ?? 0,
+        r1: row.r1 ?? prev?.r1 ?? 0,
+        alpha: row.alpha ?? prev?.alpha ?? 1,
+        clipDepth: row.clipDepth ?? prev?.clipDepth,
+      };
+      active.set(row.depth, next);
+    }
+    const items: BakedCueItem[] = [];
+    for (const d of [...active.keys()].sort((a, b) => a - b)) {
+      const it = active.get(d)!;
+      const texKey = CUE_TEXTURE_KEY[it.char];
+      if (it.clipDepth === undefined && texKey) {
+        items.push({
+          texKey,
+          x: it.x,
+          y: it.y,
+          sx: it.sx,
+          sy: it.sy,
+          r0: it.r0,
+          r1: it.r1,
+          alpha: it.alpha,
+        });
+      }
+    }
+    frames.push(items);
+  }
+  BAKED_CLIPS.set(Number(cidStr), { totalFrames: clipSpec.totalFrames, frames });
+}
 
 interface AmbientBubble {
   sprite: Sprite;
@@ -130,15 +293,17 @@ interface BuildingNodeView {
   lastLabBarW: number;
   hadReticle: boolean;
   fortGrowStart: number;
-  stateText: Text;
-  lastStateText: string;
+  eyeCueGroup: Container;
+  eyePupilSprites: Sprite[];
+  cueContainer: Container;
+  cueSprites: Sprite[];
+  cueState: CueState;
+  cueStart: number;
+  lastShellMode: 'normal' | 'sleep' | 'help' | 'idle';
   idleSince: number;
-  lastSeenN: number;
   lastSeenOwner: FactionColor | '';
   rejoiceStart: number;
   fightStart: number;
-  cueSleep: boolean;
-  cueHelp: boolean;
 }
 
 interface UnitNodeView {
@@ -183,6 +348,7 @@ export class WorldRenderer {
   private readonly buildingsLayer = new Container();
   private readonly unitsLayer = new Container();
   private readonly missilesLayer = new Container();
+  private readonly cuesLayer = new Container();
   private readonly bonusLayer = new Container();
   private readonly fxLayer = new Container();
   private readonly fxGfx = new Graphics();
@@ -212,7 +378,6 @@ export class WorldRenderer {
 
   public aimDebug: { lines: number; halo: boolean } = { lines: 0, halo: false };
   public flightDressing = true;
-  public buildingCuesEnabled = true;
   public particleScale = 1;
   public fxParticlesSpawned = 0;
 
@@ -220,7 +385,6 @@ export class WorldRenderer {
     this.particleScale = level === 'low' ? 0.25 : level === 'med' ? 0.5 : 1;
     const dressing = level !== 'low';
     this.flightDressing = dressing;
-    this.buildingCuesEnabled = dressing;
     this.bubblesLayer.visible = dressing;
   }
   public lastCapturedBuildingId: string | null = null;
@@ -230,6 +394,8 @@ export class WorldRenderer {
   private beatImpactColor = 0xffffff;
 
   private animTime = 0;
+  private cuePollAccum = 0;
+  private cueReuseMatrix = new Matrix();
   private hadBonusBeam = false;
   private hadFxRings = false;
   private hadOverlay = false;
@@ -248,6 +414,7 @@ export class WorldRenderer {
       this.buildingsLayer,
       this.unitsLayer,
       this.missilesLayer,
+      this.cuesLayer,
       this.bonusBeamGfx,
       this.bonusLayer,
       this.fxGfx,
@@ -285,9 +452,11 @@ export class WorldRenderer {
     this.fortRangeLayer.removeChildren();
     this.unitsLayer.removeChildren();
     this.missilesLayer.removeChildren();
+    this.cuesLayer.removeChildren();
     this.bonusLayer.removeChildren();
     this.fxLayer.removeChildren();
     this.buildingViews.clear();
+    this.cuePollAccum = 0;
     this.unitViews.clear();
     this.missileViews.clear();
     this.fxParticles = [];
@@ -356,9 +525,6 @@ export class WorldRenderer {
       const fillMask = new Graphics();
       fillSprite.mask = fillMask;
 
-      const shellSprite = new Sprite(asset.shell);
-      shellSprite.anchor.set(0.5);
-
       const iceSprite = new Sprite(asset.ice);
       iceSprite.anchor.set(0.5);
       iceSprite.visible = false;
@@ -371,7 +537,21 @@ export class WorldRenderer {
       hatSprite.anchor.set(0.5);
       hatSprite.visible = false;
 
-      bodyGroup.addChild(fillSprite, fillMask, shellSprite, iceSprite, slimeSprite, hatSprite);
+      const eyeCueGroup = new Container();
+      const eyePupilSprites = [0, 1].map(() => {
+        const sp = new Sprite(this.assets.sprites.get('cue_idle_pupil'));
+        sp.anchor.set(0.5);
+        sp.visible = false;
+        eyeCueGroup.addChild(sp);
+        return sp;
+      });
+
+      const initialSleep = b.owner === 'neutral' && b.type !== 'boss' && !b.frozen;
+      const shellTexture = initialSleep ? asset.sleepShell : asset.shell;
+      const shellSprite = new Sprite(shellTexture);
+      shellSprite.anchor.set(0.5);
+
+      bodyGroup.addChild(fillSprite, fillMask, shellSprite, eyeCueGroup, iceSprite, slimeSprite, hatSprite);
 
       const upgradeArrow = new Sprite(this.assets.sprites.get('upgrade_arrow'));
       upgradeArrow.anchor.set(0.5);
@@ -447,19 +627,15 @@ export class WorldRenderer {
       bonusBadgeSprite.scale.set(0.95 * b.scale);
       bonusBadgeSprite.visible = false;
 
-      const stateText = new Text({
-        text: '',
-        resolution: 2,
-        style: {
-          fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
-          fontSize: 17,
-          fontWeight: '700',
-          fill: 0xbcd8ff,
-          stroke: { color: 0x16283f, width: 4 },
-        },
+      const cueContainer = new Container();
+      const cueSprites = [0, 1, 2, 3].map(() => {
+        const sp = new Sprite(Texture.EMPTY);
+        sp.anchor.set(0.5);
+        sp.visible = false;
+        cueContainer.addChild(sp);
+        return sp;
       });
-      stateText.anchor.set(0.5);
-      stateText.visible = false;
+      this.cuesLayer.addChild(cueContainer);
 
       root.addChild(
         shadowSprite,
@@ -472,7 +648,6 @@ export class WorldRenderer {
         targetReticleGfx,
         countText,
         bonusBadgeSprite,
-        stateText,
       );
       this.buildingsLayer.addChild(root);
 
@@ -510,15 +685,17 @@ export class WorldRenderer {
         lastLabBarW: -1,
         hadReticle: false,
         fortGrowStart: -1e9,
-        stateText,
-        lastStateText: '',
-        idleSince: b.owner === 'neutral' ? -Infinity : this.animTime,
-        lastSeenN: b.n,
+        eyeCueGroup,
+        eyePupilSprites,
+        cueContainer,
+        cueSprites,
+        cueState: initialSleep ? 'sleep' : '',
+        cueStart: this.animTime,
+        lastShellMode: initialSleep ? 'sleep' : 'normal',
+        idleSince: this.animTime,
         lastSeenOwner: b.owner,
         rejoiceStart: -1e9,
         fightStart: -1e9,
-        cueSleep: b.owner === 'neutral',
-        cueHelp: false,
       });
     }
 
@@ -528,6 +705,65 @@ export class WorldRenderer {
     this.beatImpactBuildingId = null;
   }
 
+  private setBuildingCue(view: BuildingNodeView, b: BuildingEntity, next: CueState, forced = false): void {
+    if (b.frozen && !forced) return;
+    if (forced || CUE_PRIORITY.indexOf(next) > CUE_PRIORITY.indexOf(view.cueState)) {
+      view.cueState = next;
+      view.cueStart = this.animTime;
+    }
+    view.idleSince = this.animTime;
+  }
+
+  private cueDuration(state: CueState, b: BuildingEntity): number {
+    switch (state) {
+      case 'sleep':
+        return Infinity;
+      case 'help':
+        return 90 / CUE_FPS;
+      case 'idle':
+        return (b.type === 'boss' ? 90 : 40) / CUE_FPS;
+      case 'rejoice':
+        return 0.9;
+      case 'fight':
+        return 0.7;
+      case '':
+        return Infinity;
+      default:
+        return 0.57;
+    }
+  }
+
+  private renderBakedClip(sprites: Sprite[], cid: number, elapsedSec: number, looping: boolean): void {
+    const clip = BAKED_CLIPS.get(cid);
+    if (!clip || clip.frames.length === 0) {
+      for (const sp of sprites) sp.visible = false;
+      return;
+    }
+    const rawFrame = Math.floor(elapsedSec * CUE_FPS);
+    const frameIdx = looping
+      ? ((rawFrame % clip.totalFrames) + clip.totalFrames) % clip.totalFrames
+      : Math.min(clip.totalFrames - 1, Math.max(0, rawFrame));
+    const items = clip.frames[frameIdx] ?? [];
+    for (let i = 0; i < sprites.length; i++) {
+      const sp = sprites[i];
+      const item = items[i];
+      if (!item) {
+        sp.visible = false;
+        continue;
+      }
+      const tex = this.assets.sprites.get(item.texKey);
+      if (!tex) {
+        sp.visible = false;
+        continue;
+      }
+      sp.texture = tex;
+      this.cueReuseMatrix.set(item.sx, item.r0, item.r1, item.sy, item.x, item.y);
+      sp.setFromMatrix(this.cueReuseMatrix);
+      sp.alpha = item.alpha;
+      sp.visible = item.alpha > 0.01;
+    }
+  }
+
   private rejoiceTopBlue(): void {
     const cheerful = this.sim.buildings
       .filter((b) => b.owner === 'blue')
@@ -535,7 +771,10 @@ export class WorldRenderer {
       .slice(0, 4);
     for (const b of cheerful) {
       const view = this.buildingViews.get(b.id);
-      if (view) view.rejoiceStart = this.animTime;
+      if (view) {
+        view.rejoiceStart = this.animTime;
+        this.setBuildingCue(view, b, 'rejoice', true);
+      }
     }
   }
 
@@ -599,19 +838,39 @@ export class WorldRenderer {
 
   public processEvents(events: SimEvent[]): void {
     for (const ev of events) {
+      const b = ev.buildingId ? this.sim.buildingMap.get(ev.buildingId) : undefined;
+      const view = ev.buildingId ? this.buildingViews.get(ev.buildingId) : undefined;
       if (ev.type === 'captured' && ev.x !== undefined && ev.y !== undefined) {
         const col = ev.owner ? FACTION_HEX[ev.owner] : 0xffffff;
         this.spawnBurst(ev.x, ev.y, col, 16, 130);
         this.fxRings.push({ x: ev.x, y: ev.y, color: col, kind: 'ring', life: 0, maxLife: 0.45, maxRadius: 56 });
-        if (ev.buildingId) {
-          this.lastCapturedBuildingId = ev.buildingId;
-          const view = this.buildingViews.get(ev.buildingId);
-          if (view) view.rejoiceStart = this.animTime;
+        if (ev.buildingId) this.lastCapturedBuildingId = ev.buildingId;
+        if (b && view) {
+          view.rejoiceStart = this.animTime;
+          this.setBuildingCue(view, b, 'rejoice', true);
         }
-      } else if (ev.type === 'upgrade' || ev.type === 'transform') {
-        if (ev.x !== undefined && ev.y !== undefined) {
-          this.spawnBurst(ev.x, ev.y, 0x38bdf8, 14, 100);
-          this.fxRings.push({ x: ev.x, y: ev.y, color: 0x7dd3fc, kind: 'ring', life: 0, maxLife: 0.4, maxRadius: 48 });
+      } else if (ev.type === 'hit') {
+        if (b && view) {
+          view.fightStart = this.animTime;
+          this.setBuildingCue(view, b, 'fight', false);
+        }
+      } else if (ev.type === 'shoot' && b && view) {
+        this.setBuildingCue(view, b, 'shoot', false);
+      } else if (ev.type === 'fort_shoot' && b && view) {
+        if (view.cueState === 'sleep') {
+          this.setBuildingCue(view, b, '', true);
+        }
+      } else if (ev.type === 'building_help' && b && view) {
+        this.setBuildingCue(view, b, 'help', false);
+      } else if (ev.type === 'boss_idle' && b && view) {
+        this.setBuildingCue(view, b, 'idle', false);
+      } else if ((ev.type === 'upgrade' || ev.type === 'transform') && ev.x !== undefined && ev.y !== undefined) {
+        this.spawnBurst(ev.x, ev.y, 0x38bdf8, 14, 100);
+        this.fxRings.push({ x: ev.x, y: ev.y, color: 0x7dd3fc, kind: 'ring', life: 0, maxLife: 0.4, maxRadius: 48 });
+        if (b && view) {
+          const nextCue: CueState =
+            ev.type === 'upgrade' ? 'upgrade' : b.type === 'fort' || b.type === 'lab' ? b.type : 'barracks';
+          this.setBuildingCue(view, b, nextCue, true);
         }
       } else if (ev.type === 'decay' && ev.x !== undefined && ev.y !== undefined) {
         const decayBuilding = ev.buildingId ? this.sim.buildingMap.get(ev.buildingId) : undefined;
@@ -627,6 +886,7 @@ export class WorldRenderer {
         const col = ev.owner ? FACTION_HEX[ev.owner] : 0xffffff;
         this.spawnBurst(ev.x, ev.y, col, 10, 95);
       } else if (ev.type === 'weapon_fired' && ev.x !== undefined && ev.y !== undefined) {
+        if (b && view) this.setBuildingCue(view, b, 'superweapon', false);
         const col = ev.weapon ? WEAPON_COLORS[ev.weapon] : 0xffffff;
         if (ev.x2 !== undefined && ev.y2 !== undefined) {
           this.fxRings.push({
@@ -650,6 +910,7 @@ export class WorldRenderer {
           }
         }
       } else if (ev.type === 'bonus_activated' && ev.x !== undefined && ev.y !== undefined) {
+        if (b && view) this.setBuildingCue(view, b, 'rejoice', false);
         this.spawnBurst(ev.x, ev.y, 0xfacc15, 18, 125);
         this.fxRings.push({ x: ev.x, y: ev.y, color: 0xfacc15, kind: 'ring', life: 0, maxLife: 0.6, maxRadius: 65 });
         if (ev.stat) {
@@ -737,20 +998,21 @@ export class WorldRenderer {
           : undefined;
     const activeLab = labCandidateId ? this.sim.buildingMap.get(labCandidateId) : undefined;
     const isLoadedLabSelected = Boolean(activeLab && activeLab.type === 'lab' && activeLab.labState === 'loaded');
-    const hostileMax = new Map<string, number>();
-    for (const u of this.sim.units) {
-      if (u.phase === 'bursting' || u.phase === 'dead' || u.owner === 'neutral') continue;
-      const target = this.sim.buildingMap.get(u.targetId);
-      if (target && u.owner !== target.owner) {
-        hostileMax.set(u.targetId, Math.max(hostileMax.get(u.targetId) ?? 0, u.n));
-      }
+
+    this.cuePollAccum += dt;
+    let pollIdleRoll = false;
+    if (this.cuePollAccum >= 1.0) {
+      this.cuePollAccum %= 1.0;
+      pollIdleRoll = true;
     }
+    let playedAmbientIdle = false;
 
     for (const b of this.sim.buildings) {
       const view = this.buildingViews.get(b.id);
       if (!view) continue;
 
       const key = `${b.type}_l${b.level}`;
+      const asset = this.assets.getBuildingAssets(b.type, b.level);
       const vis = buildingVisuals[key] ?? buildingVisuals.barracks_l0;
       const keyChanged = view.lastKey !== key;
       const ownerChanged = view.lastOwner !== b.owner;
@@ -760,8 +1022,6 @@ export class WorldRenderer {
 
       if (keyChanged) {
         view.lastKey = key;
-        const asset = this.assets.getBuildingAssets(b.type, b.level);
-        view.shellSprite.texture = asset.shell;
         view.iceSprite.texture = asset.ice;
         view.slimeSprite.texture = asset.slime;
         view.shadowSprite.scale.set(vis.shadowScale);
@@ -826,30 +1086,86 @@ export class WorldRenderer {
         b.scale * (1 - bounce - idleBreathe - cueBoost),
       );
 
-      if (view.lastSeenOwner !== b.owner || view.lastSeenN !== b.n) {
+      if (view.lastSeenOwner !== b.owner) {
         view.lastSeenOwner = b.owner;
-        view.lastSeenN = b.n;
         view.idleSince = this.animTime;
       }
-      const incoming = hostileMax.get(b.id) ?? 0;
-      view.cueHelp = incoming > buildingStrength(b, 5) * 0.9;
-      view.cueSleep = b.owner === 'neutral' && !view.cueHelp && this.animTime - view.idleSince > 5;
-      const cueShown = this.buildingCuesEnabled && (view.cueHelp || view.cueSleep);
-      view.stateText.visible = cueShown;
-      if (cueShown) {
-        const cueTxt = view.cueHelp ? '!' : 'Zzz';
-        if (view.lastStateText !== cueTxt) {
-          view.lastStateText = cueTxt;
-          view.stateText.text = cueTxt;
-          view.stateText.style.fill = view.cueHelp ? 0xff5252 : 0xbcd8ff;
-          view.stateText.style.fontSize = view.cueHelp ? 26 : 17;
-        }
-        view.stateText.x = 30 * b.scale;
-        view.stateText.y = (-40 + Math.sin(this.animTime * 2.4) * 2) * b.scale;
-        view.stateText.scale.set(b.scale);
-        view.stateText.alpha = view.cueHelp ? 0.7 + 0.3 * Math.sin(this.animTime * 10) : 0.95;
+
+      if (b.frozen) {
+        if (view.cueState !== '') this.setBuildingCue(view, b, '', true);
       } else {
-        view.lastStateText = '';
+        const dur = this.cueDuration(view.cueState, b);
+        if (view.cueState !== '' && this.animTime - view.cueStart >= dur) {
+          this.setBuildingCue(view, b, '', true);
+        }
+        if (pollIdleRoll && this.animTime - view.idleSince > 5.0) {
+          if (b.owner === 'neutral' && b.type !== 'boss') {
+            this.setBuildingCue(view, b, 'sleep', false);
+          } else if (
+            !playedAmbientIdle &&
+            b.n <= b.capacity &&
+            Math.random() < 0.1 &&
+            (b.type !== 'boss' || b.owner !== 'blue')
+          ) {
+            this.setBuildingCue(view, b, 'idle', false);
+            playedAmbientIdle = true;
+          }
+        }
+      }
+
+      const shellMode: 'normal' | 'sleep' | 'help' | 'idle' =
+        view.cueState === 'sleep' && b.type !== 'boss'
+          ? 'sleep'
+          : view.cueState === 'help' && b.type !== 'boss'
+            ? 'help'
+            : view.cueState === 'idle' && b.type !== 'boss'
+              ? 'idle'
+              : 'normal';
+      if (keyChanged || view.lastShellMode !== shellMode) {
+        view.lastShellMode = shellMode;
+        view.shellSprite.texture =
+          shellMode === 'sleep'
+            ? asset.sleepShell
+            : shellMode === 'help'
+              ? asset.helpShell
+              : shellMode === 'idle'
+                ? asset.idleShell
+                : asset.shell;
+      }
+
+      const cueElapsed = Math.max(0, this.animTime - view.cueStart);
+      const labelSpec = buildingCues.labels[`${key}_${view.cueState}`];
+      const showNonBossEyes = view.cueState === 'idle' && b.type !== 'boss' && Boolean(labelSpec?.idle);
+      view.eyeCueGroup.visible = showNonBossEyes;
+      if (showNonBossEyes && labelSpec?.idle) {
+        view.eyeCueGroup.x = labelSpec.idle.x;
+        view.eyeCueGroup.y = labelSpec.idle.y;
+        this.renderBakedClip(view.eyePupilSprites, labelSpec.idle.char, cueElapsed, false);
+      } else {
+        for (const sp of view.eyePupilSprites) sp.visible = false;
+      }
+
+      if (view.cueState === 'sleep' && labelSpec?.sleep) {
+        view.cueContainer.visible = true;
+        view.cueContainer.x = b.x + labelSpec.sleep.x * b.scale;
+        view.cueContainer.y = b.y + labelSpec.sleep.y * b.scale;
+        view.cueContainer.scale.set(b.scale);
+        this.renderBakedClip(view.cueSprites, labelSpec.sleep.char, cueElapsed, true);
+      } else if (view.cueState === 'help' && labelSpec?.help) {
+        view.cueContainer.visible = true;
+        view.cueContainer.x = Math.min(800 - 65 * b.scale, Math.max(40, b.x + labelSpec.help.x * b.scale));
+        view.cueContainer.y = Math.max(42 * b.scale, Math.min(588, b.y + labelSpec.help.y * b.scale));
+        view.cueContainer.scale.set(b.scale);
+        this.renderBakedClip(view.cueSprites, labelSpec.help.char, cueElapsed, false);
+      } else if (view.cueState === 'idle' && b.type === 'boss' && labelSpec?.idle) {
+        view.cueContainer.visible = true;
+        view.cueContainer.x = Math.max(12 + 162 * b.scale, b.x + labelSpec.idle.x * b.scale);
+        view.cueContainer.y = Math.max(26 * b.scale, b.y + labelSpec.idle.y * b.scale);
+        view.cueContainer.scale.set(b.scale);
+        this.renderBakedClip(view.cueSprites, labelSpec.idle.char, cueElapsed, false);
+      } else {
+        view.cueContainer.visible = false;
+        for (const sp of view.cueSprites) sp.visible = false;
       }
       view.shadowSprite.y = 23 * b.scale;
       view.shadowSprite.scale.set(vis.shadowScale * b.scale);
@@ -1210,7 +1526,11 @@ export class WorldRenderer {
 
   public cueBuildingFight(buildingId: string): void {
     const view = this.buildingViews.get(buildingId);
-    if (view) view.fightStart = this.animTime;
+    const b = this.sim?.buildingMap.get(buildingId);
+    if (view && b) {
+      view.fightStart = this.animTime;
+      this.setBuildingCue(view, b, 'fight', false);
+    }
   }
 
   public setBeatImpact(buildingId: string | null): void {
@@ -1231,6 +1551,8 @@ export class WorldRenderer {
     rejoicing: boolean;
     fight: boolean;
     beatImpact: boolean;
+    state: CueState;
+    bossIdle: boolean;
   }> {
     if (!this.sim) return [];
     return this.sim.buildings.flatMap((b) => {
@@ -1242,11 +1564,13 @@ export class WorldRenderer {
         {
           id: b.id,
           owner: b.owner,
-          sleep: view.cueSleep,
-          help: view.cueHelp,
+          sleep: view.cueState === 'sleep',
+          help: view.cueState === 'help',
           rejoicing: rejoiceT >= 0 && rejoiceT < 1,
           fight: fightT >= 0 && fightT < 1,
           beatImpact: this.beatImpactBuildingId === b.id,
+          state: view.cueState,
+          bossIdle: b.type === 'boss' && view.cueState === 'idle',
         },
       ];
     });

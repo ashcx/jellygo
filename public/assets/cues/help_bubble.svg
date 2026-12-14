@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns:xlink="http://www.w3.org/1999/xlink" ffdec:objectType="frame" height="59.5" width="94" viewBox="-47 -29.75 94 59.5">
+  <g transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)">
+    <use ffdec:characterId="1642" height="27.75" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="45.0" xlink:href="#sprite0" />
+    </g>
+  <defs>
+    <g id="sprite0">
+      <use ffdec:characterId="1641" height="27.75" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="45.0" xlink:href="#shape0" />
+    </g>
+    <g id="shape0">
+      <path d="M5.05 -6.8 L6.25 -9.25 Q6.45 -10.05 6.1 -11.3 5.45 -12.95 5.45 -14.8 5.45 -20.25 11.25 -24.0 17.0 -27.75 25.2 -27.75 33.4 -27.75 39.25 -24.0 45.0 -20.25 45.0 -14.8 45.0 -9.4 39.25 -5.65 33.4 -1.85 25.2 -1.85 19.15 -1.85 14.45 -3.9 12.35 -4.55 10.2 -3.85 L1.2 -0.3 Q-0.85 0.6 0.55 -1.1 L3.0 -4.05 5.05 -6.8" fill="url(#gradient0)" fill-rule="evenodd" stroke="none" />
+    </g>
+    <radialGradient cx="0" cy="0" gradientTransform="matrix(4.0E-4, -0.021, 0.037, 6.0E-4, 24.9, -15.4)" gradientUnits="userSpaceOnUse" id="gradient0" r="819.2" spreadMethod="pad">
+      <stop offset="0.3803921568627451" stop-color="#ffffff" />
+      <stop offset="1.0" stop-color="#aaaaaa" />
+    </radialGradient>
+    </defs>
+</svg>

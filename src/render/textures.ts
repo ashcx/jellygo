@@ -6,6 +6,9 @@ export interface BuildingAssetSet {
   colorCanvas: HTMLCanvasElement;
   glowCanvas: HTMLCanvasElement;
   shell: Texture;
+  sleepShell: Texture;
+  helpShell: Texture;
+  idleShell: Texture;
   ice: Texture;
   slime: Texture;
 }
@@ -179,11 +182,25 @@ export class AssetRegistry {
     'bonus_badge_speed',
   ];
 
+  private readonly cueNames = [
+    'sleep_z',
+    'help_bubble',
+    'help_text',
+    'boss_bubble',
+    'boss_text',
+    'idle_pupil',
+  ];
+
   public async preloadCore(onProgress?: (done: number, total: number) => void): Promise<void> {
     this.glowTex = createSoftGlowTexture(64);
 
     let done = 0;
-    const total = this.spriteNames.length + this.hatNames.length + Object.keys(FACTION_CSS).length + this.buildingKeys.length;
+    const total =
+      this.spriteNames.length +
+      this.cueNames.length +
+      this.hatNames.length +
+      Object.keys(FACTION_CSS).length +
+      this.buildingKeys.length;
     const report = () => {
       done++;
       onProgress?.(done, total);
@@ -195,6 +212,15 @@ export class AssetRegistry {
       tasks.push(
         loadSvgTexture(`./assets/sprites/${s}.svg`, 3).then((t) => {
           this.sprites.set(s, t);
+          report();
+        }),
+      );
+    }
+
+    for (const c of this.cueNames) {
+      tasks.push(
+        loadSvgTexture(`./assets/cues/${c}.svg`, 3).then((t) => {
+          this.sprites.set(`cue_${c}`, t);
           report();
         }),
       );
@@ -234,13 +260,30 @@ export class AssetRegistry {
           svgToCanvas(`./assets/buildings/${key}_glow.svg`, this.buildingScale),
           loadSvgTexture(`./assets/buildings/${key}_shell.svg`, this.buildingScale),
           hasCustomOverlays
+            ? loadSvgTexture(`./assets/buildings/${key}_sleep_shell.svg`, this.buildingScale)
+            : Promise.resolve<Texture | null>(null),
+          hasCustomOverlays
+            ? loadSvgTexture(`./assets/buildings/${key}_help_shell.svg`, this.buildingScale)
+            : Promise.resolve<Texture | null>(null),
+          loadSvgTexture(`./assets/buildings/${key}_idle_shell.svg`, this.buildingScale),
+          hasCustomOverlays
             ? loadSvgTexture(`./assets/buildings/${key}_ice.svg`, this.buildingScale)
             : Promise.resolve(this.sprites.get('overlay_ice')!),
           hasCustomOverlays
             ? loadSvgTexture(`./assets/buildings/${key}_slime.svg`, this.buildingScale)
             : Promise.resolve(this.sprites.get('overlay_slime')!),
-        ]).then(([colorCanvas, glowCanvas, shell, ice, slime]) => {
-          this.buildings.set(key, { key, colorCanvas, glowCanvas, shell, ice, slime });
+        ]).then(([colorCanvas, glowCanvas, shell, sleepShell, helpShell, idleShell, ice, slime]) => {
+          this.buildings.set(key, {
+            key,
+            colorCanvas,
+            glowCanvas,
+            shell,
+            sleepShell: sleepShell ?? shell,
+            helpShell: helpShell ?? shell,
+            idleShell: idleShell ?? shell,
+            ice,
+            slime,
+          });
           report();
         }),
       );

@@ -23,11 +23,11 @@ async function boot(): Promise<void> {
   const mount = document.getElementById('app');
   if (!mount) throw new Error('#app mount missing');
 
-  // Ensure exact Flash embedded fonts (KomikaDisplay + JellyCalibriBold + JellyCalibriReg) are ready before PixiJS Text rasterization
   await Promise.allSettled([
     document.fonts.load('700 22px "JellyCalibriBold"'),
     document.fonts.load('400 11px "JellyCalibriReg"'),
     document.fonts.load('400 24px "KomikaDisplay"'),
+    document.fonts.load('400 18px "KomikaDisplayTutorial"'),
   ]);
 
   const app = new Application();
@@ -259,7 +259,7 @@ async function boot(): Promise<void> {
     save.setHat(hat);
     hud.setCurrentHat(hat);
     if (sim) {
-      sim.setPlayerHat(tutorial?.isActive() ? '' : hat);
+      sim.setPlayerHat(sim.level.id === 'story' ? '' : hat);
     }
   }
 
@@ -421,7 +421,7 @@ async function boot(): Promise<void> {
       paused = false;
       restartConfirmOpen = false;
       audio.resetLevelAudio();
-      sim = new GameSimulation(lvl, buildingsConfig, playerHat);
+      sim = new GameSimulation(lvl, buildingsConfig, lvl.id === 'story' ? '' : playerHat);
       prevLevelStats = { ...sim.levelStats };
       ai = new AIManager(sim);
       await renderer.attachSimulation(sim);
