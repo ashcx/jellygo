@@ -493,6 +493,7 @@ export class HudController {
     this.victoryBeatUntil = null;
     this.root.classList.remove('jg-beat-lock');
     this.modalBackdrop.classList.add('hidden');
+    this.modalBackdrop.classList.remove('jg-ls-backdrop');
     this.lastRadialKey = '';
     this.lastPowerKey = '';
     this.lastBonusVisualKey = '';
@@ -704,6 +705,7 @@ export class HudController {
     this.achievementsReturn = returnTo;
     this.modalOpen = 'achievements';
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.classList.remove('jg-ls-backdrop');
     const unlocked = new Set(this.save?.state.achievements ?? []);
     const medal = `
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1314,10 +1316,10 @@ export class HudController {
 
   private drawLevelPreview(levelId: string): void {
     this.previewedLevelId = levelId;
-    const canvas = this.modalBackdrop.querySelector<HTMLCanvasElement>('.jg-minimap');
     const infoEl = this.modalBackdrop.querySelector('.jg-ls-info');
     const playBtn = this.modalBackdrop.querySelector<HTMLButtonElement>('[data-act="ls-play"]');
     const polaroid = this.modalBackdrop.querySelector('.jg-ls-polaroid');
+    const img = this.modalBackdrop.querySelector<HTMLImageElement>('.jg-ls-preview-img');
     const level = this.levels.find((l) => l.id === levelId);
     if (!level) return;
     const locked = this.save ? !this.save.isUnlocked(levelId) : false;
@@ -1327,95 +1329,15 @@ export class HudController {
     const tier = level.index <= 30 ? 'Easy' : level.index <= 60 ? 'Normal' : 'Hard';
     if (infoEl) {
       infoEl.textContent = locked
-        ? `Level ${level.index} · ${tier} · Locked`
-        : `Level ${level.index} · ${tier} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} · Best ${best}`;
+        ? `Level ${level.index} \u00b7 ${tier} \u00b7 Locked`
+        : `Level ${level.index} \u00b7 ${tier} \u00b7 ${'\u2605'.repeat(stars)}${'\u2606'.repeat(3 - stars)} \u00b7 Best ${best}`;
     }
     if (playBtn) {
       playBtn.textContent = locked ? `Locked (Lvl ${level.index})` : `Play Lvl ${level.index}`;
       playBtn.disabled = locked;
     }
     polaroid?.classList.toggle('is-locked', locked);
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const W = canvas.width;
-    const H = canvas.height;
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#7ec3ee');
-    grad.addColorStop(0.55, '#3a7bd5');
-    grad.addColorStop(1, '#1d3f7a');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-
-    const xs = level.buildings.map((b) => b.x);
-    const ys = level.buildings.map((b) => b.y);
-    for (const w of level.walls) {
-      xs.push(w.x1, w.x2);
-      ys.push(w.y1, w.y2);
-    }
-    const minX = (xs.length ? Math.min(...xs) : 0) - 46;
-    const maxX = (xs.length ? Math.max(...xs) : 800) + 46;
-    const minY = (ys.length ? Math.min(...ys) : 0) - 46;
-    const maxY = (ys.length ? Math.max(...ys) : 600) + 46;
-    const s = Math.min(W / Math.max(1, maxX - minX), H / Math.max(1, maxY - minY));
-    const ox = (W - (maxX - minX) * s) / 2 - minX * s;
-    const oy = (H - (maxY - minY) * s) / 2 - minY * s;
-    const px = (x: number) => x * s + ox;
-    const py = (y: number) => y * s + oy;
-
-    ctx.fillStyle = 'rgba(46, 125, 50, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(W / 2, H * 0.82, W * 0.42, H * 0.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#4a3673';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(4, 7 * s);
-    for (const w of level.walls) {
-      ctx.beginPath();
-      ctx.moveTo(px(w.x1), py(w.y1));
-      ctx.lineTo(px(w.x2), py(w.y2));
-      ctx.stroke();
-    }
-
-    for (const b of level.buildings) {
-      const cx = px(b.x);
-      const cy = py(b.y);
-      const r = Math.max(17, (b.type === 'boss' ? 26 : b.type === 'fort' ? 17 : b.type === 'lab' ? 15 : 13) * (0.7 + b.scale * 0.45) * 1.5);
-      ctx.fillStyle = locked ? '#6b7280' : FACTION_CSS[b.owner];
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      if (b.type === 'lab') {
-        ctx.moveTo(cx, cy - r);
-        ctx.lineTo(cx + r, cy + r * 0.8);
-        ctx.lineTo(cx - r, cy + r * 0.8);
-        ctx.closePath();
-      } else if (b.type === 'fort') {
-        ctx.rect(cx - r, cy - r * 0.85, r * 2, r * 1.7);
-      } else if (b.type === 'barracks') {
-        ctx.roundRect(cx - r, cy - r * 0.8, r * 2, r * 1.6, r * 0.35);
-      } else {
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      ctx.stroke();
-      if (b.type === 'boss') {
-        ctx.fillStyle = '#ffd200';
-        ctx.beginPath();
-        ctx.arc(cx, cy - r * 0.9, r * 0.28, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    if (locked) {
-      ctx.fillStyle = 'rgba(8, 8, 24, 0.5)';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#ffd200';
-      ctx.font = 'bold 34px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('LOCKED', W / 2, H / 2 + 12);
-    }
+    if (img) img.src = `./assets/previews/${levelId}.jpg`;
   }
 
   private launchLevelFromPicker(levelId: string): void {
@@ -1431,8 +1353,14 @@ export class HudController {
   private syncLsAudioPills(): void {
     const sfx = this.modalBackdrop.querySelector('[data-act="ls-sfx"]');
     const music = this.modalBackdrop.querySelector('[data-act="ls-music"]');
-    if (sfx) sfx.textContent = this.sfxEnabled ? 'Sound on' : 'Sound off';
-    if (music) music.textContent = this.musicEnabled ? 'Music on' : 'Music off';
+    if (sfx) {
+      sfx.textContent = this.sfxEnabled ? 'Sound on' : 'Sound off';
+      sfx.classList.toggle('off', !this.sfxEnabled);
+    }
+    if (music) {
+      music.textContent = this.musicEnabled ? 'Music on' : 'Music off';
+      music.classList.toggle('off', !this.musicEnabled);
+    }
   }
 
   public openLevelsModal(): void {
@@ -1440,6 +1368,7 @@ export class HudController {
     this.resultAnimToken++;
     this.modalOpen = 'levels';
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.classList.add('jg-ls-backdrop');
     this.touchArmedLevelId = null;
 
     const all = this.levels.filter((l) => l.id !== 'story').sort((a, b) => a.index - b.index);
@@ -1458,65 +1387,77 @@ export class HudController {
 
       this.modalBackdrop.innerHTML = `
         <div class="jg-modal jg-ls-page">
-          <div class="jg-ls-head">
-            <h2>Select Level</h2>
-            <span class="jg-total-score">Total Score: ${total}</span>
-            <button class="jg-tab" data-act="ls-sfx">Sound on</button>
-            <button class="jg-tab" data-act="ls-music">Music on</button>
-          </div>
-          <div class="jg-ls-main">
-            <div class="jg-ls-gridwrap">
-              <div class="jg-ls-tier-banner">${tierFor(list[0]?.index ?? 1)} · Levels ${list[0]?.index ?? 1}-${list[list.length - 1]?.index ?? 15}</div>
-              <div class="jg-level-grid jg-ls-grid">
-                ${list
-                  .map((l) => {
-                    const locked = this.save ? !this.save.isUnlocked(l.id) : false;
-                    const skipped = this.save?.isSkipped(l.id) ?? false;
-                    const stars = skipped ? 0 : this.bestStarsFor(l.id);
-                    const starHtml =
-                      stars > 0
-                        ? `<span class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span>`
-                        : skipped
-                          ? '<span class="tag">SKIPPED</span>'
-                          : locked
-                            ? '<span class="tag lock-tag">LOCKED</span>'
-                            : '<span class="stars dim">☆☆☆</span>';
-                    const cur = l.id === marker ? 'current' : '';
-                    const flag = l.id === marker ? '<span class="jg-ls-flag" title="Current level">⚑</span>' : '';
-                    return `
-                      <button class="jg-lvl-card jg-ls-tile ${cur} ${locked ? 'locked' : ''} ${skipped ? 'skipped' : ''} ${this.touchArmedLevelId === l.id ? 'armed' : ''}" data-lid="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
-                        ${flag}
-                        <span class="num">${l.index}</span>
-                        ${starHtml}
-                        <span class="jg-ls-tier-badge">${tierFor(l.index)}</span>
-                      </button>
-                    `;
-                  })
-                  .join('')}
-              </div>
-              <div class="jg-ach-foot">
-                <button class="jg-tab" data-act="ls-prev" ${this.levelsPage === 0 ? 'disabled' : ''}>‹</button>
-                ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot ${i === this.levelsPage ? 'active' : ''}" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
-                <button class="jg-tab" data-act="ls-next" ${this.levelsPage === LEVEL_PAGES - 1 ? 'disabled' : ''}>›</button>
-              </div>
+          <header class="jg-ls-sky">
+            <div class="jg-ls-logo" aria-hidden="true"><span class="lg-jelly">Jelly</span><span class="lg-go">Go!</span></div>
+            <div class="jg-ls-sky-tabs">
+              <button class="jg-ls-tab jg-ls-tab-sound" data-act="ls-sfx">Sound on</button>
+              <button class="jg-ls-tab jg-ls-tab-music" data-act="ls-music">Music on</button>
             </div>
-            <aside class="jg-ls-side">
-              <button class="jg-ls-polaroid" data-act="ls-polaroid" title="Play previewed level">
-                <canvas class="jg-minimap" width="560" height="420"></canvas>
-              </button>
-              <div class="jg-ls-info">Level ${markerNum || 1}</div>
-              <div class="jg-ls-side-btns">
-                <button class="jg-tab" data-act="ls-achievements" title="Achievements">Achievements</button>
-                <button class="jg-tab jg-ls-hats-btn" data-act="ls-hats" title="Choose Hat">
-                  Hats${newHats ? '<span class="jg-badge-dot jg-badge-inline"></span>' : ''}
-                </button>
+          </header>
+          <div class="jg-ls-board">
+            <div class="jg-ls-board-head">
+              <span class="jg-ls-title-pill">Select Level</span>
+              <span class="jg-ls-score-pill">Total score <strong>${total}</strong></span>
+            </div>
+            <div class="jg-ls-main">
+              <div class="jg-ls-gridwrap">
+                <div class="jg-level-grid jg-ls-grid">
+                  ${list
+                    .map((l) => {
+                      const locked = this.save ? !this.save.isUnlocked(l.id) : false;
+                      const skipped = this.save?.isSkipped(l.id) ?? false;
+                      const stars = skipped ? 0 : this.bestStarsFor(l.id);
+                      const starHtml =
+                        stars > 0
+                          ? `<span class="stars">${'\u2605'.repeat(stars)}${'\u2606'.repeat(3 - stars)}</span>`
+                          : skipped
+                            ? '<span class="tag">SKIPPED</span>'
+                            : locked
+                              ? '<span class="tag lock-tag">LOCKED</span>'
+                              : '<span class="stars dim">\u2606\u2606\u2606</span>';
+                      const cur = l.id === marker ? 'current' : '';
+                      const flag = l.id === marker ? '<span class="jg-ls-flag" title="Current level">\u2691</span>' : '';
+                      return `
+                        <button class="jg-lvl-card jg-ls-tile ${cur} ${locked ? 'locked' : ''} ${skipped ? 'skipped' : ''} ${this.touchArmedLevelId === l.id ? 'armed' : ''}" data-lid="${l.id}" ${locked ? 'aria-disabled="true"' : ''}>
+                          ${flag}
+                          <span class="num">${l.index}</span>
+                          ${starHtml}
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>
+                <div class="jg-ls-dots">
+                  ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot ${i === this.levelsPage ? 'active' : ''}" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
+                </div>
+                <div class="jg-ls-pager">
+                  <button class="jg-ls-arrow" data-act="ls-prev" ${this.levelsPage === 0 ? 'disabled' : ''} aria-label="Previous page">\u2039</button>
+                  <span class="jg-ls-tier-pill">${tierFor(list[0]?.index ?? 1)}</span>
+                  <button class="jg-ls-arrow" data-act="ls-next" ${this.levelsPage === LEVEL_PAGES - 1 ? 'disabled' : ''} aria-label="Next page">&gt;</button>
+                </div>
               </div>
-            </aside>
+              <aside class="jg-ls-side">
+                <button class="jg-ls-polaroid" data-act="ls-polaroid" title="Play previewed level">
+                  <span class="jg-ls-photo-back"></span>
+                  <span class="jg-ls-photo-main">
+                    <img class="jg-ls-preview-img" src="./assets/previews/${marker}.jpg" alt="Level preview" />
+                    <span class="jg-ls-lock-badge">LOCKED</span>
+                  </span>
+                </button>
+                <div class="jg-ls-info">Level ${markerNum || 1}</div>
+                <div class="jg-ls-side-btns">
+                  <button class="jg-ls-chunky jg-ls-chunky-trophy" data-act="ls-achievements" title="Achievements"><span class="jg-ls-trophy">\u2605</span> Achievements</button>
+                  <button class="jg-ls-chunky jg-ls-chunky-hats jg-ls-hats-btn" data-act="ls-hats" title="Choose Hat">
+                    <img src="./assets/hats/gentleman.svg" alt="" /> Hats${newHats ? '<span class="jg-ls-new">new</span>' : ''}
+                  </button>
+                </div>
+              </aside>
+            </div>
           </div>
-          <div class="jg-ls-grassbar">
+          <footer class="jg-ls-grassbar">
             <button class="jg-ls-menu" data-act="ls-menu">Menu</button>
             <button class="jg-ls-play" data-act="ls-play">Play</button>
-          </div>
+          </footer>
         </div>
       `;
       this.syncLsAudioPills();
@@ -1637,6 +1578,7 @@ export class HudController {
     if (returnToVictory) this.hatsReturnToLevels = false;
     this.modalOpen = 'hats';
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.classList.remove('jg-ls-backdrop');
     if (this.save?.state.newHats) this.save.setNewHats(false);
 
     let featuredIdx = Math.max(0, HAT_LIST.findIndex((h) => h.id === this.currentHat));
@@ -1725,6 +1667,7 @@ export class HudController {
     if (this.victoryBeatUntil !== null) return;
     this.modalOpen = 'pause';
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.classList.remove('jg-ls-backdrop');
     const canSkip = Boolean(this.save?.canSkip(this.sim.level.id));
     const nextIdx = this.sim.level.index + 1;
     const hasNext = nextIdx <= 75 && this.sim.level.id !== 'story';
@@ -1840,6 +1783,7 @@ export class HudController {
     this.hideToast();
     this.modalOpen = 'ending';
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.classList.remove('jg-ls-backdrop');
     this.modalBackdrop.innerHTML = `
       <div class="jg-endscreen-splash" data-act="endscreen-advance">
         <div class="jg-endscreen-banner">Victory!</div>
@@ -1929,6 +1873,7 @@ export class HudController {
     const isFinale = victory && (this.sim.level.id === 'l45' || this.sim.level.id === 'l75');
     this.modalOpen = victory ? 'victory' : 'defeat';
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.classList.remove('jg-ls-backdrop');
 
     const mins = Math.floor(snap.elapsedTime / 60);
     const secs = Math.floor(snap.elapsedTime % 60);
@@ -2098,6 +2043,7 @@ export class HudController {
   public closeModal(): void {
     this.modalOpen = 'none';
     this.modalBackdrop.classList.add('hidden');
+    this.modalBackdrop.classList.remove('jg-ls-backdrop');
     if (this.paused) {
       this.cb.onTogglePause();
     }
