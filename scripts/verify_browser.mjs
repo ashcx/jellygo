@@ -1822,7 +1822,7 @@ async function main() {
         l1: card('l1')?.className ?? '',
         l2: card('l2')?.className ?? '',
         l3: card('l3')?.className ?? '',
-        total: document.querySelector('.jg-total-score').textContent,
+        total: document.querySelector('.jg-ls-score-pill').textContent,
         errBefore: window.__jellygo.getAudio().playCounts['button_error'] ?? 0,
       };
     })()`);
@@ -1849,34 +1849,27 @@ async function main() {
     })()`);
     await client.eval(`document.querySelector('.jg-level-pill').click()`);
     await sleep(150);
-    const s4lsTotal = await client.eval(`document.querySelector('.jg-total-score').textContent`);
+    const s4lsTotal = await client.eval(`document.querySelector('.jg-ls-score-pill').textContent`);
     assert(s4lsTotal.includes('181'), `S4-T5 total score wrong: ${s4lsTotal}`);
     await client.eval(`document.querySelector('[data-act="ls-page"][data-page="4"]').click()`);
     await sleep(150);
-    const s4lsPage5 = await client.eval(`(() => {
+    const s4lsPage5 = await client.eval(`(async () => {
       const card = (id) => document.querySelector('.jg-lvl-card[data-lid="' + id + '"]');
       const l75 = card('l75');
       l75.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
-      const canvas = document.querySelector('.jg-minimap');
-      const ctx = canvas.getContext('2d');
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      let bossPixels = 0;
-      for (let y = 0; y < canvas.height / 2; y++) {
-        for (let x = canvas.width / 2; x < canvas.width; x++) {
-          const i = (y * canvas.width + x) * 4;
-          if (img[i] < 12 && img[i + 1] < 12 && img[i + 2] < 12) bossPixels++;
-        }
-      }
+      const pimg = document.querySelector('.jg-ls-preview-img');
+      for (let w = 0; w < 30 && !(pimg && pimg.complete && pimg.naturalWidth > 0); w++) await new Promise((r) => setTimeout(r, 100));
       return {
         l75Class: l75.className,
         count: document.querySelectorAll('.jg-lvl-card').length,
         previewLabel: document.querySelector('.jg-ls-info').textContent,
-        bossPixels,
+        previewSrc: pimg ? pimg.getAttribute('src') : null,
+        previewLoaded: Boolean(pimg && pimg.complete && pimg.naturalWidth > 0),
       };
     })()`);
-    assert(s4lsPage5.count === 15 && !s4lsPage5.l75Class.includes('locked') && s4lsPage5.previewLabel.includes('Level 75') && s4lsPage5.bossPixels > 10,
+    assert(s4lsPage5.count === 15 && !s4lsPage5.l75Class.includes('locked') && s4lsPage5.previewLabel.includes('Level 75') && s4lsPage5.previewLoaded && s4lsPage5.previewSrc.endsWith('previews/l75.jpg'),
       `S4-T5 sandbox-on l75/preview wrong: ${JSON.stringify(s4lsPage5)}`);
-    console.log('✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 preview has boss dot top-right:', s4lsPage5);
+    console.log('✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 preview loads real preview jpg:', s4lsPage5);
     await client.screenshot(path.join(SHOT_DIR, 'levelselect.png'));
     await client.setViewport(852, 393, true);
     await sleep(200);
