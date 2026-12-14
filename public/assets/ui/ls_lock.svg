@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns:xlink="http://www.w3.org/1999/xlink" ffdec:objectType="frame" height="48.95" width="34.1" viewBox="-17.05 -24.5 34.1 48.95">
+  <g transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)">
+    <use ffdec:characterId="285" height="44.95" id="lock_mc" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="30.1" xlink:href="#sprite6" />
+    </g>
+  <defs>
+    <g id="sprite6">
+      <use ffdec:characterId="284" height="44.95" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="30.1" xlink:href="#shape27" />
+    </g>
+    <g id="shape27">
+      <path d="M2.8 3.6 Q1.7 2.45 0.15 2.45 -1.4 2.45 -2.55 3.6 -3.65 4.7 -3.65 6.3 -3.65 7.85 -2.55 8.95 L-1.65 9.65 -2.45 16.1 2.75 16.1 1.9 9.65 2.8 8.95 Q3.95 7.85 3.95 6.3 3.95 4.7 2.8 3.6 M11.3 -3.75 Q15.05 -3.75 15.05 0.0 L15.05 18.7 Q15.05 22.45 11.3 22.45 L-11.3 22.45 Q-15.05 22.45 -15.05 18.7 L-15.05 0.0 Q-15.05 -3.75 -11.3 -3.75 L11.3 -3.75 M5.2 -16.1 Q3.05 -18.25 0.0 -18.25 -3.05 -18.25 -5.25 -16.1 -7.2 -14.15 -7.4 -11.45 L-7.4 -4.3 -11.65 -4.3 -11.65 -11.45 Q-11.45 -15.9 -8.25 -19.1 -4.85 -22.5 0.0 -22.5 4.8 -22.5 8.2 -19.1 11.45 -15.9 11.65 -11.45 L11.65 -4.3 7.4 -4.3 7.4 -11.45 Q7.2 -14.15 5.2 -16.1" fill="#ffffff" fill-opacity="0.5019608" fill-rule="evenodd" stroke="none" />
+    </g>
+    </defs>
+</svg>

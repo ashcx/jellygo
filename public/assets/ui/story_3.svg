@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns:xlink="http://www.w3.org/1999/xlink" ffdec:objectType="frame" height="564.5" width="752.2" viewBox="23.95 18.75 752.2 564.5">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns:xlink="http://www.w3.org/1999/xlink" ffdec:objectType="frame" height="564.5" width="752.2" viewBox="0 0 752.2 564.5">
   <g transform="matrix(1.0, 0.0, 0.0, 1.0, -23.95, -18.75)">
     <use ffdec:characterId="2209" height="270.0" transform="matrix(1.0, 0.0, 0.0, 1.0, 25.55, 18.75)" width="360.0" xlink:href="#sprite0" />
     <use ffdec:characterId="2212" height="270.0" transform="matrix(1.0, 0.0, 0.0, 1.0, 416.1, 18.75)" width="360.0" xlink:href="#sprite1" />
