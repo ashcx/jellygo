@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SWF_PATH = ROOT / "original_flash_game" / "JellyGo_original.swf"
 FFDEC_JAR = Path("/home/user/.local/tools/ffdec/ffdec.jar")
 JAVA_BIN = Path("/home/user/.local/tools/jre21/bin/java")
-DECOMP = ROOT / "decompiled"
+DECOMP = (
+    ROOT / "decompiled"
+    if (ROOT / "decompiled").exists()
+    else ROOT.parent / "jellygo" / "decompiled"
+)
 SVG_SRC = DECOMP / "sprites_svg"
 SND_SRC = DECOMP / "sounds"
 FONT_SRC = DECOMP / "fonts"
@@ -1414,6 +1418,130 @@ def prepare_pwa_icons() -> None:
         print(f"Prepared PWA icons in {icon_dir}")
 
 
+def _extract_svg_elements(
+    src_rel: str,
+    mode: str,
+    indices: list[int],
+    out_path: Path,
+    pad: float = 1.5,
+) -> None:
+    """Extract selected vector children from a Flash sprite SVG with tight viewBox."""
+    root = ET.parse(SVG_SRC / src_rel).getroot()
+    defs = {
+        el.attrib["id"]: el
+        for el in root.findall(f".//{{{SVG_NS}}}defs/*")
+        if "id" in el.attrib
+    }
+    g0 = root.find(f"{{{SVG_NS}}}g")
+    if g0 is None:
+        raise RuntimeError(f"Missing root <g> in {src_rel}")
+
+    if mode == "whole":
+        if len(indices) == 1 and len(g0) == 1:
+            g0[0].attrib["transform"] = "matrix(1,0,0,1,0,0)"
+    else:
+        parent_el = g0
+        if mode in ("text_mc", "actions_mc"):
+            holder = next((c for c in g0 if c.attrib.get("id") == mode), None)
+            if holder is None:
+                raise RuntimeError(f"Missing {mode} in {src_rel}")
+            parent_el = defs[holder.attrib[XL_HREF][1:]]
+        picked = [copy.deepcopy(parent_el[i]) for i in indices]
+        for ch in list(g0):
+            g0.remove(ch)
+        for el in picked:
+            if len(picked) == 1 and mode != "whole":
+                el.attrib["transform"] = "matrix(1,0,0,1,0,0)"
+            g0.append(el)
+
+    prune_unused_defs(root)
+    vx, vy, vw, vh = get_bbox(g0, defs)
+    set_svg_viewport(root, vx - pad, vy - pad, vw + pad * 2, vh + pad * 2)
+    write_svg(root, out_path)
+
+
+def prepare_tutorial_insets() -> None:
+    """Extract pure Flash vector tutorial cards, polaroids, pills, and Good badge."""
+    tut_dir = PUB / "tutorial"
+    specs: list[tuple[str, str, str, list[int]]] = [
+        (
+            "good_badge.svg",
+            "DefineSprite_608_Jelly_fla.Good_anim_389__-1M._-B-/20.svg",
+            "whole",
+            [0],
+        ),
+        (
+            "l3_upgrades_banner.svg",
+            "DefineSprite_764_Jelly_fla.UpgradeEvolution_anim_436__-1M._-Kj/15.svg",
+            "whole",
+            [0],
+        ),
+        (
+            "l3_polaroids.svg",
+            "DefineSprite_779_Jelly_fla.Tutorial2_mc_423__-1M._-Et/15.svg",
+            "text_mc",
+            [1],
+        ),
+        (
+            "l3_price_pill.svg",
+            "DefineSprite_779_Jelly_fla.Tutorial2_mc_423__-1M._-Et/15.svg",
+            "actions_mc",
+            [2],
+        ),
+        (
+            "l3_production_pill.svg",
+            "DefineSprite_713_Jelly_fla.Tutorial_production_mc_434__-1M._-AG/20.svg",
+            "whole",
+            [],
+        ),
+        (
+            "l5_strong_defense_card.svg",
+            "DefineSprite_848_Jelly_fla.fort_textes_anim_mc_460__-1M._-19/75.svg",
+            "g0",
+            [3],
+        ),
+        (
+            "l5_fort_pills.svg",
+            "DefineSprite_848_Jelly_fla.fort_textes_anim_mc_460__-1M._-19/75.svg",
+            "g0",
+            [0, 1, 2],
+        ),
+        (
+            "l5_range_pill.svg",
+            "DefineSprite_851_Jelly_fla.Tutorial3_mc_454__-1M._-NB/15.svg",
+            "actions_mc",
+            [1],
+        ),
+        (
+            "l5_polaroids.svg",
+            "DefineSprite_851_Jelly_fla.Tutorial3_mc_454__-1M._-NB/15.svg",
+            "text_mc",
+            [1],
+        ),
+        (
+            "l8_polaroids.svg",
+            "DefineSprite_955_Jelly_fla.Tutorial4_mc_478__-1M._-K3/15.svg",
+            "text_mc",
+            [11],
+        ),
+        (
+            "l8_weapons.svg",
+            "DefineSprite_955_Jelly_fla.Tutorial4_mc_478__-1M._-K3/15.svg",
+            "text_mc",
+            [2, 3, 4, 5, 6, 7, 8, 9, 10],
+        ),
+        (
+            "l10_polaroids.svg",
+            "DefineSprite_1085_Jelly_fla.BuildingsPic_anim_549__-1M._-B3/51.svg",
+            "whole",
+            [],
+        ),
+    ]
+    for name, src_rel, mode, indices in specs:
+        _extract_svg_elements(src_rel, mode, indices, tut_dir / name)
+    print(f"Prepared {len(specs)} Flash vector tutorial insets in {tut_dir}")
+
+
 def main() -> None:
     levels = json.loads((DATA_DIR / "levels.json").read_text(encoding="utf-8"))
     prepare_fonts()
@@ -1423,6 +1551,7 @@ def main() -> None:
     prepare_hats()
     prepare_sprites_and_icons()
     prepare_ui_assets()
+    prepare_tutorial_insets()
     prepare_sounds()
     prepare_pwa_icons()
 

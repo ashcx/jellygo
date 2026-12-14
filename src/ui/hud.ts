@@ -1,5 +1,5 @@
 import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById } from '../game/achievements';
-import type { GameSimulation } from '../game/simulation';
+import { FORT_RANGE, type GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
   FACTION_CSS,
@@ -35,6 +35,8 @@ export interface HudCallbacks {
   onScrollSound?: (direction: 'left' | 'right') => void;
   onSkipTutorial?: () => void;
   getTutorialTransformTarget?: (buildingId: string) => 'barracks' | 'fort' | 'lab' | null;
+  shouldGlowTutorialUpgrade?: (b: BuildingEntity) => boolean;
+  getTutorialLockedInfoTarget?: () => BuildingEntity | null;
   onDomGesture?: () => void;
   onTitlePlay?: () => void;
   onReturnToTitle?: () => void;
@@ -179,12 +181,22 @@ export class HudController {
   private tutorialStripEl!: HTMLElement;
   private tutorialPhotoEl!: HTMLElement;
   private tutorialTextEl!: HTMLElement;
+  private tutorialWeaponsEl!: HTMLElement;
   private tutorialProfEl!: HTMLImageElement;
   private tutorialBubbleEl!: HTMLElement;
+  private tutorialInsetEl!: HTMLElement;
+  private tutorialGoodEl!: HTMLElement;
   private tutorialHighlightEl!: HTMLElement;
   private tutorialSkipEl!: HTMLButtonElement;
   private profSwapTimer: number | null = null;
   private profRestoreTimer: number | null = null;
+  private goodHideTimer: number | null = null;
+  private lastTutActualH = 0;
+  private lastTutInsetKey = '';
+  private lastTooltipViewport = '';
+  private showingLockedInfo = false;
+  private goodAnchorCx = 0;
+  private goodAnchorBottom = 0;
   private titleEl!: HTMLElement;
   private creditsEl!: HTMLElement;
   private titleSfxBtn!: HTMLButtonElement;
@@ -301,10 +313,17 @@ export class HudController {
       <div class="jg-radial-layer"></div>
       <div class="jg-tooltip hidden"></div>
       <div class="jg-tutorial-highlight hidden"></div>
+      <div class="jg-tutorial-inset hidden" aria-hidden="true"></div>
       <div class="jg-tutorial-bubble hidden"></div>
+      <div class="jg-tutorial-good hidden" aria-hidden="true">
+        <img src="./assets/tutorial/good_badge.svg" alt="Good!" />
+      </div>
       <div class="jg-tutorial-strip hidden">
         <div class="jg-tut-photo hidden" aria-hidden="true"></div>
-        <span class="jg-tutorial-text"></span>
+        <div class="jg-tutorial-body">
+          <span class="jg-tutorial-text"></span>
+          <div class="jg-tut-weapons-row hidden" aria-hidden="true"></div>
+        </div>
         <img class="jg-tutorial-professor" src="./assets/tutorial/professor-1.png" alt="" />
       </div>
       <button class="jg-tutorial-skip hidden">Skip Tutorial</button>
@@ -385,8 +404,11 @@ export class HudController {
     this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.png')";
     this.tutorialPhotoEl = this.root.querySelector('.jg-tut-photo')!;
     this.tutorialTextEl = this.root.querySelector('.jg-tutorial-text')!;
+    this.tutorialWeaponsEl = this.root.querySelector('.jg-tut-weapons-row')!;
     this.tutorialProfEl = this.root.querySelector('.jg-tutorial-professor') as HTMLImageElement;
     this.tutorialBubbleEl = this.root.querySelector('.jg-tutorial-bubble')!;
+    this.tutorialInsetEl = this.root.querySelector('.jg-tutorial-inset')!;
+    this.tutorialGoodEl = this.root.querySelector('.jg-tutorial-good')!;
     this.tutorialHighlightEl = this.root.querySelector('.jg-tutorial-highlight')!;
     this.tutorialSkipEl = this.root.querySelector('.jg-tutorial-skip') as HTMLButtonElement;
     this.tutorialSkipEl.addEventListener('click', (e) => {
@@ -853,54 +875,56 @@ export class HudController {
   private renderTutorialPhoto(levelId: string): void {
     if (levelId === this.lastTutPhotoLevel) return;
     this.lastTutPhotoLevel = levelId;
-    const cards: Record<string, { figs: string; caption: string; pills: string[] }> = {
-      l1: {
-        figs: `<img src="./assets/sprites/icon_barracks.svg" alt="" /><span class="jg-tut-arrow">→</span><img src="./assets/sprites/jelly_bubble.svg" style="background:radial-gradient(circle at 35% 30%,#7ae8ff,#0077ff 68%,#0044aa);border-radius:50%;" alt="" />`,
-        caption: 'Send Jellies',
-        pills: ['50% Click', '100% Double-Click'],
-      },
-      l3: {
-        figs: `<img src="./assets/sprites/icon_barracks.svg" alt="" /><img src="./assets/sprites/upgrade_arrow.svg" alt="" /><img src="./assets/sprites/icon_upgrade.svg" alt="" />`,
-        caption: 'Upgrades Lv 1-5',
-        pills: ['+Capacity', '+Production'],
-      },
-      l5: {
-        figs: `<img src="./assets/sprites/icon_fort.svg" alt="" />`,
-        caption: 'Strong Defense',
-        pills: ['No Production', 'Low Speed', 'Auto Range'],
-      },
-      l8: {
-        figs: `<img src="./assets/sprites/icon_lab.svg" alt="" /><img src="./assets/sprites/icon_freeze.svg" alt="" /><img src="./assets/sprites/icon_infect.svg" alt="" /><img src="./assets/sprites/icon_capture.svg" alt="" />`,
-        caption: 'Lab Weapons',
-        pills: ['Freeze 25', 'Infect 30', 'Capture 50'],
-      },
-      l10: {
-        figs: `<img src="./assets/sprites/icon_barracks.svg" alt="" /><img src="./assets/sprites/icon_fort.svg" alt="" /><img src="./assets/sprites/icon_lab.svg" alt="" />`,
-        caption: 'Transform House',
-        pills: ['Barracks', 'Fort', 'Lab'],
-      },
+    const polaroids: Record<string, { src: string; wide?: boolean; alt: string }> = {
+      l3: { src: './assets/tutorial/l3_polaroids.svg', alt: 'Barracks evolution' },
+      l5: { src: './assets/tutorial/l5_polaroids.svg', alt: 'Fort defense' },
+      l8: { src: './assets/tutorial/l8_polaroids.svg', alt: 'Lab building' },
+      l10: { src: './assets/tutorial/l10_polaroids.svg', wide: true, alt: 'Barracks, Fort, Lab' },
     };
-    const spec = cards[levelId];
+    const spec = polaroids[levelId];
     if (!spec) {
       this.tutorialPhotoEl.classList.add('hidden');
       this.tutorialPhotoEl.innerHTML = '';
-      return;
+    } else {
+      const cls = spec.wide ? 'jg-tut-polaroid jg-tut-polaroid-wide' : 'jg-tut-polaroid';
+      this.tutorialPhotoEl.innerHTML = `<img class="${cls}" src="${spec.src}" alt="${spec.alt}" />`;
+      this.tutorialPhotoEl.classList.remove('hidden');
     }
-    this.tutorialPhotoEl.innerHTML = `
-      <div class="jg-tut-photo-figs">${spec.figs}</div>
-      <span class="jg-tut-photo-cap">${spec.caption}</span>
-      <div class="jg-tut-pills">${spec.pills.map((p) => `<span class="jg-tut-pill">${p}</span>`).join('')}</div>
-    `;
-    this.tutorialPhotoEl.classList.remove('hidden');
+
+    if (levelId === 'l8') {
+      this.tutorialWeaponsEl.innerHTML =
+        '<img src="./assets/tutorial/l8_weapons.svg" alt="Freeze, Capture, Infect" />';
+      this.tutorialWeaponsEl.classList.remove('hidden');
+    } else {
+      this.tutorialWeaponsEl.classList.add('hidden');
+      this.tutorialWeaponsEl.innerHTML = '';
+    }
   }
 
-  public showTutorialStrip(text: string | null): void {
+  private syncTutorialStripHeight(): void {
+    if (this.tutorialStripEl.classList.contains('hidden')) {
+      if (this.lastTutActualH !== 0) {
+        this.lastTutActualH = 0;
+        this.root.style.removeProperty('--jg-tut-actual-h');
+      }
+      return;
+    }
+    const h = Math.ceil(this.tutorialStripEl.getBoundingClientRect().height);
+    if (h > 0 && h !== this.lastTutActualH) {
+      this.lastTutActualH = h;
+      this.root.style.setProperty('--jg-tut-actual-h', `${h}px`);
+    }
+  }
+
+  public showTutorialStrip(text: string | null, hideSkip = false): void {
     this.root.classList.add('tutorial-active');
-    this.tutorialSkipEl.classList.remove('hidden');
+    this.tutorialSkipEl.classList.toggle('hidden', hideSkip);
     if (text === null) {
       this.root.classList.remove('tutorial-strip-active');
       this.tutorialStripEl.classList.add('hidden');
       this.tutorialPhotoEl.classList.add('hidden');
+      this.tutorialWeaponsEl.classList.add('hidden');
+      this.syncTutorialStripHeight();
       this.stopProfSwap();
       return;
     }
@@ -908,18 +932,217 @@ export class HudController {
     this.tutorialStripEl.classList.remove('hidden');
     this.renderTutorialPhoto(this.sim?.level.id ?? '');
     if (this.tutorialTextEl.textContent !== text) this.tutorialTextEl.textContent = text;
+    this.syncTutorialStripHeight();
     this.startProfSwap();
   }
 
-  public hideTutorial(): void {
+  public showTutorialGood(target: BuildingEntity | null, durationMs = 900): void {
+    if (this.goodHideTimer !== null) {
+      window.clearTimeout(this.goodHideTimer);
+      this.goodHideTimer = null;
+    }
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
+    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
+    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
+    let cx = vw / 2;
+    let bottomY = topSafe + 48;
+    if (target) {
+      const sc = this.renderer.worldToScreen(target.x, target.y);
+      const ringSize = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, target.baseScale) * 96));
+      cx = Math.max(82, Math.min(vw - 82, sc.x));
+      bottomY = Math.max(topSafe + 38, Math.min(stripTop - 10, sc.y - ringSize / 2 - 8));
+    }
+    this.goodAnchorCx = cx;
+    this.goodAnchorBottom = bottomY;
+    this.tutorialGoodEl.style.left = `${cx}px`;
+    this.tutorialGoodEl.style.top = `${bottomY}px`;
+    this.tutorialGoodEl.classList.remove('hidden');
+    this.avoidGoodBubbleOverlap();
+    this.goodHideTimer = window.setTimeout(() => {
+      this.goodHideTimer = null;
+      this.tutorialGoodEl.classList.add('hidden');
+    }, durationMs);
+  }
+
+  private avoidGoodBubbleOverlap(): void {
+    if (this.tutorialGoodEl.classList.contains('hidden')) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
+    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
+    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
+    const gr = this.tutorialGoodEl.getBoundingClientRect();
+    const gw = Math.max(120, gr.width || 140);
+    const gh = Math.max(36, gr.height || 44);
+    const prefCx = this.goodAnchorCx || vw / 2;
+    const prefBottom = this.goodAnchorBottom || topSafe + gh + 6;
+
+    const blockers: Array<{ left: number; top: number; right: number; bottom: number }> = [];
+    if (!this.tutorialBubbleEl.classList.contains('hidden')) {
+      const br = this.tutorialBubbleEl.getBoundingClientRect();
+      if (br.width > 0) blockers.push({ left: br.left - 6, top: br.top - 6, right: br.right + 6, bottom: br.bottom + 6 });
+    }
+    this.tutorialInsetEl.querySelectorAll<HTMLElement>('.jg-tut-inset-item').forEach((it) => {
+      const ir = it.getBoundingClientRect();
+      if (ir.width > 0) blockers.push({ left: ir.left - 4, top: ir.top - 4, right: ir.right + 4, bottom: ir.bottom + 4 });
+    });
+
+    const hitsBlocker = (cx: number, bottomY: number): boolean => {
+      const l = cx - gw * 0.5;
+      const r = cx + gw * 0.5;
+      const t = bottomY - gh;
+      return blockers.some(
+        (b) => Math.max(0, Math.min(r, b.right) - Math.max(l, b.left)) > 0 && Math.max(0, Math.min(bottomY, b.bottom) - Math.max(t, b.top)) > 0,
+      );
+    };
+
+    const candidates: Array<{ cx: number; bottomY: number }> = [{ cx: prefCx, bottomY: prefBottom }];
+    if (!this.tutorialBubbleEl.classList.contains('hidden')) {
+      const br = this.tutorialBubbleEl.getBoundingClientRect();
+      candidates.push({ cx: Math.max(82, Math.min(vw - 82, prefCx)), bottomY: br.top - 8 });
+      candidates.push({ cx: Math.max(82, Math.min(vw - 82, br.right + gw * 0.5 + 10)), bottomY: br.bottom });
+      candidates.push({ cx: Math.max(82, Math.min(vw - 82, br.left - gw * 0.5 - 10)), bottomY: br.bottom });
+    }
+    candidates.push({ cx: vw * 0.5, bottomY: topSafe + gh + 4 });
+
+    for (const c of candidates) {
+      if (c.bottomY - gh >= topSafe && c.bottomY <= stripTop - 8 && !hitsBlocker(c.cx, c.bottomY)) {
+        this.tutorialGoodEl.style.left = `${c.cx}px`;
+        this.tutorialGoodEl.style.top = `${c.bottomY}px`;
+        return;
+      }
+    }
+    this.tutorialGoodEl.style.left = `${prefCx}px`;
+    this.tutorialGoodEl.style.top = `${prefBottom}px`;
+  }
+
+  public hideTutorial(keepGood = false): void {
     this.root.classList.remove('tutorial-active', 'tutorial-strip-active');
     this.tutorialStripEl.classList.add('hidden');
     this.tutorialPhotoEl.classList.add('hidden');
+    this.tutorialWeaponsEl.classList.add('hidden');
+    this.tutorialWeaponsEl.innerHTML = '';
     this.lastTutPhotoLevel = '';
+    this.lastTutInsetKey = '';
+    this.tutorialInsetEl.classList.add('hidden');
+    this.tutorialInsetEl.innerHTML = '';
+    this.tutorialBubbleEl.textContent = '';
     this.tutorialBubbleEl.classList.add('hidden');
     this.tutorialHighlightEl.classList.add('hidden');
     this.tutorialSkipEl.classList.add('hidden');
+    this.lastTutActualH = 0;
+    this.root.style.removeProperty('--jg-tut-actual-h');
+    if (!keepGood) {
+      if (this.goodHideTimer !== null) {
+        window.clearTimeout(this.goodHideTimer);
+        this.goodHideTimer = null;
+      }
+      this.tutorialGoodEl.classList.add('hidden');
+    }
     this.stopProfSwap();
+  }
+
+  public setTutorialInset(insetId: string | null, target: BuildingEntity | null): void {
+    const el = this.tutorialInsetEl;
+    if (!insetId || !target || !this.sim) {
+      if (this.lastTutInsetKey !== '') {
+        this.lastTutInsetKey = '';
+        el.innerHTML = '';
+        el.classList.add('hidden');
+      }
+      return;
+    }
+    this.syncRadialMenu();
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const ws = this.renderer.worldScale;
+    const sc = this.renderer.worldToScreen(target.x, target.y);
+    const tipVisible = !this.tooltipEl.classList.contains('hidden');
+    const tipRect = tipVisible ? this.tooltipEl.getBoundingClientRect() : null;
+    const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
+    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
+    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
+    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const radBtn = this.radialContainer.querySelector<HTMLElement>('.jg-radial-btn[data-action-id="upgrade"]');
+    const radRect = radBtn ? radBtn.getBoundingClientRect() : null;
+
+    const key = `${insetId}|${vw}x${vh}|${Math.round(sc.x)},${Math.round(sc.y)}|${Math.round(stripTop)}|${tipRect ? `${Math.round(tipRect.left)},${Math.round(tipRect.top)}` : 'n'}|${radRect ? `${Math.round(radRect.left)},${Math.round(radRect.top)}` : 'n'}`;
+    if (key === this.lastTutInsetKey) return;
+    this.lastTutInsetKey = key;
+
+    const clampItem = (left: number, top: number, w: number, h: number) => ({
+      left: Math.max(8, Math.min(vw - 8 - w, left)),
+      top: Math.max(topSafe, Math.min(stripTop - 8 - h, top)),
+      w,
+      h,
+    });
+
+    const items: Array<{ src: string; left: number; top: number; w: number; h: number }> = [];
+    const uiK = Math.max(0.62, Math.min(1.05, ws));
+
+    if (insetId === 'l3-price' || insetId === 'l3-upgrades') {
+      const pw = Math.round(92 * uiK);
+      const ph = Math.round(pw * (38.5 / 98.9));
+      const pAnchorX = radRect ? radRect.left - pw - 4 : sc.x - 44 * ws - pw;
+      const pAnchorY = radRect ? radRect.top + (radRect.height - ph) * 0.5 : sc.y - 49 * ws - ph * 0.5;
+      items.push({ src: './assets/tutorial/l3_price_pill.svg', ...clampItem(pAnchorX, pAnchorY, pw, ph) });
+    }
+
+    if (insetId === 'l3-upgrades') {
+      const bw = Math.round(Math.min(vw * (vw < 540 ? 0.54 : 0.28), 286));
+      const bh = Math.round(bw * (119.35 / 352.2));
+      const skyCenter = this.renderer.worldToScreen(460, 102);
+      const bLeft = vw < 540 ? (vw - bw) * 0.5 : skyCenter.x - bw * 0.5;
+      const bTop = vw < 540 ? topSafe + 10 : Math.max(topSafe + 4, skyCenter.y - bh * 0.5);
+      items.push({ src: './assets/tutorial/l3_upgrades_banner.svg', ...clampItem(bLeft, bTop, bw, bh) });
+
+      const prW = Math.round(Math.min(156 * uiK, vw < 540 ? 116 : 156));
+      const prH = Math.round(prW * (42 / 174.45));
+      const tipHasLeftRoom = tipRect && tipRect.left >= prW + 14;
+      const prX = tipHasLeftRoom ? tipRect.left - prW - 4 : (tipRect ? tipRect.left + (tipRect.width - prW) * 0.5 : sc.x - prW * 0.5);
+      const prY = tipHasLeftRoom ? tipRect.top + 8 : (tipRect ? tipRect.bottom + 6 : sc.y + 42 * ws);
+      items.push({ src: './assets/tutorial/l3_production_pill.svg', ...clampItem(prX, prY, prW, prH) });
+    }
+
+    if (insetId === 'l5-range' || insetId === 'l5-fort-details') {
+      const rw = Math.round(122 * Math.max(0.68, Math.min(1.05, ws)));
+      const rh = Math.round(rw * (69.5 / 130.45));
+      const arcPt = this.renderer.worldToScreen(target.x + FORT_RANGE * 0.62, target.y - FORT_RANGE * 0.72);
+      items.push({ src: './assets/tutorial/l5_range_pill.svg', ...clampItem(arcPt.x - 16, arcPt.y - rh * 0.72, rw, rh) });
+    }
+
+    if (insetId === 'l5-fort-details') {
+      const cw = Math.round(Math.min(vw * (vw < 540 ? 0.38 : 0.2), 186));
+      const ch = Math.round(cw * (127.9 / 200.25));
+      const cardPt = this.renderer.worldToScreen(395, 118);
+      const cLeft = vw < 540 ? Math.max(8, sc.x - cw - 24) : cardPt.x - cw * 0.5;
+      const cTop = vw < 540 ? topSafe + 4 : Math.max(topSafe + 4, cardPt.y - ch * 0.5);
+      items.push({ src: './assets/tutorial/l5_strong_defense_card.svg', ...clampItem(cLeft, cTop, cw, ch) });
+
+      const fpAnchorRight = tipRect ? tipRect.left - 4 : sc.x - 42 * ws;
+      const fpW = Math.round(Math.min(205 * uiK, Math.max(118, fpAnchorRight - 8)));
+      const fpH = Math.round(fpW * (120.75 / 235.05));
+      const fpX = fpAnchorRight >= fpW + 8 ? fpAnchorRight - fpW : sc.x + 40 * ws;
+      const fpY = tipRect ? tipRect.top - fpH * 0.45 : sc.y + 10 * ws;
+      items.push({ src: './assets/tutorial/l5_fort_pills.svg', ...clampItem(fpX, fpY, fpW, fpH) });
+    }
+
+    el.innerHTML = items
+      .map(
+        (it) =>
+          `<img class="jg-tut-inset-item" src="${it.src}" alt="" style="left:${Math.round(it.left)}px;top:${Math.round(it.top)}px;width:${it.w}px;height:${it.h}px;" />`,
+      )
+      .join('');
+    el.classList.toggle('hidden', items.length === 0);
+    this.avoidGoodBubbleOverlap();
   }
 
   public setTutorialBubble(text: string, target: BuildingEntity | null): void {
@@ -940,6 +1163,7 @@ export class HudController {
 
     const bubble = this.tutorialBubbleEl;
     if (!text) {
+      bubble.textContent = '';
       bubble.classList.add('hidden');
       return;
     }
@@ -947,24 +1171,44 @@ export class HudController {
     if (bubble.textContent !== text) bubble.textContent = text;
     bubble.classList.remove('hidden');
 
+    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
+    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const skipHidden = this.tutorialSkipEl.classList.contains('hidden');
+    const skipRect = !skipHidden ? this.tutorialSkipEl.getBoundingClientRect() : null;
+
     if (!target) {
       bubble.classList.remove('flip-below');
+      bubble.dataset.placement = 'banner';
       bubble.classList.add('is-banner');
       bubble.style.left = '50%';
-      bubble.style.top = '';
+      const bannerW = Math.max(120, bubble.offsetWidth);
+      const bannerH = Math.max(30, bubble.offsetHeight);
+      const bannerLeft = window.innerWidth * 0.5 - bannerW * 0.5;
+      const bannerRight = window.innerWidth * 0.5 + bannerW * 0.5;
+      let bannerTop = topSafe;
+      if (
+        skipRect &&
+        skipRect.width > 0 &&
+        skipRect.top < topSafe + bannerH + 4 &&
+        skipRect.bottom > topSafe &&
+        skipRect.left < bannerRight + 6 &&
+        skipRect.right > bannerLeft - 6
+      ) {
+        bannerTop = Math.round(skipRect.bottom + 8);
+      }
+      bubble.style.top = `${bannerTop}px`;
       bubble.style.removeProperty('--arrow-offset');
       return;
     }
 
     bubble.classList.remove('is-banner');
+    if (this.sim) this.syncRadialMenu();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const bw = Math.max(84, bubble.offsetWidth);
     const bh = Math.max(30, bubble.offsetHeight);
 
-    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
-    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
-    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
     const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
     const bottomSafe = Math.max(topSafe + bh + 8, Math.min(vh - 12, stripTop - 8));
@@ -972,12 +1216,23 @@ export class HudController {
     type Box = { left: number; top: number; right: number; bottom: number };
     const blockers: Box[] = [];
     let radialMinTop = screen.y - ringSize / 2;
-    const padRect = (r: DOMRect, pad: number): Box => ({
+    const padRect = (r: { left: number; top: number; right: number; bottom: number }, pad: number): Box => ({
       left: r.left - pad,
       top: r.top - pad,
       right: r.right + pad,
       bottom: r.bottom + pad,
     });
+    blockers.push(
+      padRect(
+        {
+          left: screen.x - ringSize / 2,
+          top: screen.y - ringSize / 2,
+          right: screen.x + ringSize / 2,
+          bottom: screen.y + ringSize / 2,
+        },
+        6,
+      ),
+    );
     this.radialContainer.querySelectorAll('.jg-radial-btn, .jg-radial-badge').forEach((el) => {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) {
@@ -989,9 +1244,15 @@ export class HudController {
       const tr = this.tooltipEl.getBoundingClientRect();
       if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
     }
-    if (!this.tutorialSkipEl.classList.contains('hidden')) {
-      const sr = this.tutorialSkipEl.getBoundingClientRect();
-      if (sr.width > 0 && sr.height > 0) blockers.push(padRect(sr, 4));
+    if (skipRect && skipRect.width > 0 && skipRect.height > 0) {
+      blockers.push(padRect(skipRect, 6));
+    }
+    for (const thumbSel of ['.jg-left-thumb', '.jg-right-thumb']) {
+      const th = this.root.querySelector(thumbSel);
+      if (th) {
+        const tr = th.getBoundingClientRect();
+        if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
+      }
     }
 
     const minCx = Math.min(vw / 2, 8 + bw / 2);
@@ -999,12 +1260,34 @@ export class HudController {
     const clampCx = (x: number) => Math.max(minCx, Math.min(maxCx, x));
     const maxTop = Math.max(topSafe, bottomSafe - bh);
 
-    const candidates: Array<{ name: 'above' | 'below' | 'side'; cx: number; topY: number }> = [
-      { name: 'above', cx: clampCx(screen.x), topY: Math.min(screen.y - ringSize / 2, radialMinTop) - bh - 16 },
-      { name: 'below', cx: clampCx(screen.x), topY: screen.y + ringSize / 2 + 18 },
-      { name: 'side', cx: clampCx(screen.x + ringSize / 2 + bw / 2 + 18), topY: Math.max(topSafe, Math.min(maxTop, screen.y - bh / 2)) },
-      { name: 'side', cx: clampCx(screen.x - ringSize / 2 - bw / 2 - 18), topY: Math.max(topSafe, Math.min(maxTop, screen.y - bh / 2)) },
+    const ringTopY = Math.min(screen.y - ringSize / 2, radialMinTop) - bh - 16;
+    const ringBotY = screen.y + ringSize / 2 + 18;
+    const midY = Math.max(topSafe, Math.min(maxTop, screen.y - bh / 2));
+    const rightCx = screen.x + ringSize / 2 + bw / 2 + 16;
+    const leftCx = screen.x - ringSize / 2 - bw / 2 - 16;
+
+    const rawCandidates: Array<{ name: 'above' | 'below' | 'side'; cx: number; topY: number }> = [
+      { name: 'above', cx: clampCx(screen.x), topY: ringTopY },
+      { name: 'below', cx: clampCx(screen.x), topY: ringBotY },
     ];
+    if (rightCx <= maxCx) {
+      rawCandidates.push({ name: 'side', cx: rightCx, topY: midY });
+    }
+    if (leftCx >= minCx) {
+      rawCandidates.push({ name: 'side', cx: leftCx, topY: midY });
+    }
+    if (rightCx <= maxCx) {
+      rawCandidates.push({ name: 'side', cx: rightCx, topY: Math.max(topSafe, Math.min(maxTop, ringTopY)) });
+      rawCandidates.push({ name: 'side', cx: rightCx, topY: Math.max(topSafe, Math.min(maxTop, ringBotY)) });
+    }
+    if (leftCx >= minCx) {
+      rawCandidates.push({ name: 'side', cx: leftCx, topY: Math.max(topSafe, Math.min(maxTop, ringTopY)) });
+      rawCandidates.push({ name: 'side', cx: leftCx, topY: Math.max(topSafe, Math.min(maxTop, ringBotY)) });
+    }
+    rawCandidates.push(
+      { name: 'side', cx: clampCx(rightCx), topY: midY },
+      { name: 'side', cx: clampCx(leftCx), topY: midY },
+    );
 
     const overlapArea = (cx: number, topY: number): number => {
       const aLeft = cx - bw / 2;
@@ -1019,9 +1302,9 @@ export class HudController {
       return area;
     };
 
-    let chosen = candidates[0];
+    let chosen = rawCandidates[0];
     let foundClean = false;
-    for (const c of candidates) {
+    for (const c of rawCandidates) {
       if (c.topY >= topSafe && c.topY <= maxTop && overlapArea(c.cx, c.topY) === 0) {
         chosen = c;
         foundClean = true;
@@ -1030,7 +1313,7 @@ export class HudController {
     }
     if (!foundClean) {
       let bestScore = Number.POSITIVE_INFINITY;
-      for (const c of candidates) {
+      for (const c of rawCandidates) {
         const clampedTop = Math.max(topSafe, Math.min(maxTop, c.topY));
         const area = overlapArea(c.cx, clampedTop) + Math.abs(clampedTop - c.topY) * 12;
         if (area < bestScore) {
@@ -1040,12 +1323,13 @@ export class HudController {
       }
     }
 
-    const belowTarget = chosen.name === 'below' || (chosen.name === 'side' && chosen.topY > screen.y);
-    bubble.classList.toggle('flip-below', belowTarget);
+    bubble.dataset.placement = chosen.name;
+    bubble.classList.toggle('flip-below', chosen.name === 'below');
     bubble.style.left = `${chosen.cx}px`;
     bubble.style.top = `${chosen.topY}px`;
     const arrowOffset = Math.max(-bw / 2 + 16, Math.min(bw / 2 - 16, screen.x - chosen.cx));
     bubble.style.setProperty('--arrow-offset', `${arrowOffset.toFixed(1)}px`);
+    this.avoidGoodBubbleOverlap();
   }
 
   private startProfSwap(): void {
@@ -1291,7 +1575,8 @@ export class HudController {
         : 10000;
     const showUpg = Boolean(selBldg && upgCost < 10000 && this.modalOpen === 'none');
     const upgCan = showUpg && selBldg ? this.sim.canUpgrade(selBldg) : false;
-    const rightKey = `${showUpg ? `${upgCost}:${upgCan}` : 'no'}`;
+    const tutGlowRight = Boolean(showUpg && upgCan && selBldg && this.cb.shouldGlowTutorialUpgrade?.(selBldg));
+    const rightKey = `${showUpg ? `${upgCost}:${upgCan}:${tutGlowRight}` : 'no'}`;
 
     if (rightKey !== this.lastRightKey) {
       this.lastRightKey = rightKey;
@@ -1299,8 +1584,10 @@ export class HudController {
         this.rightUpgradeBtn.classList.remove('hidden');
         this.rightUpgradeBtn.classList.toggle('disabled', !upgCan);
         this.rightUpgradeBtn.classList.toggle('ready', upgCan);
+        this.rightUpgradeBtn.classList.toggle('jg-radial-tut-glow', tutGlowRight);
         this.rightUpgradeBtn.querySelector('.jg-cost-tag')!.textContent = String(upgCost);
       } else {
+        this.rightUpgradeBtn.classList.remove('jg-radial-tut-glow');
         this.rightUpgradeBtn.classList.add('hidden');
       }
     }
@@ -1312,8 +1599,32 @@ export class HudController {
       this.updateTouchPeek(peek, rad);
     }
 
+    // 4b. Keep Flash locked Info_mc card visible when no transient hover/touch peek is active
+    const vpKey = `${window.innerWidth}x${window.innerHeight}`;
+    const vpChanged = vpKey !== this.lastTooltipViewport;
+    if (vpChanged) this.lastTooltipViewport = vpKey;
+
+    const lockedInfo = this.modalOpen === 'none' ? (this.cb.getTutorialLockedInfoTarget?.() ?? null) : null;
+    const hoverTarget = this.input.getPreviewState().hoveredTarget;
+    const touchPeekActive =
+      this.input.lastInputMode === 'touch' && Boolean(this.input.peekTargetId || this.input.radialTargetId);
+    if (lockedInfo && !this.previewSpec && !touchPeekActive && (!hoverTarget || hoverTarget.id === lockedInfo.id)) {
+      this.showingLockedInfo = true;
+      this.updateTooltip(lockedInfo, true);
+    } else {
+      if (this.showingLockedInfo) {
+        this.showingLockedInfo = false;
+        if (!this.previewSpec && !hoverTarget && !touchPeekActive) {
+          this.updateTooltip(null, false);
+        }
+      } else if (vpChanged && !this.tooltipEl.classList.contains('hidden')) {
+        this.updateTooltip(hoverTarget ?? lockedInfo, Boolean(lockedInfo));
+      }
+    }
+
     // 5. Radial Action Ring around tapped/selected single friendly building
     this.syncRadialMenu();
+    this.syncTutorialStripHeight();
 
     if (!this.resultShown) {
       if (snap.status === 'victory' && (this.modalOpen === 'none' || this.modalOpen === 'victory')) {
@@ -1366,7 +1677,8 @@ export class HudController {
       return;
     }
 
-    const key = `${b.id}|${b.type}|${b.level}|${b.labState}|${b.labWeapon}|${vw}x${vh}|${btnSize}|${Math.round(screen.x)}|${Math.round(screen.y)}|${actions.map((a) => `${a.id}:${a.enabled}:${a.active}`).join(',')}`;
+    const tutGlowUpg = Boolean(this.cb.shouldGlowTutorialUpgrade?.(b));
+    const key = `${b.id}|${b.type}|${b.level}|${b.labState}|${b.labWeapon}|${vw}x${vh}|${btnSize}|${Math.round(screen.x)}|${Math.round(screen.y)}|${tutGlowUpg}|${actions.map((a) => `${a.id}:${a.enabled}:${a.active}`).join(',')}`;
 
     if (key !== this.lastRadialKey) {
       this.lastRadialKey = key;
@@ -1374,7 +1686,9 @@ export class HudController {
 
       items.forEach(({ act, absX, absY }) => {
         const btn = document.createElement('button');
-        btn.className = `jg-radial-btn ${act.enabled ? '' : 'disabled'} ${act.active ? 'active' : ''}`;
+        const glowClass = act.id === 'upgrade' && act.enabled && tutGlowUpg ? 'jg-radial-tut-glow' : '';
+        btn.className = `jg-radial-btn ${act.enabled ? '' : 'disabled'} ${act.active ? 'active' : ''} ${glowClass}`.trim();
+        btn.dataset.actionId = act.id;
         btn.style.left = `${absX - screen.x}px`;
         btn.style.top = `${absY - screen.y}px`;
         btn.style.width = btn.style.height = `${btnSize}px`;

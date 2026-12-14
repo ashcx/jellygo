@@ -146,7 +146,10 @@ async function boot(): Promise<void> {
       if (input.lastInputMode === 'touch') {
         hud?.updateTouchPeek(peekTarget, radialTarget);
       }
-      if (sim) hud?.updateFrame(sim.getSnapshot());
+      if (sim) {
+        hud?.updateFrame(sim.getSnapshot());
+        if (!isPreviewMode) tutorial?.update();
+      }
     },
     onHoverChanged: (hovered) => {
       hud?.updateTooltip(hovered);
@@ -174,7 +177,7 @@ async function boot(): Promise<void> {
       if (flowScreen === 'title') audio.startMusic('menu');
     },
     onInvalidDispatch: () => audio.play('error', 0.5),
-    onDispatch: (_sourceIds, targetId, fraction) => tutorial?.onDispatch(targetId, fraction),
+    onDispatch: (sourceIds, targetId, fraction) => tutorial?.onDispatch(sourceIds, targetId, fraction),
     isModalOpen: () => hud?.isModalOpen() ?? false,
     onEscapeModal: () => hud?.closeTopModal() ?? false,
     onStoryAdvance: () => advanceStory(),
@@ -228,6 +231,8 @@ async function boot(): Promise<void> {
     onScrollSound: (dir) => audio.play(dir === 'left' ? 'scroll_left' : 'scroll_right', 0.5),
     onSkipTutorial: () => tutorial?.skip(),
     getTutorialTransformTarget: (buildingId) => tutorial?.getAllowedTransformFor(buildingId) ?? null,
+    shouldGlowTutorialUpgrade: (b) => tutorial?.shouldGlowUpgradeButton(b) ?? false,
+    getTutorialLockedInfoTarget: () => tutorial?.getLockedInfoTarget() ?? null,
     onTitlePlay: () => titlePlay(),
     onReturnToTitle: () => returnToTitle(),
     onSkipStory: () => skipStory(),
@@ -241,6 +246,7 @@ async function boot(): Promise<void> {
   tutorial = new TutorialController(hud, input, {
     onGoodSound: () => audio.play('good', 0.7),
   });
+  renderer.tutorialGlowUpgradeCheck = (b) => tutorial?.shouldGlowUpgradeButton(b) ?? false;
 
   hud.attachSave(save);
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
@@ -455,6 +461,9 @@ async function boot(): Promise<void> {
       hud.attachSimulation(sim);
       if (!isPreviewMode) {
         tutorial?.attach(sim);
+        renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
+      } else {
+        renderer.tutorialForcedRangeId = null;
       }
       hud.setPaused(false);
       hud.setSpeed(speed);
@@ -477,6 +486,13 @@ async function boot(): Promise<void> {
   const onResize = () => {
     renderer.resize(window.innerWidth, window.innerHeight);
     syncUiScale();
+    if (sim) {
+      hud.updateFrame(sim.getSnapshot());
+      if (!isPreviewMode) {
+        tutorial?.update();
+        renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
+      }
+    }
   };
   window.addEventListener('resize', onResize);
 
@@ -565,6 +581,8 @@ async function boot(): Promise<void> {
         ai.update(rawDt);
       }
       input.pruneStaleSelection(sim.events);
+    }
+    if (!paused && hud.getModalOpen() !== 'levels') {
       processAchievements();
       processLevelEnd();
       if (sim.events.length > 0) {
@@ -578,6 +596,7 @@ async function boot(): Promise<void> {
     }
     checkStoryPhase();
     tutorial?.update();
+    renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
     audio.setMusicPaused(paused || restartConfirmOpen);
     audio.update(sim, paused || restartConfirmOpen);
     renderer.update(rawDt, input.getPreviewState());
@@ -640,6 +659,7 @@ async function boot(): Promise<void> {
           sim.events.length = 0;
         }
         tutorial?.update();
+        renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
         checkStoryPhase();
         renderAccum += dt;
         if (renderAccum >= dt * 4 || i === n - 1) {

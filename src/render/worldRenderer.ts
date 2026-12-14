@@ -390,6 +390,8 @@ export class WorldRenderer {
     this.bubblesLayer.visible = dressing;
   }
   public lastCapturedBuildingId: string | null = null;
+  public tutorialForcedRangeId: string | null = null;
+  public tutorialGlowUpgradeCheck: ((b: BuildingEntity) => boolean) | null = null;
   private victoryRejoiceFired = false;
   public beatImpactBuildingId: string | null = null;
   private beatImpactStart = 0;
@@ -1214,9 +1216,15 @@ export class WorldRenderer {
       const canUp = b.owner === 'blue' && this.sim.canTransformNow(b);
       view.upgradeArrow.visible = canUp;
       if (canUp) {
+        const isTutGlow =
+          (preview.hoveredTarget?.id === b.id || preview.selectedIds.includes(b.id)) &&
+          Boolean(this.tutorialGlowUpgradeCheck?.(b));
+        const pulse = isTutGlow ? 1 + 0.16 * (0.5 + 0.5 * Math.sin(this.animTime * 11)) : 1;
         view.upgradeArrow.x = vis.upgX * b.scale;
         view.upgradeArrow.y = (vis.upgY + Math.sin(this.animTime * 5) * 2.5) * b.scale;
-        view.upgradeArrow.scale.set(vis.upgScale * b.scale);
+        view.upgradeArrow.scale.set(vis.upgScale * b.scale * pulse);
+        view.upgradeArrow.alpha = isTutGlow ? 1 : 0.92;
+        view.upgradeArrow.tint = isTutGlow ? 0xd8ffff : 0xffffff;
       }
 
       // Layered Glossy Lab Charge Bar & Vivid Completed Glow
@@ -1318,10 +1326,11 @@ export class WorldRenderer {
         view.selectRingSprite.scale.set(vis.ringScale * b.scale);
       }
 
-      // Original FortRange_mc (`2585`) subtly visible by default, stronger when selected/hovered
+      // Original FortRange_mc (`2585`) subtly visible by default, stronger when selected/hovered/tutorial
       view.fortRangeSprite.visible = b.type === 'fort';
       if (view.fortRangeSprite.visible) {
-        view.fortRangeSprite.alpha = isSelected ? 0.55 : isHovered ? 0.4 : 0.2;
+        const forcedRange = this.tutorialForcedRangeId === b.id;
+        view.fortRangeSprite.alpha = forcedRange ? 0.68 : isSelected ? 0.55 : isHovered ? 0.4 : 0.2;
         view.fortRangeSprite.x = b.x;
         view.fortRangeSprite.y = b.y;
         const growT = Math.max(0, Math.min(1, (this.animTime - view.fortGrowStart) / 3));

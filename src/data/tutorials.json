@@ -37,7 +37,7 @@
         "id": "neutral-building",
         "textMouse": "neutral building",
         "textTouch": "neutral building",
-        "trigger": "any-blue-has-jellies",
+        "trigger": "selected-or-chained:first-blue-producer",
         "highlight": "nearest-neutral",
         "lockSelection": false,
         "completeSound": "good"
@@ -48,6 +48,15 @@
         "textTouch": "drag to the neutral building to capture it",
         "trigger": "captured-neutral",
         "highlight": "nearest-neutral",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "buildings-produce",
+        "textMouse": "buildings produce jellies",
+        "textTouch": "buildings produce jellies",
+        "trigger": "blue-jelly-sum-greater-than-enemy|selected-all-producers",
+        "highlight": "first-blue-producer",
         "lockSelection": false,
         "completeSound": "good"
       },
@@ -98,7 +107,7 @@
         "trigger": "upgraded:first-blue-producer",
         "highlight": "first-blue-producer",
         "lockSelection": true,
-        "stripFrame": 1,
+        "inset": "l3-price",
         "completeSound": "good"
       },
       {
@@ -106,8 +115,15 @@
         "textMouse": "production",
         "textTouch": "production",
         "trigger": "upgraded:first-blue-producer",
+        "jumpOnTrigger": {
+          "trigger": "blue-jelly-sum-greater-than-enemy",
+          "targetStepId": "attack"
+        },
         "highlight": "first-blue-producer",
         "lockSelection": true,
+        "stripFrame": 1,
+        "inset": "l3-upgrades",
+        "lockInfoTarget": "first-blue-producer",
         "completeSound": "good"
       },
       {
@@ -136,12 +152,14 @@
     "steps": [
       {
         "id": "upgrade-glow",
-        "textMouse": "Upgrade when ready to boost capacity & rate",
-        "textTouch": "Upgrade when ready to boost capacity & rate",
-        "trigger": "upgraded:any-blue",
-        "highlight": "first-upgradable-blue",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "upgrades-at-least:5",
+        "highlight": null,
         "lockSelection": false,
-        "completeSound": "good"
+        "hideSkip": true,
+        "hoverUpgradeGlow": true,
+        "completeSound": ""
       }
     ]
   },
@@ -159,17 +177,22 @@
         "textTouch": "",
         "trigger": "enemy-fort-fired",
         "highlight": "first-enemy-fort",
+        "showRangeTarget": "first-enemy-fort",
+        "inset": "l5-range",
         "lockSelection": false,
         "completeSound": "good"
       },
       {
-        "id": "reinforce-fort",
+        "id": "fort-info",
         "textMouse": "",
         "textTouch": "",
-        "trigger": "sent-to:first-enemy-fort",
+        "trigger": "level-complete",
         "highlight": "first-enemy-fort",
+        "showRangeTarget": "first-enemy-fort",
+        "lockInfoTarget": "first-enemy-fort",
+        "inset": "l5-fort-details",
         "lockSelection": false,
-        "completeSound": "good"
+        "completeSound": ""
       }
     ]
   },
@@ -194,7 +217,7 @@
         "id": "start-charging",
         "textMouse": "click to start charging",
         "textTouch": "tap to start charging",
-        "trigger": "lab-charging:first-blue-lab",
+        "trigger": "lab-charging:first-blue-lab:freeze",
         "highlight": "first-blue-lab",
         "lockSelection": true,
         "completeSound": "good"
@@ -203,7 +226,7 @@
         "id": "charging",
         "textMouse": "charging...",
         "textTouch": "charging...",
-        "trigger": "lab-loaded:first-blue-lab",
+        "trigger": "lab-loaded:first-blue-lab:freeze",
         "highlight": "first-blue-lab",
         "lockSelection": true,
         "completeSound": "good"
@@ -214,6 +237,7 @@
         "textTouch": "Now you can use the superweapon",
         "trigger": "selected:first-blue-lab",
         "highlight": "first-blue-lab",
+        "clearSelectionOnEnter": true,
         "lockSelection": false,
         "completeSound": "good"
       },
@@ -223,6 +247,57 @@
         "textTouch": "tap a fort to freeze it",
         "trigger": "weapon-used:freeze",
         "highlight": "nearest-enemy-fort",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "second-fort-info",
+        "textMouse": "Now try to freeze the second building",
+        "textTouch": "Now try to freeze the second building",
+        "trigger": "lab-hover-or-selected:first-blue-lab|lab-charging:first-blue-lab:freeze",
+        "jumpOnTrigger": {
+          "trigger": "lab-charging:first-blue-lab:freeze",
+          "targetStepId": "charging-2"
+        },
+        "highlight": "first-blue-lab",
+        "clearSelectionOnEnter": true,
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "start-charging-2",
+        "textMouse": "click to start charging",
+        "textTouch": "tap to start charging",
+        "trigger": "lab-charging:first-blue-lab:freeze",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "charging-2",
+        "textMouse": "charging...",
+        "textTouch": "charging...",
+        "trigger": "lab-loaded:first-blue-lab:freeze",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "weapon-ready-2",
+        "textMouse": "The weapon is ready",
+        "textTouch": "The weapon is ready",
+        "trigger": "selected:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "clearSelectionOnEnter": true,
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "freeze-fort-2",
+        "textMouse": "click to freeze",
+        "textTouch": "tap a fort to freeze it",
+        "trigger": "weapon-used:freeze",
+        "highlight": "second-enemy-fort",
         "lockSelection": false,
         "completeSound": "good"
       }
@@ -263,7 +338,16 @@
         "id": "charge-infect",
         "textMouse": "click to charge the weapon",
         "textTouch": "tap to charge the weapon",
-        "trigger": "lab-charging:first-blue-lab",
+        "trigger": "lab-charging:first-blue-lab:infect",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "charging-infect",
+        "textMouse": "Infect: An infected building loses one jelly per second.",
+        "textTouch": "Infect: An infected building loses one jelly per second.",
+        "trigger": "lab-loaded:first-blue-lab:infect",
         "highlight": "first-blue-lab",
         "lockSelection": false,
         "completeSound": "good"
@@ -274,6 +358,7 @@
         "textTouch": "The weapon is ready",
         "trigger": "selected:first-blue-lab",
         "highlight": "first-blue-lab",
+        "clearSelectionOnEnter": true,
         "lockSelection": false,
         "completeSound": "good"
       },
@@ -287,6 +372,15 @@
         "completeSound": "good"
       },
       {
+        "id": "after-infect",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "elapsed-after-step:10000",
+        "highlight": null,
+        "lockSelection": false,
+        "completeSound": ""
+      },
+      {
         "id": "final-upgrade",
         "textMouse": "Make the final upgrade",
         "textTouch": "Make the final upgrade",
@@ -296,13 +390,41 @@
         "completeSound": "good"
       },
       {
-        "id": "charge-capture",
-        "textMouse": "Capture - Allows you to capture a building with all its jellies.",
-        "textTouch": "Capture - Allows you to capture a building with all its jellies.",
-        "trigger": "lab-charging:first-blue-lab",
+        "id": "add-jellies-capture",
+        "textMouse": "add jellies to the lab",
+        "textTouch": "add jellies to the lab",
+        "trigger": "lab-jellies-at-least:first-blue-lab:50",
         "highlight": "first-blue-lab",
         "lockSelection": false,
         "completeSound": "good"
+      },
+      {
+        "id": "create-capture",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "lab-charging:first-blue-lab:capture",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": ""
+      },
+      {
+        "id": "charging-capture",
+        "textMouse": "Capture: Allows you to capture a building with all its jellies.",
+        "textTouch": "Capture: Allows you to capture a building with all its jellies.",
+        "trigger": "lab-loaded:first-blue-lab:capture",
+        "highlight": "first-blue-lab",
+        "lockSelection": false,
+        "completeSound": "good"
+      },
+      {
+        "id": "select-capture",
+        "textMouse": "",
+        "textTouch": "",
+        "trigger": "selected:first-blue-lab",
+        "highlight": "first-blue-lab",
+        "clearSelectionOnEnter": true,
+        "lockSelection": false,
+        "completeSound": ""
       },
       {
         "id": "shoot-capture",
@@ -317,7 +439,7 @@
         "id": "complete-level",
         "textMouse": "Now try to complete the level",
         "textTouch": "Now try to complete the level",
-        "trigger": "level-complete",
+        "trigger": "elapsed-after-step:5000|level-complete",
         "highlight": null,
         "lockSelection": false,
         "completeSound": ""
@@ -368,7 +490,7 @@
         "id": "enemy-chance",
         "textMouse": "Now the enemy can't stand a chance",
         "textTouch": "Now the enemy can't stand a chance",
-        "trigger": "level-complete",
+        "trigger": "elapsed-after-step:10000|level-complete",
         "highlight": null,
         "lockSelection": false,
         "completeSound": ""
