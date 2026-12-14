@@ -362,9 +362,6 @@ export class SoundManager {
       case 'bonus_activated':
         this.play('bonus_activated', 0.7);
         break;
-      case 'building_help':
-        this.play(Math.random() < 0.5 ? 'building_help1' : 'building_help2', 0.6);
-        break;
       case 'boss_idle':
         this.play('boss_idle', 0.65);
         break;

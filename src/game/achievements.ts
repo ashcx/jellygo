@@ -66,8 +66,9 @@ export function campaignAchievementFor(levelId: string): string | null {
 }
 
 export function endingForVictory(levelId: string, unlockedBefore: readonly string[]): boolean {
-  void unlockedBefore;
-  return levelId === 'l45' || levelId === 'l75';
+  if (levelId !== 'l45' && levelId !== 'l75') return false;
+  const campaign = campaignAchievementFor(levelId);
+  return campaign !== null && !unlockedBefore.includes(campaign);
 }
 
 export interface AchievementEvalInput {

@@ -15,10 +15,7 @@ import type {
   UnitEntity,
   WeaponType,
 } from './types';
-import { PathFinder, buildingStrength, dist2D } from './pathfinding';
-
-export const MAX_BUBBLE_JELLIES = 999;
-export const PACKET_STAGGER_SECONDS = 0.14;
+import { PathFinder, dist2D } from './pathfinding';
 
 export const FORT_RANGE = 318 / 2; // 159 px
 export const FORT_RANGE_SQ = FORT_RANGE * FORT_RANGE;
@@ -147,7 +144,6 @@ export class GameSimulation {
 
   private nextUnitId = 1;
   private nextMissileId = 1;
-  private pendingPackets: Array<{ sourceId: string; targetId: string; owner: FactionColor; n: number; delay: number }> = [];
   private prodAccum = 0;
   private decayAccum = 0;
   private bonusSpawnAt: number;
@@ -442,22 +438,20 @@ export class GameSimulation {
       return cost;
     }
 
-    const totalAmount = Math.round(source.n * fraction);
-    if (totalAmount <= 0) {
+    const amount = Math.min(Math.round(source.n * fraction), 999);
+    if (amount <= 0 || source.n < amount) {
       return 0;
     }
 
-    this.spawnSplitPackets(source, target, totalAmount);
-    return totalAmount;
-  }
+    this.setBuildingCount(source, source.n - amount);
+    source.jiggleAmp = 0.16;
 
-  private spawnSingleUnit(source: BuildingEntity, target: BuildingEntity, chunk: number, emitHelp: boolean): void {
     const unit: UnitEntity = {
       id: this.nextUnitId++,
       owner: source.owner,
       sourceId: source.id,
       targetId: target.id,
-      n: chunk,
+      n: amount,
       maxSpeed: this.getEffectiveSpeed(source),
       speed: LAUNCH_RADIUS / LAUNCH_DURATION,
       x: source.x,
@@ -472,57 +466,12 @@ export class GameSimulation {
       age: 0,
       waypoints: this.pathfinder.getWaypoints(source, target),
       distanceRemaining: this.pathfinder.getDistance(source, target),
-      radius: 11.5 * Math.min(chunk / 100 + 1, 1.5),
+      radius: 11.5 * Math.min(amount / 100 + 1, 1.5),
     };
     this.units.push(unit);
-    if (emitHelp && source.owner !== target.owner && !target.frozen && chunk > buildingStrength(target, 5) * 0.9) {
-      this.events.push({ type: 'building_help', buildingId: target.id, x: target.x, y: target.y, owner: target.owner });
-    }
-  }
-
-  private spawnSplitPackets(source: BuildingEntity, target: BuildingEntity, totalAmount: number): void {
-    const total = Math.min(Math.round(totalAmount), Math.round(source.n));
-    if (total <= 0) return;
-    this.setBuildingCount(source, source.n - total);
-    source.jiggleAmp = 0.16;
     if (source.owner === 'blue') this.bump('moves', 1);
     this.events.push({ type: 'shoot', x: source.x, y: source.y, owner: source.owner, buildingId: source.id });
-
-    let remaining = total;
-    let waveIndex = 0;
-    while (remaining > 0) {
-      const chunk = Math.min(remaining, MAX_BUBBLE_JELLIES);
-      remaining -= chunk;
-      if (waveIndex === 0) {
-        this.spawnSingleUnit(source, target, chunk, true);
-      } else {
-        this.pendingPackets.push({
-          sourceId: source.id,
-          targetId: target.id,
-          owner: source.owner,
-          n: chunk,
-          delay: waveIndex * PACKET_STAGGER_SECONDS,
-        });
-      }
-      waveIndex++;
-    }
-  }
-
-  private updatePendingPackets(dt: number): void {
-    if (this.pendingPackets.length === 0) return;
-    const ready: typeof this.pendingPackets = [];
-    const waiting: typeof this.pendingPackets = [];
-    for (const p of this.pendingPackets) {
-      p.delay -= dt;
-      if (p.delay <= 0) ready.push(p);
-      else waiting.push(p);
-    }
-    this.pendingPackets = waiting;
-    for (const p of ready) {
-      const source = this.buildingMap.get(p.sourceId);
-      const target = this.buildingMap.get(p.targetId);
-      if (source && target) this.spawnSingleUnit(source, target, p.n, false);
-    }
+    return amount;
   }
 
   /**
@@ -533,11 +482,10 @@ export class GameSimulation {
     if (source.id === target.id || this.isBusy(source) || (source.type === 'lab' && source.labState !== 'idle')) {
       return 0;
     }
-    const total = Math.round(source.n);
-    if (total <= 0) {
+    const amount = Math.min(source.n, 999);
+    if (amount <= 0) {
       return 0;
     }
-    let remaining = total;
     for (const u of this.units) {
       if (
         u.owner === source.owner &&
@@ -549,23 +497,16 @@ export class GameSimulation {
         const dx = u.x - source.x;
         const dy = u.y - source.y;
         if (dx * dx + dy * dy < LAUNCH_RADIUS_SQ) {
-          const headroom = Math.max(0, MAX_BUBBLE_JELLIES - u.n);
-          const add = Math.min(remaining, headroom);
-          if (add <= 0) continue;
-          u.n += add;
+          u.n = Math.min(u.n + amount, 999);
           u.radius = 11.5 * Math.min(u.n / 100 + 1, 1.5);
-          this.setBuildingCount(source, source.n - add);
-          remaining -= add;
+          this.setBuildingCount(source, source.n - amount);
           source.jiggleAmp = 0.14;
           this.events.push({ type: 'merge', x: u.x, y: u.y, owner: source.owner });
-          break;
+          return amount;
         }
       }
     }
-    if (remaining > 0) {
-      this.spawnSplitPackets(source, target, remaining);
-    }
-    return total;
+    return this.sendTroops(source, target, 1);
   }
 
   private fireLabWeapon(lab: BuildingEntity, target: BuildingEntity, weapon: WeaponType): void {
@@ -616,8 +557,6 @@ export class GameSimulation {
       }
     }
     this.updateBonus(dt);
-
-    this.updatePendingPackets(dt);
 
     // Missiles & units
     this.updateMissiles(dt);
@@ -744,7 +683,7 @@ export class GameSimulation {
           enteredRange: false,
           alpha: 0,
         });
-        this.events.push({ type: 'fort_shoot', x: fort.x, y: fort.y, owner: fort.owner, buildingId: fort.id });
+        this.events.push({ type: 'fort_shoot', x: fort.x, y: fort.y, owner: fort.owner });
       }
     }
   }

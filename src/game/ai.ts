@@ -1005,7 +1005,7 @@ class BossBot extends BaseBot {
     }
     if (!this.roared) {
       this.roared = true;
-      this.sim.events.push({ type: 'boss_idle', x: boss.x, y: boss.y, owner: this.color, buildingId: boss.id });
+      this.sim.events.push({ type: 'boss_idle', x: boss.x, y: boss.y, owner: this.color });
       return;
     }
 
@@ -1015,7 +1015,7 @@ class BossBot extends BaseBot {
     if (own.length === 1 && own[0].id === boss.id) {
       if (this.roarCounter > 15) {
         this.roarCounter = 0;
-        this.sim.events.push({ type: 'boss_idle', x: boss.x, y: boss.y, owner: this.color, buildingId: boss.id });
+        this.sim.events.push({ type: 'boss_idle', x: boss.x, y: boss.y, owner: this.color });
       } else {
         this.roarCounter++;
       }

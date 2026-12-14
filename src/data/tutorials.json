@@ -1,11 +1,7 @@
 {
   "l1": {
-    "stripMouse": [
-      "Send jellies from your building to the enemy building to capture it."
-    ],
-    "stripTouch": [
-      "Send jellies from your building to the enemy building to capture it."
-    ],
+    "stripMouse": ["Send jellies from your building to the enemy building to capture it."],
+    "stripTouch": ["Send jellies from your building to the enemy building to capture it."],
     "steps": [
       {
         "id": "select-building",
@@ -135,17 +131,13 @@
     ]
   },
   "l4": {
-    "stripMouse": [
-      "Upgrade a building to boost its production and capacity."
-    ],
-    "stripTouch": [
-      "Upgrade a building to boost its production and capacity."
-    ],
+    "stripMouse": [],
+    "stripTouch": [],
     "steps": [
       {
         "id": "upgrade-glow",
-        "textMouse": "Upgrade when ready to boost production & capacity",
-        "textTouch": "Upgrade when ready to boost production & capacity",
+        "textMouse": "",
+        "textTouch": "",
         "trigger": "upgraded:any-blue",
         "highlight": "first-upgradable-blue",
         "lockSelection": false,
@@ -333,12 +325,8 @@
     ]
   },
   "l10": {
-    "stripMouse": [
-      "The House can be transformed into three types of buildings :"
-    ],
-    "stripTouch": [
-      "The House can be transformed into three types of buildings :"
-    ],
+    "stripMouse": ["The House can be transformed into three types of buildings :"],
+    "stripTouch": ["The House can be transformed into three types of buildings :"],
     "steps": [
       {
         "id": "transform-lab",
