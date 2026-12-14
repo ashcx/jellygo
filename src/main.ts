@@ -164,7 +164,8 @@ async function boot(): Promise<void> {
   let storyPhase: 'none' | 'cards' | 'demo' | 'after' = 'none';
   let storyCardIndex = 0;
   let storyTimer: number | null = null;
-  let storyStarting = false;
+  let loadSeq = 0;
+  let activeLoadSeq = 0;
   const STORY_CARD_MS = 2600;
   const STORY_DEMO_SECONDS = 12.3;
   const unlockAudioFromGesture = (): void => {
@@ -364,6 +365,9 @@ async function boot(): Promise<void> {
   }
 
   function finishStoryToLevels(): void {
+    ++loadSeq;
+    loading = false;
+    renderer.cancelPendingAttach();
     clearStoryTimer();
     storyPhase = 'none';
     flowScreen = 'levels';
@@ -427,15 +431,11 @@ async function boot(): Promise<void> {
 
   async function startStory(): Promise<void> {
     save.setStorySeen(true);
+    const token = ++loadSeq;
     flowScreen = 'story';
     storyPhase = 'cards';
-    storyStarting = true;
-    try {
-      await loadLevel('story');
-    } finally {
-      storyStarting = false;
-    }
-    if (flowScreen !== 'story') return;
+    const ok = await loadLevel('story', { token, forStory: true });
+    if (!ok || token !== loadSeq || flowScreen !== 'story') return;
     sim.storyDemo = true;
     input.setStoryDemoGate(true);
     paused = true;
@@ -450,6 +450,8 @@ async function boot(): Promise<void> {
     if (!save.state.storySeen) {
       void startStory();
     } else {
+      ++loadSeq;
+      renderer.cancelPendingAttach();
       flowScreen = 'levels';
       paused = true;
       hud.openLevelsFromTitle();
@@ -457,6 +459,9 @@ async function boot(): Promise<void> {
   }
 
   function returnToTitle(): void {
+    ++loadSeq;
+    loading = false;
+    renderer.cancelPendingAttach();
     flowScreen = 'title';
     storyPhase = 'none';
     paused = true;
@@ -464,11 +469,17 @@ async function boot(): Promise<void> {
     audio.startMusic('menu');
   }
 
-  async function loadLevel(levelId: string, opts?: { keepTitleBackdrop?: boolean }): Promise<void> {
+  async function loadLevel(
+    levelId: string,
+    opts?: { keepTitleBackdrop?: boolean; token?: number; forStory?: boolean },
+  ): Promise<boolean> {
+    const myToken = opts?.token ?? ++loadSeq;
+    activeLoadSeq = myToken;
     loading = true;
     try {
       const keepTitle = Boolean(opts?.keepTitleBackdrop && flowScreen === 'title');
-      if (!storyStarting) {
+      const forStory = Boolean(opts?.forStory);
+      if (!forStory) {
         clearStoryTimer();
         storyPhase = 'none';
         input.setStoryDemoGate(false);
@@ -476,28 +487,35 @@ async function boot(): Promise<void> {
         if (!keepTitle) {
           hud.hideTitle();
         }
-        flowScreen = keepTitle ? 'title' : 'game';
       }
       const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
-      paused = storyStarting ? true : isPreviewMode;
-      restartConfirmOpen = false;
-      audio.resetLevelAudio();
-      sim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
-      prevLevelStats = { ...sim.levelStats };
-      ai = new AIManager(sim);
-      await Promise.all([
-        renderer.attachSimulation(sim),
+      const nextSim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
+      const nextAi = new AIManager(nextSim);
+      const [attached] = await Promise.all([
+        renderer.attachSimulation(nextSim),
         hud.preloadTutorialAssetsForLevel(lvl.id),
         hud.preloadGameplayHudAssets(lvl.id),
       ]);
+      if (myToken !== loadSeq || !attached) {
+        return false;
+      }
+      restartConfirmOpen = false;
+      audio.resetLevelAudio();
+      sim = nextSim;
+      prevLevelStats = { ...nextSim.levelStats };
+      ai = nextAi;
+      if (forStory) {
+        if (flowScreen !== 'story') {
+          paused = true;
+          return false;
+        }
+      } else {
+        flowScreen = keepTitle && flowScreen === 'title' ? 'title' : 'game';
+      }
+      paused = flowScreen === 'title' || forStory ? true : isPreviewMode;
       renderer.resize(window.innerWidth, window.innerHeight);
       syncUiScale();
       input.setSimulation(sim);
-      if (storyStarting && flowScreen !== 'story') {
-        paused = true;
-        return;
-      }
-      paused = keepTitle ? true : isPreviewMode;
       hud.attachSimulation(sim);
       if (!isPreviewMode) {
         tutorial?.attach(sim);
@@ -511,8 +529,11 @@ async function boot(): Promise<void> {
       if (!isPreviewMode && flowScreen !== 'title') {
         audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
       }
+      return true;
     } finally {
-      loading = false;
+      if (activeLoadSeq === myToken) {
+        loading = false;
+      }
     }
   }
 

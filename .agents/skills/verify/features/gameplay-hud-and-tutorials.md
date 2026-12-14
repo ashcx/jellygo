@@ -7,7 +7,7 @@
 
 ## Actions
 
-1. On `l1`, inspect tutorial state and strip: verify `.jg-tut-photo` is `.hidden` (L1/L2 intentionally have professor + strip text only, no polaroid or pills), dynamic `--jg-tut-actual-h` CSS var is set on `.jg-hud`, and `.jg-tutorial-text` + `.jg-tutorial-bubble` use non-italic `KomikaDisplayTutorial` (`fontStyle === 'normal'`). Capture `l1-tut.png` and `l1-tut-aria.json` (confirms `.jg-tutorial-bubble` capture), then pointer-select the blue building and verify step advances and `.jg-tutorial-good` (`good_badge.svg`) appears (`l1-good-aria.json`).
+1. On `l1`, inspect tutorial state and strip: verify `.jg-tut-photo` is `.hidden` (L1/L2 intentionally have professor + strip text without polaroid), `.jg-tut-strength-pills` shows `50%` and `100%` drag-strength pills (`50% Click / Drag` + `100% Double-Click` on desktop; `50% Drag / Tap` + `100% Double-Tap` on touch), dynamic `--jg-tut-actual-h` CSS var is set on `.jg-hud`, and `.jg-tutorial-text` + `.jg-tutorial-bubble` use non-italic `KomikaDisplayTutorial` (`fontStyle === 'normal'`). Capture `l1-tut.png` and `l1-tut-aria.json` (confirms `.jg-tutorial-bubble` capture), then pointer-select the blue building and verify step advances and `.jg-tutorial-good` (`good_badge.svg`) appears (`l1-good-aria.json`).
 2. Advance through recent Flash tutorial levels via `window.__jellygo.loadLevel(...)`:
    - `l3`: verify `l3_polaroids.svg` (`.jg-tut-polaroid`), `.jg-tut-inset-item` `l3_price_pill.svg` on step 1, then upgrade to enter `production` (`stripFrame === 1`, `l3_upgrades_banner.svg`, `l3_production_pill.svg`, locked `Info_mc` `.jg-tooltip` visible).
    - `l4`: verify empty strip hidden (`.jg-tutorial-strip.hidden`) and `.jg-tutorial-skip.hidden` (`hideSkip: true`), leaving glow-until-5th-upgrade active.
@@ -18,7 +18,7 @@
 
 ## Expected observations
 
-- L1 renders strip + bubble without synthetic `.jg-tut-pill` elements; `Good!` (`good_badge.svg`, `900ms`) appears on step completion and non-italic `KomikaDisplayTutorial` applies to strip and bubble text.
+- L1 renders strip + bubble with compact `.jg-tut-strength-pills` (`50%` / `100%`) across desktop and mobile widths; `Good!` (`good_badge.svg`, `900ms`) appears on step completion and non-italic `KomikaDisplayTutorial` applies to strip and bubble text.
 - Polaroids render strictly on `l3`, `l5`, `l8` (+ weapons row), and `l10`; L5 `Strong Defense` + fort pills appear in `.jg-tutorial-inset` together with locked `Info_mc` on step 2 without colliding with `.jg-tutorial-text` or radial buttons.
 - L4 hides `.jg-tutorial-skip`; L9 places Skip at top-right and runs 15 steps cleanly; mouse aim lines appear on hover while touch tap-select leaves `aimDebug.lines === 0`.
 - At `390×844` portrait, `.jg-portrait-guard` is visible on bare gameplay and hidden (`display: none`) when Pause/Victory modals are open.
