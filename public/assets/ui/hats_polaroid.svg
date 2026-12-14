@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ffdec="https://www.free-decompiler.com/flash" xmlns:xlink="http://www.w3.org/1999/xlink" ffdec:objectType="frame" height="198.5" width="208.55" viewBox="-104.25 -99.25 208.55 198.5">
+  <g transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)">
+    <use ffdec:characterId="369" height="194.5" id="_-2d" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="204.55" xlink:href="#sprite5" />
+    </g>
+  <defs>
+    <g id="sprite5">
+      <use ffdec:characterId="322" height="194.5" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="204.55" xlink:href="#shape21" />
+      </g>
+    <g id="shape21">
+      <path d="M96.7 -79.85 L102.3 -79.45 96.7 23.8 96.7 88.7 93.15 88.7 92.7 97.25 -16.3 88.7 -95.3 88.7 -95.3 82.55 -101.0 82.1 -95.3 -23.0 -95.3 -86.1 -91.85 -86.1 -91.4 -94.6 16.9 -86.1 96.7 -86.1 96.7 -79.85" fill="#150b27" fill-opacity="0.2" fill-rule="evenodd" stroke="none" />
+      <path d="M92.45 -82.4 L96.6 -82.05 92.05 3.05 92.45 -82.4 M87.55 88.6 L87.2 94.65 -5.65 87.2 87.55 88.6 M-98.45 79.75 L-102.25 79.45 -98.1 2.2 -98.45 79.75 M-93.15 -91.3 L-92.85 -97.25 4.5 -89.45 -93.15 -91.3" fill="url(#gradient96)" fill-rule="evenodd" stroke="none" />
+      <path d="M92.45 -82.4 L92.05 3.05 87.55 88.6 -5.65 87.2 -98.45 79.75 -98.1 2.2 -93.15 -91.3 4.5 -89.45 92.45 -82.4" fill="url(#gradient97)" fill-rule="evenodd" stroke="none" />
+      <path d="M90.85 86.0 L-95.45 86.0 -95.45 -88.85 90.85 -88.85 90.85 86.0" fill="url(#gradient98)" fill-rule="evenodd" stroke="none" />
+      <path d="M82.8 77.8 L-87.6 77.8 -87.6 -82.0 82.8 -82.0 82.8 77.8" fill="url(#gradient99)" fill-rule="evenodd" stroke="none" />
+    </g>
+    <linearGradient gradientTransform="matrix(0.1044, 0.1286, -0.0537, 0.0803, -3.65, 0.25)" gradientUnits="userSpaceOnUse" id="gradient96" spreadMethod="pad" x1="-819.2" x2="819.2">
+      <stop offset="0.0" stop-color="#f7f7f7" />
+      <stop offset="1.0" stop-color="#e5e5e5" />
+    </linearGradient>
+    <linearGradient gradientTransform="matrix(0.1044, 0.1286, -0.0537, 0.0803, -3.65, 0.25)" gradientUnits="userSpaceOnUse" id="gradient97" spreadMethod="pad" x1="-819.2" x2="819.2">
+      <stop offset="0.0" stop-color="#dbdbdb" />
+      <stop offset="1.0" stop-color="#c9c9c9" />
+    </linearGradient>
+    <linearGradient gradientTransform="matrix(0.0804, 0.1101, -0.0551, 0.0754, -2.3, -1.4)" gradientUnits="userSpaceOnUse" id="gradient98" spreadMethod="pad" x1="-819.2" x2="819.2">
+      <stop offset="0.0" stop-color="#ffffff" />
+      <stop offset="1.0" stop-color="#e9e9e9" />
+    </linearGradient>
+    <radialGradient cx="0" cy="0" gradientTransform="matrix(0.0, -0.109, 0.2356, 0.0, 1.65, 52.15)" gradientUnits="userSpaceOnUse" id="gradient99" r="819.2" spreadMethod="pad">
+      <stop offset="0.3254901960784314" stop-color="#ff98f8" />
+      <stop offset="1.0" stop-color="#d74bbe" />
+    </radialGradient>
+    </defs>
+</svg>

@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
@@ -310,13 +311,17 @@ def prepare_fonts() -> None:
             )
     out_dir = PUB / "fonts"
     out_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(FONT_SRC / "120_Komika Display.ttf", out_dir / "KomikaDisplay.ttf")
+    # 120_Komika Display.ttf has all 96 ASCII glyphs with advanceWidth=357 for U+0020;
+    # 588_Komika Display.ttf is a 54-glyph SWF subset with adv=100 space width (collapses word spacing).
+    komika_src = FONT_SRC / "120_Komika Display.ttf"
+    shutil.copy2(komika_src, out_dir / "KomikaDisplay.ttf")
+    shutil.copy2(komika_src, out_dir / "KomikaDisplayTutorial.ttf")
     shutil.copy2(FONT_SRC / "635_Calibri.ttf", out_dir / "JellyCalibriBold.ttf")
     shutil.copy2(FONT_SRC / "2491_Calibri.ttf", out_dir / "JellyCalibriReg.ttf")
     stale_font = out_dir / "JellyCalibri.ttf"
     if stale_font.exists():
         stale_font.unlink()
-    print("Prepared original SWF fonts (KomikaDisplay.ttf, JellyCalibriBold.ttf, JellyCalibriReg.ttf)")
+    print("Prepared Flash fonts (KomikaDisplay.ttf, KomikaDisplayTutorial.ttf, JellyCalibriBold.ttf, JellyCalibriReg.ttf)")
 
 
 def prepare_backgrounds(levels: list[dict[str, Any]]) -> None:
@@ -339,6 +344,25 @@ def prepare_backgrounds(levels: list[dict[str, Any]]) -> None:
 
     (DATA_DIR / "bg_palettes.json").write_text(json.dumps(palettes, indent=2) + "\n", encoding="utf-8")
     print(f"Prepared {len(bg_ids)} backgrounds + bg_palettes.json")
+
+
+def _extract_jelly_shell(tree_root: ET.Element, out_path: Path) -> None:
+    shell_root = copy.deepcopy(tree_root)
+    set_svg_viewport(shell_root, -95, -95, 190, 190)
+    sh_defs_el = shell_root.find(f"{{{SVG_NS}}}defs")
+    s_defs = {el.attrib["id"]: el for el in sh_defs_el if "id" in el.attrib}  # type: ignore[union-attr]
+    s_g = shell_root.find(f"{{{SVG_NS}}}g")
+    s_g.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"  # type: ignore[union-attr]
+    for ch in list(s_g):  # type: ignore[arg-type]
+        if ch.attrib.get("id") != "jelly":
+            s_g.remove(ch)  # type: ignore[union-attr]
+    s_ju = next(iter(s_g))  # type: ignore[arg-type]
+    s_jg = s_defs[s_ju.attrib[XL_HREF][1:]]
+    for ch in list(s_jg):
+        if ch.attrib.get("id", "") in ("fill", "ice", "slime", "hats"):
+            s_jg.remove(ch)
+    prune_unused_defs(shell_root)
+    write_svg(shell_root, out_path)
 
 
 def prepare_buildings_and_overlays() -> None:
@@ -460,23 +484,7 @@ def prepare_buildings_and_overlays() -> None:
         prune_unused_defs(glow_root)
         write_svg(glow_root, PUB / "buildings" / f"{key}_glow.svg")
 
-        # 3) <key>_shell.svg (ONLY jelly->shape + eyes, zero fill/glow/shadow/ice/slime/hats!)
-        shell_root = copy.deepcopy(root)
-        set_svg_viewport(shell_root, -95, -95, 190, 190)
-        s_defs_el = shell_root.find(f"{{{SVG_NS}}}defs")
-        s_defs = {el.attrib["id"]: el for el in s_defs_el if "id" in el.attrib}  # type: ignore[union-attr]
-        s_g = shell_root.find(f"{{{SVG_NS}}}g")
-        s_g.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"  # type: ignore[union-attr]
-        for ch in list(s_g):  # type: ignore[arg-type]
-            if ch.attrib.get("id") != "jelly":
-                s_g.remove(ch)  # type: ignore[union-attr]
-        s_ju = next(iter(s_g))  # type: ignore[arg-type]
-        s_jg = s_defs[s_ju.attrib[XL_HREF][1:]]
-        for ch in list(s_jg):
-            if ch.attrib.get("id", "") in ("fill", "ice", "slime", "hats"):
-                s_jg.remove(ch)
-        prune_unused_defs(shell_root)
-        write_svg(shell_root, PUB / "buildings" / f"{key}_shell.svg")
+        _extract_jelly_shell(root, PUB / "buildings" / f"{key}_shell.svg")
 
         # 4) Per-building custom-fitted ice & slime overlays (each building shape has its own ice/slime geometry!)
         for overlay_id in ("ice", "slime"):
@@ -933,7 +941,344 @@ def prepare_ui_assets() -> None:
     prune_unused_defs(in_root)
     write_svg(in_root, ui_out / "info_card.svg")
 
-    print("Prepared 1:1 Flash UI art (victory, defeat, pause, buttons, star, jellybar, info_card)")
+    def extract_filtered(
+        src_svg: Path,
+        out_svg: Path,
+        *,
+        drop_ids: set[str] | None = None,
+        drop_cids: set[str] | None = None,
+        keep_cids: set[str] | None = None,
+        fixed_vb: tuple[float, float, float, float] | None = None,
+        padding: float = 1.0,
+    ) -> None:
+        r = ET.parse(src_svg).getroot()
+        defs_el = r.find(f"{{{SVG_NS}}}defs")
+        defs = {el.attrib["id"]: el for el in defs_el if "id" in el.attrib} if defs_el is not None else {}
+        mg = r.find(f"{{{SVG_NS}}}g")
+        if mg is None:
+            raise RuntimeError(f"Missing root <g> in {src_svg}")
+        if fixed_vb is None:
+            mg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        for ch in list(mg):
+            cid_attr = ch.attrib.get("id", "")
+            fchar = ch.attrib.get(FF_CHAR_ID, "")
+            remove = False
+            if keep_cids is not None and fchar not in keep_cids:
+                remove = True
+            if drop_ids and cid_attr in drop_ids:
+                remove = True
+            if drop_cids and fchar in drop_cids:
+                remove = True
+            if remove:
+                mg.remove(ch)
+        if fixed_vb is not None:
+            set_svg_viewport(r, *fixed_vb)
+        else:
+            vx, vy, vw, vh = get_bbox(mg, defs)
+            set_svg_viewport(r, vx - padding, vy - padding, vw + 2 * padding, vh + 2 * padding)
+        prune_unused_defs(r)
+        write_svg(r, out_svg)
+
+    menu_src = SVG_SRC / "DefineSprite_113_MenuScreen__-Sm" / "1.svg"
+    menu_tx, menu_ty = parse_matrix(ET.parse(menu_src).getroot().find(f"{{{SVG_NS}}}g").attrib.get("transform"))[4:6]  # type: ignore[union-attr]
+    extract_filtered(
+        menu_src,
+        ui_out / "menu_bg.svg",
+        drop_ids={"sponsor_btn", "more_games_btn", "start_btn", "credits_btn", "music_btn", "sound_btn"},
+        drop_cids={"112", "87"},
+        fixed_vb=(menu_tx, menu_ty, 800.0, 600.0),
+    )
+    _extract_single_element_svg(menu_src, {"start_btn"}, ui_out / "btn_menu_start.svg", up_only_button=True, padding=1.0)
+    _extract_single_element_svg(menu_src, {"credits_btn"}, ui_out / "btn_menu_credits.svg", up_only_button=True, padding=1.0)
+    _extract_single_element_svg(menu_src, {"music_btn"}, ui_out / "btn_audio_music.svg", up_only_button=True, padding=1.0)
+    _extract_single_element_svg(menu_src, {"sound_btn"}, ui_out / "btn_audio_sound.svg", up_only_button=True, padding=1.0)
+
+    cred_src = SVG_SRC / "DefineSprite_130_Credits_mc__-3c" / "1.svg"
+    extract_filtered(
+        cred_src,
+        ui_out / "credits_panel.svg",
+        drop_ids={"avox_btn", "_-It", "close_btn"},
+        drop_cids={"122", "125", "129", "119"},
+        padding=2.0,
+    )
+    _extract_single_element_svg(cred_src, {"close_btn"}, ui_out / "btn_close.svg", up_only_button=True, padding=1.0)
+
+    ls_src = SVG_SRC / "DefineSprite_2466_LevelScreen__-PH" / "1.svg"
+    extract_filtered(
+        ls_src,
+        ui_out / "level_screen_bg.svg",
+        drop_ids={"sponsor_btn", "moregames_btn", "hats_btn", "achievements_btn", "menu_btn", "play_btn", "sound_btn", "music_btn", "new_hats_mc", "_-0p", "_-Nj", "_-Sh", "_-R9"},
+        drop_cids={"112", "2257"},
+        fixed_vb=(0.0, 0.0, 800.0, 600.0),
+    )
+    for btn_id, out_n in (
+        ("menu_btn", "btn_ls_menu.svg"),
+        ("play_btn", "btn_ls_play.svg"),
+        ("hats_btn", "btn_ls_hats.svg"),
+        ("achievements_btn", "btn_ls_ach.svg"),
+    ):
+        _extract_single_element_svg(ls_src, {btn_id}, ui_out / out_n, up_only_button=True, padding=1.0)
+
+    opt_src = SVG_SRC / "DefineSprite_1424_Options_mc__-Dv" / "1.svg"
+    extract_filtered(
+        opt_src,
+        ui_out / "options_panel.svg",
+        drop_ids={"low_btn", "medium_btn", "high_btn", "music_btn", "sound_btn", "_-79"},
+        drop_cids={"1404", "1411", "1417", "1422", "1423"},
+        padding=2.0,
+    )
+
+    hats_src = SVG_SRC / "DefineSprite_372_HatsMenu_mc__-4U" / "1.svg"
+    extract_filtered(
+        hats_src,
+        ui_out / "hats_panel.svg",
+        drop_ids={"sponsor_btn", "scroll_right_btn", "scroll_left_btn", "close_btn", "select_btn", "_-2d", "_-M3", "_-4G"},
+        drop_cids={"112", "371"},
+        padding=2.0,
+    )
+    _extract_single_element_svg(hats_src, {"select_btn"}, ui_out / "btn_hats_select.svg", up_only_button=True, padding=1.0)
+    h_root = ET.parse(hats_src).getroot()
+    for keep_cid, out_n in (("322", "hats_polaroid.svg"), ("323", "hats_jelly.svg")):
+        sub_r = copy.deepcopy(h_root)
+        s_defs = {el.attrib["id"]: el for el in sub_r.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
+        s_mg = sub_r.find(f"{{{SVG_NS}}}g")
+        s_mg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"  # type: ignore[union-attr]
+        for ch in list(s_mg):  # type: ignore[arg-type]
+            if ch.attrib.get("id") != "_-2d":
+                s_mg.remove(ch)  # type: ignore[union-attr]
+            else:
+                ch.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        sub_grp = s_defs[next(iter(s_mg)).attrib[XL_HREF][1:]]  # type: ignore[arg-type]
+        for sc in list(sub_grp):
+            if sc.attrib.get(FF_CHAR_ID) != keep_cid:
+                sub_grp.remove(sc)
+        vx, vy, vw, vh = get_bbox(s_mg, s_defs)  # type: ignore[arg-type]
+        set_svg_viewport(sub_r, vx - 2, vy - 2, vw + 4, vh + 4)
+        prune_unused_defs(sub_r)
+        write_svg(sub_r, ui_out / out_n)
+
+    ach_src = SVG_SRC / "DefineSprite_1518_AchievementsMenu_mc__-JF" / "1.svg"
+    extract_filtered(
+        ach_src,
+        ui_out / "ach_panel.svg",
+        drop_ids={"scroll_right_btn", "scroll_left_btn", "close_btn", "page_indicator_mc", "_-L6"},
+        padding=2.0,
+    )
+    _extract_single_element_svg(ach_src, {"scroll_left_btn"}, ui_out / "btn_scroll_left.svg", up_only_button=True, padding=1.0)
+    _extract_single_element_svg(ach_src, {"scroll_right_btn"}, ui_out / "btn_scroll_right.svg", up_only_button=True, padding=1.0)
+    a_root = ET.parse(ach_src).getroot()
+    a_defs = {el.attrib["id"]: el for el in a_root.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
+    a_l6 = next(c for c in a_root.find(f"{{{SVG_NS}}}g") if c.attrib.get("id") == "_-L6")  # type: ignore[union-attr]
+    a_l6_grp = a_defs[a_l6.attrib[XL_HREF][1:]]
+    for card_el in a_l6_grp:
+        slug = card_el.attrib.get("id", "").lower()
+        if not slug:
+            continue
+        ic_r = copy.deepcopy(a_root)
+        ic_defs = {el.attrib["id"]: el for el in ic_r.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
+        ic_mg = ic_r.find(f"{{{SVG_NS}}}g")
+        ic_mg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"  # type: ignore[union-attr]
+        for ch in list(ic_mg):  # type: ignore[arg-type]
+            if ch.attrib.get("id") != "_-L6":
+                ic_mg.remove(ch)  # type: ignore[union-attr]
+            else:
+                ch.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        ic_l6_grp = ic_defs[next(iter(ic_mg)).attrib[XL_HREF][1:]]  # type: ignore[arg-type]
+        for c2 in list(ic_l6_grp):
+            if c2.attrib.get("id", "").lower() != slug:
+                ic_l6_grp.remove(c2)
+            else:
+                c2.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        slot_grp = ic_defs[next(iter(ic_l6_grp)).attrib[XL_HREF][1:]]
+        for c3 in list(slot_grp):
+            if c3.attrib.get("id") != "image_mc":
+                slot_grp.remove(c3)
+            else:
+                c3.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        vx, vy, vw, vh = get_bbox(ic_mg, ic_defs)  # type: ignore[arg-type]
+        set_svg_viewport(ic_r, vx - 2, vy - 2, vw + 4, vh + 4)
+        prune_unused_defs(ic_r)
+        write_svg(ic_r, ui_out / "ach" / f"{slug}.svg")
+
+    end_src = SVG_SRC / "DefineSprite_198_EndScreen__-3M" / "1.svg"
+    extract_filtered(end_src, ui_out / "end_splash.svg", keep_cids={"132"}, fixed_vb=(0.0, 0.0, 800.0, 600.0))
+    end_r = ET.parse(end_src).getroot()
+    end_defs = {el.attrib["id"]: el for el in end_r.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
+    end_mg = end_r.find(f"{{{SVG_NS}}}g")
+    end_mg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"  # type: ignore[union-attr]
+    for ch in list(end_mg):  # type: ignore[arg-type]
+        if ch.attrib.get("id") != "_-Lk":
+            end_mg.remove(ch)  # type: ignore[union-attr]
+        else:
+            ch.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+    lk_grp = end_defs[next(iter(end_mg)).attrib[XL_HREF][1:]]  # type: ignore[arg-type]
+    for ch in list(lk_grp):
+        el_id = ch.attrib.get("id", "")
+        if el_id == "close_btn" or el_id.endswith("_txt"):
+            lk_grp.remove(ch)
+    ex, ey, ew, eh = get_bbox(end_mg, end_defs)  # type: ignore[arg-type]
+    set_svg_viewport(end_r, ex - 2, ey - 2, ew + 4, eh + 4)
+    prune_unused_defs(end_r)
+    write_svg(end_r, ui_out / "end_stats_panel.svg")
+
+    pre_dir = SVG_SRC / "DefineSprite_2222_UI_fla.PreStory_mc_155__-1r._-81"
+    for idx, fno in ((1, 150), (2, 270), (3, 380), (4, 560)):
+        sr = ET.parse(pre_dir / f"{fno}.svg").getroot()
+        smg = sr.find(f"{{{SVG_NS}}}g")
+        tx, ty = parse_matrix(smg.attrib.get("transform"))[4:6] if smg is not None else (0.0, 0.0)
+        set_svg_viewport(sr, -tx, -ty, parse_px(sr.attrib.get("width")), parse_px(sr.attrib.get("height")))
+        write_svg(sr, ui_out / f"story_{idx}.svg")
+    for idx, panel_cid in ((1, "2209"), (2, "2212"), (3, "2215"), (4, "2218")):
+        pr = ET.parse(pre_dir / "560.svg").getroot()
+        pdefs = {el.attrib["id"]: el for el in pr.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
+        pmg = pr.find(f"{{{SVG_NS}}}g")
+        pmg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"  # type: ignore[union-attr]
+        for ch in list(pmg):  # type: ignore[arg-type]
+            if ch.attrib.get(FF_CHAR_ID) != panel_cid:
+                pmg.remove(ch)  # type: ignore[union-attr]
+            else:
+                ch.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        px, py, pw, ph = get_bbox(pmg, pdefs)  # type: ignore[arg-type]
+        set_svg_viewport(pr, px, py, pw, ph)
+        prune_unused_defs(pr)
+        write_svg(pr, ui_out / f"story_panel_{idx}.svg")
+    sa_r = ET.parse(SVG_SRC / "DefineSprite_2236_Story_mc__-Cl" / "2.svg").getroot()
+    sa_mg = sa_r.find(f"{{{SVG_NS}}}g")
+    satx, saty = parse_matrix(sa_mg.attrib.get("transform"))[4:6] if sa_mg is not None else (0.0, 0.0)
+    set_svg_viewport(sa_r, -satx, -saty, parse_px(sa_r.attrib.get("width")), parse_px(sa_r.attrib.get("height")))
+    write_svg(sa_r, ui_out / "story_after.svg")
+
+    tut_folders = {
+        "tut_l1": "DefineSprite_612_Jelly_fla.Tutorial0_mc_368__-1M._-Qa",
+        "tut_l2": "DefineSprite_683_Jelly_fla.Tutorial1_mc_396__-1M._-Jw",
+        "tut_l3": "DefineSprite_779_Jelly_fla.Tutorial2_mc_423__-1M._-Et",
+        "tut_l5": "DefineSprite_851_Jelly_fla.Tutorial3_mc_454__-1M._-NB",
+        "tut_l8": "DefineSprite_955_Jelly_fla.Tutorial4_mc_478__-1M._-K3",
+        "tut_l9": "DefineSprite_1087_Jelly_fla.Tutorial5_mc_534__-1M._-0T",
+    }
+    for out_name, folder in tut_folders.items():
+        tut_svg = SVG_SRC / folder / "10.svg"
+        tr = ET.parse(tut_svg).getroot()
+        tdefs = {el.attrib["id"]: el for el in tr.find(f"{{{SVG_NS}}}defs") if "id" in el.attrib}  # type: ignore[union-attr]
+        tmg = tr.find(f"{{{SVG_NS}}}g")
+        vx, vy, vw, vh = get_bbox(tmg, tdefs)  # type: ignore[arg-type]
+        set_svg_viewport(tr, vx - 2, vy - 2, vw + 4, vh + 4)
+        write_svg(tr, ui_out / "tutorials" / f"{out_name}.svg")
+        _extract_single_element_svg(tut_svg, {"actions_mc"}, ui_out / "tutorials" / f"{out_name}_diagram.svg", padding=2.0)
+    _extract_single_element_svg(
+        SVG_SRC / tut_folders["tut_l1"] / "10.svg",
+        {"tutor_mc"},
+        ui_out / "tutorials" / "tut_professor.svg",
+        padding=2.0,
+    )
+
+    print("Prepared 1:1 Flash UI art (menus, buttons, credits, hats, 18 ach icons, endscreen, story, tutorials)")
+
+
+def prepare_building_cues() -> None:
+    cue_json_src = ROOT / "docs" / "audit-report" / "building_cue_data.json"
+    if not cue_json_src.exists():
+        raise FileNotFoundError(f"Missing {cue_json_src}")
+    shutil.copy2(cue_json_src, DATA_DIR / "building_cues.json")
+    cue_data = json.loads(cue_json_src.read_text(encoding="utf-8"))
+
+    src_dir = SVG_SRC / "DefineSprite_2204_Building_mc_get%20"
+    for key in BUILDING_FRAMES:
+        for state in ("sleep", "help", "idle"):
+            info = cue_data["labels"].get(f"{key}_{state}")
+            if not info or (key == "boss_l0" and state != "idle"):
+                continue
+            frame_svg = src_dir / f"{info['frame']}.svg"
+            if frame_svg.exists():
+                _extract_jelly_shell(ET.parse(frame_svg).getroot(), PUB / "buildings" / f"{key}_{state}_shell.svg")
+
+    swf_src = DECOMP / "JellyGo_renamed.swf"
+    if not swf_src.exists():
+        swf_src = SWF_PATH
+    cues_out = PUB / "cues"
+    cues_out.mkdir(parents=True, exist_ok=True)
+
+    def write_centered_def(src_svg: Path, ref_idx: int, out_path: Path, opaque_gradient: bool = False) -> None:
+        r = ET.parse(src_svg).getroot()
+        defs_el = r.find(f"{{{SVG_NS}}}defs")
+        defs = {el.attrib["id"]: el for el in defs_el if "id" in el.attrib} if defs_el is not None else {}
+        mg = r.find(f"{{{SVG_NS}}}g")
+        if mg is None:
+            raise RuntimeError(f"Missing <g> in {src_svg}")
+        uses = list(mg)
+        target_use = copy.deepcopy(uses[ref_idx])
+        target_use.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        for ch in list(mg):
+            mg.remove(ch)
+        mg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        mg.append(target_use)
+        if opaque_gradient and defs_el is not None:
+            for stop in defs_el.iter(f"{{{SVG_NS}}}stop"):
+                stop.attrib.pop("stop-opacity", None)
+        pts = collect_pts(mg, (1, 0, 0, 1, 0, 0), defs)
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        half_w = max(abs(min(xs)), abs(max(xs))) + 2.0
+        half_h = max(abs(min(ys)), abs(max(ys))) + 2.0
+        set_svg_viewport(r, -half_w, -half_h, half_w * 2.0, half_h * 2.0)
+        prune_unused_defs(r)
+        write_svg(r, out_path)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        subprocess.run(
+            [
+                str(JAVA_BIN),
+                "-Xmx2g",
+                "-jar",
+                str(FFDEC_JAR),
+                "-selectid",
+                "1635,1645,2201",
+                "-format",
+                "sprite:svg",
+                "-export",
+                "sprite",
+                str(tmp_dir / "sprites"),
+                str(swf_src),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            [
+                str(JAVA_BIN),
+                "-Xmx2g",
+                "-jar",
+                str(FFDEC_JAR),
+                "-selectid",
+                "1651",
+                "-export",
+                "shape",
+                str(tmp_dir / "shapes"),
+                str(swf_src),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        write_centered_def(tmp_dir / "sprites" / "DefineSprite_1635" / "15.svg", 0, cues_out / "sleep_z.svg", opaque_gradient=True)
+        write_centered_def(tmp_dir / "sprites" / "DefineSprite_1645" / "20.svg", 0, cues_out / "help_bubble.svg")
+        write_centered_def(tmp_dir / "sprites" / "DefineSprite_1645" / "20.svg", 1, cues_out / "help_text.svg")
+        write_centered_def(tmp_dir / "sprites" / "DefineSprite_2201" / "20.svg", 0, cues_out / "boss_bubble.svg")
+        write_centered_def(tmp_dir / "sprites" / "DefineSprite_2201" / "20.svg", 1, cues_out / "boss_text.svg")
+
+        pr = ET.parse(tmp_dir / "shapes" / "1651.svg").getroot()
+        pmg = pr.find(f"{{{SVG_NS}}}g")
+        if pmg is not None:
+            pmg.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)"
+        pts = collect_pts(pr, (1, 0, 0, 1, 0, 0), {})
+        half_w = max(abs(p[0]) for p in pts) + 2.0
+        half_h = max(abs(p[1]) for p in pts) + 2.0
+        set_svg_viewport(pr, -half_w, -half_h, half_w * 2.0, half_h * 2.0)
+        write_svg(pr, cues_out / "idle_pupil.svg")
+
+    print("Prepared 1:1 Flash building cues (_sleep/_help shells, sleep_z, help/boss bubbles+texts, idle_pupil, building_cues.json)")
 
 
 def prepare_sounds() -> None:
@@ -1036,6 +1381,7 @@ def main() -> None:
     prepare_fonts()
     prepare_backgrounds(levels)
     prepare_buildings_and_overlays()
+    prepare_building_cues()
     prepare_hats()
     prepare_sprites_and_icons()
     prepare_ui_assets()
