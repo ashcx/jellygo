@@ -2564,9 +2564,16 @@ async function main() {
     const creditsState = await client.eval(`(() => ({
       visible: !document.querySelector('.jg-credits-panel').classList.contains('hidden'),
       text: document.querySelector('.jg-credits-panel')?.textContent,
+      href: document.querySelector('.jg-credits-link')?.getAttribute('href'),
     }))()`);
-    assert(creditsState.visible && creditsState.text.includes('Game was developed by'),
-      `S5-T3 credits panel wrong: ${JSON.stringify(creditsState)}`);
+    assert(
+      creditsState.visible &&
+        creditsState.text.includes('Ash') &&
+        creditsState.text.includes('Ported over to PixiJS by Ash') &&
+        creditsState.href === 'https://github.com/ashcx' &&
+        !/avox/i.test(creditsState.text),
+      `S5-T3 credits panel wrong: ${JSON.stringify(creditsState)}`,
+    );
     await client.screenshot(path.join(SHOT_DIR, 'title-credits.png'));
     await client.eval(`document.querySelector('.jg-credits-close')?.click()`);
     await sleep(200);

@@ -175,6 +175,11 @@ export class SoundManager {
         compressor.connect(ctx.destination);
         this.ctx = ctx;
         this.compressor = compressor;
+        ctx.addEventListener?.('statechange', () => {
+          if (ctx.state === 'running') {
+            this.flushAllPendingPlays();
+          }
+        });
       } catch {
         this.ctx = null;
         this.compressor = null;
@@ -190,7 +195,7 @@ export class SoundManager {
     const firstUnlock = !this.unlocked;
     this.unlocked = true;
     if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().then(() => this.flushAllPendingPlays()).catch(() => {});
     }
     if (!this.prefetchStarted) {
       void this.prefetchRaw();
@@ -217,9 +222,24 @@ export class SoundManager {
   private flushPendingPlay(name: SfxName): void {
     const pending = this.pendingPlays.get(name);
     if (!pending) return;
+    if (Date.now() > pending.expiresAt) {
+      this.pendingPlays.delete(name);
+      return;
+    }
+    if (!this.ctx || this.ctx.state === 'suspended') {
+      void this.ctx?.resume().then(() => this.flushAllPendingPlays()).catch(() => {});
+      return;
+    }
+    if (!this.buffers.has(name)) return;
     this.pendingPlays.delete(name);
-    if (Date.now() > pending.expiresAt) return;
     this.play(name, pending.volume, pending.playbackRate, 0);
+  }
+
+  private flushAllPendingPlays(): void {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    for (const name of [...this.pendingPlays.keys()]) {
+      this.flushPendingPlay(name);
+    }
   }
 
   private decodeAll(): Promise<void> {
@@ -261,7 +281,10 @@ export class SoundManager {
         } while (this.decodeNeeded);
       } finally {
         this.decodePromise = null;
-        this.pendingPlays.clear();
+        const now = Date.now();
+        for (const [k, v] of this.pendingPlays) {
+          if (now > v.expiresAt) this.pendingPlays.delete(k);
+        }
       }
     })();
     return this.decodePromise;
@@ -275,7 +298,13 @@ export class SoundManager {
     if (!ctx) return;
     if (ctx.state === 'suspended') {
       this.droppedSuspended++;
-      void ctx.resume().catch(() => {});
+      if (retryLeft > 0) {
+        this.pendingPlays.set(name, { volume, playbackRate, expiresAt: Date.now() + 5000 });
+        if (!this.buffers.has(name)) {
+          void this.decodeAll();
+        }
+      }
+      void ctx.resume().then(() => this.flushAllPendingPlays()).catch(() => {});
       return;
     }
     const buf = this.buffers.get(name);
@@ -293,7 +322,6 @@ export class SoundManager {
       this.droppedThrottled++;
       return;
     }
-    this.lastPlayAt.set(name, now);
     let counted = false;
     try {
       const src = ctx.createBufferSource();
@@ -313,6 +341,7 @@ export class SoundManager {
         }
       };
       src.start();
+      this.lastPlayAt.set(name, now);
       if (!ended) {
         counted = true;
         this.activeVoices++;

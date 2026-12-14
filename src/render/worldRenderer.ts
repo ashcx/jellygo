@@ -879,6 +879,10 @@ export class WorldRenderer {
     };
   }
 
+  public cancelPendingAttach(): void {
+    this.attachSeq++;
+  }
+
   public screenToWorld(clientX: number, clientY: number): Point2D {
     return {
       x: (clientX - this.worldX) / this.worldScale,
