@@ -39,6 +39,7 @@ export interface HudCallbacks {
   onTitlePlay?: () => void;
   onReturnToTitle?: () => void;
   onSkipStory?: () => void;
+  onAdvanceStory?: () => void;
   onResultTick?: () => void;
   onStarChime?: () => void;
 }
@@ -425,8 +426,9 @@ export class HudController {
       this.cb.onDomGesture?.();
       this.cb.onToggleMusic();
     });
-    this.storyCardEl.addEventListener('click', () => {
+    this.storyScreenEl.addEventListener('click', () => {
       this.cb.onDomGesture?.();
+      this.cb.onAdvanceStory?.();
     });
     this.root.querySelector('.jg-story-skip')!.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -622,12 +624,7 @@ export class HudController {
     this.storyScreenEl.classList.remove('demo');
     this.storyStageEl.classList.remove('hidden');
     this.storyCardEl.classList.remove('hidden');
-    if (kind === 'after') {
-      this.storyArtEl.src = './assets/story/story-after.png';
-    } else {
-      const idx = kind === 0 ? 1 : kind;
-      this.storyArtEl.src = `./assets/ui/story_${idx}.svg`;
-    }
+    this.storyArtEl.src = kind === 'after' ? './assets/ui/story_after.svg' : `./assets/ui/story_${kind}.svg`;
   }
 
   public showStoryDemo(): void {

@@ -1174,11 +1174,17 @@ def prepare_ui_assets() -> None:
     write_svg(end_r, ui_out / "end_stats_panel.svg")
 
     pre_dir = SVG_SRC / "DefineSprite_2222_UI_fla.PreStory_mc_155__-1r._-81"
+    s0 = ET.parse(pre_dir / "1.svg").getroot()
+    s0_mg = s0.find(f"{{{SVG_NS}}}g")
+    if s0_mg is not None:
+        for ch in s0_mg:
+            if ch.attrib.get(FF_CHAR_ID) == "2206":
+                ch.attrib["transform"] = "matrix(1.0, 0.0, 0.0, 1.0, 400.0, 301.0)"
+    set_svg_viewport(s0, 0.0, 0.0, parse_px(s0.attrib.get("width")), parse_px(s0.attrib.get("height")))
+    write_svg(s0, ui_out / "story_0.svg")
     for idx, fno in ((1, 150), (2, 270), (3, 380), (4, 560)):
         sr = ET.parse(pre_dir / f"{fno}.svg").getroot()
-        smg = sr.find(f"{{{SVG_NS}}}g")
-        tx, ty = parse_matrix(smg.attrib.get("transform"))[4:6] if smg is not None else (0.0, 0.0)
-        set_svg_viewport(sr, -tx, -ty, parse_px(sr.attrib.get("width")), parse_px(sr.attrib.get("height")))
+        set_svg_viewport(sr, 0.0, 0.0, parse_px(sr.attrib.get("width")), parse_px(sr.attrib.get("height")))
         write_svg(sr, ui_out / f"story_{idx}.svg")
     for idx, panel_cid in ((1, "2209"), (2, "2212"), (3, "2215"), (4, "2218")):
         pr = ET.parse(pre_dir / "560.svg").getroot()
@@ -1194,11 +1200,34 @@ def prepare_ui_assets() -> None:
         set_svg_viewport(pr, px, py, pw, ph)
         prune_unused_defs(pr)
         write_svg(pr, ui_out / f"story_panel_{idx}.svg")
-    sa_r = ET.parse(SVG_SRC / "DefineSprite_2236_Story_mc__-Cl" / "2.svg").getroot()
-    sa_mg = sa_r.find(f"{{{SVG_NS}}}g")
-    satx, saty = parse_matrix(sa_mg.attrib.get("transform"))[4:6] if sa_mg is not None else (0.0, 0.0)
-    set_svg_viewport(sa_r, -satx, -saty, parse_px(sa_r.attrib.get("width")), parse_px(sa_r.attrib.get("height")))
-    write_svg(sa_r, ui_out / "story_after.svg")
+    after_swf = DECOMP / "JellyGo_renamed.swf"
+    if not after_swf.exists():
+        after_swf = SWF_PATH
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        subprocess.run(
+            [
+                str(JAVA_BIN),
+                "-Xmx2g",
+                "-jar",
+                str(FFDEC_JAR),
+                "-selectid",
+                "2235",
+                "-format",
+                "sprite:svg",
+                "-export",
+                "sprite",
+                str(tmp_dir / "sprites"),
+                str(after_swf),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        after_dir = next((tmp_dir / "sprites").glob("DefineSprite_2235*"))
+        sa_r = ET.parse(after_dir / "341.svg").getroot()
+        set_svg_viewport(sa_r, 0.0, 0.0, parse_px(sa_r.attrib.get("width")), parse_px(sa_r.attrib.get("height")))
+        write_svg(sa_r, ui_out / "story_after.svg")
 
     tut_folders = {
         "tut_l1": "DefineSprite_612_Jelly_fla.Tutorial0_mc_368__-1M._-Qa",

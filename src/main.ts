@@ -126,8 +126,10 @@ async function boot(): Promise<void> {
 
   let hud!: HudController;
   let tutorial: TutorialController | undefined;
+  const STORY_CARDS: readonly (0 | 1 | 2 | 3 | 4)[] = [0, 1, 2, 3, 4];
   let flowScreen: 'title' | 'story' | 'levels' | 'game' = 'game';
   let storyPhase: 'none' | 'cards' | 'demo' | 'after' = 'none';
+  let storyCardIndex = 0;
   let storyTimer: number | null = null;
   let storyStarting = false;
   const STORY_CARD_MS = 2600;
@@ -175,6 +177,7 @@ async function boot(): Promise<void> {
     onDispatch: (_sourceIds, targetId, fraction) => tutorial?.onDispatch(targetId, fraction),
     isModalOpen: () => hud?.isModalOpen() ?? false,
     onEscapeModal: () => hud?.closeTopModal() ?? false,
+    onStoryAdvance: () => advanceStory(),
   });
 
   hud = new HudController(mount, levels, renderer, input, {
@@ -228,6 +231,9 @@ async function boot(): Promise<void> {
     onTitlePlay: () => titlePlay(),
     onReturnToTitle: () => returnToTitle(),
     onSkipStory: () => skipStory(),
+    onAdvanceStory: () => {
+      advanceStory();
+    },
     onResultTick: () => audio.play('result_tick', 0.5),
     onStarChime: () => audio.play('good', 0.7),
   });
@@ -336,20 +342,35 @@ async function boot(): Promise<void> {
     finishStoryToLevels();
   }
 
-  function scheduleStoryCard(index: number): void {
+  function scheduleStoryCard(): void {
     clearStoryTimer();
     storyTimer = window.setTimeout(() => {
       storyTimer = null;
-      if (flowScreen !== 'story' || storyPhase !== 'cards') return;
-      if (index < 4) {
-        hud.showStoryCard((index + 1) as 1 | 2 | 3 | 4);
-        scheduleStoryCard(index + 1);
+      if (flowScreen === 'story' && storyPhase === 'cards') advanceStory();
+    }, STORY_CARD_MS);
+  }
+
+  function advanceStory(): boolean {
+    if (flowScreen !== 'story') return false;
+    if (storyPhase === 'cards') {
+      clearStoryTimer();
+      const nextCard = STORY_CARDS[storyCardIndex + 1];
+      if (nextCard !== undefined) {
+        storyCardIndex += 1;
+        hud.showStoryCard(nextCard);
+        scheduleStoryCard();
       } else {
         hud.showStoryDemo();
         storyPhase = 'demo';
         paused = false;
       }
-    }, STORY_CARD_MS);
+      return true;
+    }
+    if (storyPhase === 'after') {
+      finishStoryToLevels();
+      return true;
+    }
+    return false;
   }
 
   function checkStoryPhase(): void {
@@ -379,8 +400,9 @@ async function boot(): Promise<void> {
     sim.storyDemo = true;
     input.setStoryDemoGate(true);
     paused = true;
+    storyCardIndex = 0;
     hud.showStoryCard(0);
-    scheduleStoryCard(0);
+    scheduleStoryCard();
   }
 
   function titlePlay(): void {
