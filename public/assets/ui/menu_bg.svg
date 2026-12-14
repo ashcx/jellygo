@@ -29,8 +29,6 @@
     </filter>
     <use ffdec:characterId="78" filter="url(#filter3)" height="107.65" transform="matrix(0.9367, 0.3501, -0.3501, 0.9367, 316.55, 386.3)" width="277.55" xlink:href="#sprite7" />
     <use ffdec:characterId="79" height="141.85" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="201.4" xlink:href="#shape13" />
-    <use ffdec:characterId="92" height="34.0" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="73.35" xlink:href="#shape23" />
-    <use ffdec:characterId="100" height="30.9" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="30.0" xlink:href="#shape25" />
     <use ffdec:characterId="25" height="181.35" transform="matrix(1.0, 0.0, 0.0, 1.0, 574.1, 97.9)" width="390.5" xlink:href="#sprite11" />
     </g>
   <defs>
@@ -2039,22 +2037,6 @@
       <stop offset="0.7647058823529411" stop-color="#542400" />
       <stop offset="1.0" stop-color="#773e00" />
     </linearGradient>
-    <g id="shape23">
-      <path d="M437.85 563.4 Q437.85 559.4 441.85 559.4 L466.95 559.4 Q470.95 559.4 470.95 563.4 L470.95 589.4 Q470.95 593.4 466.95 593.4 L441.85 593.4 Q437.85 593.4 437.85 589.4 L437.85 563.4" fill="url(#gradient430)" fill-rule="evenodd" stroke="none" />
-      <path d="M397.6 563.4 Q397.6 559.4 401.6 559.4 L426.7 559.4 Q430.7 559.4 430.7 563.4 L430.7 589.4 Q430.7 593.4 426.7 593.4 L401.6 593.4 Q397.6 593.4 397.6 589.4 L397.6 563.4" fill="url(#gradient431)" fill-rule="evenodd" stroke="none" />
-      <path d="M465.85 560.95 Q469.35 561.1 469.4 564.55 L469.25 587.6 Q469.05 591.65 465.85 591.85 L443.05 591.85 Q439.35 591.2 439.4 588.3 L439.4 564.55 Q439.9 561.35 443.6 561.0 L465.85 560.95" fill="#4a1e0d" fill-rule="evenodd" stroke="none" />
-    </g>
-    <linearGradient gradientTransform="matrix(-0.0132, -0.0152, 0.0157, -0.0136, 454.4, 576.4)" gradientUnits="userSpaceOnUse" id="gradient430" spreadMethod="pad" x1="-819.2" x2="819.2">
-      <stop offset="0.0" stop-color="#794127" />
-      <stop offset="1.0" stop-color="#4a1d0d" />
-    </linearGradient>
-    <linearGradient gradientTransform="matrix(-0.0132, -0.0152, 0.0157, -0.0136, 414.15, 576.4)" gradientUnits="userSpaceOnUse" id="gradient431" spreadMethod="pad" x1="-819.2" x2="819.2">
-      <stop offset="0.0" stop-color="#794127" />
-      <stop offset="1.0" stop-color="#4a1d0d" />
-    </linearGradient>
-    <g id="shape25">
-      <path d="M425.6 560.95 Q429.1 561.1 429.15 564.55 L429.0 587.6 Q428.8 591.65 425.6 591.85 L402.8 591.85 Q399.1 591.2 399.15 588.3 L399.15 564.55 Q399.65 561.35 403.35 561.0 L425.6 560.95" fill="#4a1e0d" fill-rule="evenodd" stroke="none" />
-    </g>
     <g id="sprite11">
       <use ffdec:characterId="24" height="181.35" transform="matrix(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)" width="390.5" xlink:href="#shape27" />
     </g>

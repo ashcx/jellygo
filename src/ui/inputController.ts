@@ -22,6 +22,7 @@ export interface InputCallbacks {
   onDispatch?: (sourceIds: string[], targetId: string, fraction: number) => void;
   isModalOpen: () => boolean;
   onEscapeModal: () => boolean;
+  onStoryAdvance?: () => boolean;
 }
 
 export interface SelectionStateSnapshot {
@@ -593,6 +594,14 @@ export class InputController {
       } else if (!this.callbacks.isModalOpen()) {
         this.callbacks.onTogglePause();
       }
+      return;
+    }
+    if (
+      (e.code === 'Space' || e.key === 'Enter') &&
+      !(e.target instanceof HTMLButtonElement) &&
+      this.callbacks.onStoryAdvance?.()
+    ) {
+      e.preventDefault();
       return;
     }
     if (this.callbacks.isModalOpen()) return;
