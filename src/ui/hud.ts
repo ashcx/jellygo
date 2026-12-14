@@ -545,6 +545,8 @@ export class HudController {
     this.root.classList.toggle('levels-active', modal === 'levels');
     this.root.classList.toggle('ending-active', modal === 'ending');
     this.root.classList.toggle('title-active', modal === 'title');
+    this.root.classList.toggle('achievements-active', modal === 'achievements');
+    this.root.classList.toggle('hats-active', modal === 'hats');
     this.modalBackdrop.classList.toggle('jg-backdrop-levels', modal === 'levels');
     this.modalBackdrop.classList.toggle('jg-backdrop-ending', modal === 'ending');
     if (hideHud) {
@@ -778,6 +780,7 @@ export class HudController {
       this.modalBackdrop.innerHTML = `
         <div class="jg-flash-card jg-ach-modal">
           <img class="jg-panel-bg" src="./assets/ui/ach_panel.svg" alt="Achievements" />
+          <div class="jg-ach-mobile-title">Achievements</div>
           <div class="jg-ach-grid">
             ${pageItems
               .map((def) => {
@@ -796,16 +799,18 @@ export class HudController {
               })
               .join('')}
           </div>
-          <button class="jg-swf-btn jg-ach-prev" data-act="ach-prev" aria-label="Previous page" ${this.achPage === 0 ? 'disabled' : ''}>
-            <img src="./assets/ui/btn_scroll_left.svg" alt="Previous page" />
-          </button>
-          <span class="jg-ach-page-label">Page ${this.achPage + 1}</span>
-          <button class="jg-swf-btn jg-ach-next" data-act="ach-next" aria-label="Next page" ${this.achPage === 1 ? 'disabled' : ''}>
-            <img src="./assets/ui/btn_scroll_right.svg" alt="Next page" />
-          </button>
-          <button class="jg-swf-btn jg-close-btn jg-ach-close" data-act="ach-close" aria-label="Close">
-            <img src="./assets/ui/btn_close.svg" alt="Close" />
-          </button>
+          <div class="jg-ach-footer">
+            <button class="jg-swf-btn jg-ach-prev" data-act="ach-prev" aria-label="Previous page" ${this.achPage === 0 ? 'disabled' : ''}>
+              <img src="./assets/ui/btn_scroll_left.svg" alt="Previous page" />
+            </button>
+            <span class="jg-ach-page-label">Page ${this.achPage + 1}</span>
+            <button class="jg-swf-btn jg-ach-next" data-act="ach-next" aria-label="Next page" ${this.achPage === 1 ? 'disabled' : ''}>
+              <img src="./assets/ui/btn_scroll_right.svg" alt="Next page" />
+            </button>
+            <button class="jg-swf-btn jg-close-btn jg-ach-close" data-act="ach-close" aria-label="Close">
+              <img src="./assets/ui/btn_close.svg" alt="Close" />
+            </button>
+          </div>
         </div>
       `;
       this.modalBackdrop.querySelector('[data-act="ach-close"]')!.addEventListener('click', () => {

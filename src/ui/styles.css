@@ -981,15 +981,23 @@
 
 .jg-ach-modal {
   aspect-ratio: 627.3 / 373.65;
-  width: min(760px, 95vw, calc(90dvh * 627.3 / 373.65));
+  width: min(760px, 95vw, calc(94dvh * 627.3 / 373.65));
+}
+
+.jg-ach-mobile-title {
+  display: none;
+}
+
+.jg-ach-footer {
+  display: contents;
 }
 
 .jg-ach-grid {
   position: absolute;
   left: 3.0%;
   right: 4.8%;
-  top: 15.6%;
-  height: 61.5%;
+  top: 14.8%;
+  height: 63.0%;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
@@ -1020,7 +1028,7 @@
 
 .jg-ach-icon-box {
   flex: none;
-  height: 84%;
+  height: 76%;
   aspect-ratio: 1;
   border-radius: 1.0cqw;
   background: rgba(20, 8, 42, 0.55);
@@ -1054,8 +1062,8 @@
 
 .jg-ach-card strong {
   font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: clamp(10px, 1.85cqw, 16px);
-  line-height: 1.08;
+  font-size: clamp(12px, 1.85cqw, 16px);
+  line-height: 1.05;
   color: #ffd200;
   white-space: nowrap;
   overflow: hidden;
@@ -1064,11 +1072,11 @@
 
 .jg-ach-card .jg-ach-req {
   font-family: 'KomikaDisplayTutorial', system-ui, sans-serif;
-  font-size: clamp(11px, 1.65cqw, 14px);
-  line-height: 1.12;
+  font-size: clamp(12px, 1.65cqw, 14px);
+  line-height: 1.1;
   color: rgba(255, 255, 255, 0.9);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1470,8 +1478,8 @@
 
 .jg-hats-strip {
   position: absolute;
-  left: 2.2%;
-  right: 2.2%;
+  left: 3.0%;
+  right: 4.8%;
   top: 19.5%;
   height: 36.5%;
   display: flex;
@@ -1483,8 +1491,8 @@
 .jg-hats-strip-group {
   display: flex;
   align-items: center;
-  gap: 0.9cqw;
-  width: 32%;
+  gap: 0.7cqw;
+  width: 29.5%;
   justify-content: center;
   pointer-events: auto;
 }
@@ -1492,8 +1500,10 @@
 .jg-hat-card {
   position: relative;
   flex: 1;
-  max-width: 13cqw;
+  min-width: 0;
+  max-width: 11.2cqw;
   aspect-ratio: 1;
+  box-sizing: border-box;
   padding: 2px;
   border: 2px solid rgba(255, 255, 255, 0.72);
   border-radius: 1.0cqw;
@@ -1822,6 +1832,113 @@
     width: 118px;
     height: 54px;
   }
+
+  .jg-ach-modal {
+    aspect-ratio: auto;
+    width: min(370px, 94vw);
+    max-height: 92dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 12px 10px;
+    background: linear-gradient(180deg, #64359e 0%, #441f74 100%);
+    border: 4px solid #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    box-sizing: border-box;
+  }
+
+  .jg-ach-modal .jg-panel-bg {
+    display: none;
+  }
+
+  .jg-ach-mobile-title {
+    display: block;
+    text-align: center;
+    font-family: 'KomikaDisplay', system-ui, sans-serif;
+    font-size: 20px;
+    line-height: 1.1;
+    color: #ffd200;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  }
+
+  .jg-ach-grid {
+    position: static;
+    width: 100%;
+    height: auto;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    gap: 6px;
+  }
+
+  .jg-ach-card {
+    padding: 6px 10px;
+    gap: 10px;
+    border-radius: 10px;
+    min-height: 52px;
+    overflow: visible;
+  }
+
+  .jg-ach-icon-box {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+  }
+
+  .jg-ach-card strong {
+    font-size: 14px;
+    line-height: 1.1;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .jg-ach-card .jg-ach-req {
+    font-size: 12px;
+    line-height: 1.2;
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+
+  .jg-ach-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .jg-ach-prev,
+  .jg-ach-next,
+  .jg-ach-page-label,
+  .jg-ach-close {
+    position: static;
+    left: auto;
+    top: auto;
+  }
+
+  .jg-ach-prev,
+  .jg-ach-next {
+    width: 44px;
+    height: 34px;
+  }
+
+  .jg-ach-page-label {
+    width: auto;
+    height: auto;
+    font-size: 14px;
+    margin-right: 0;
+  }
+
+  .jg-ach-close {
+    width: 96px;
+    height: 34px;
+    margin-left: auto;
+  }
 }
 
 .jg-hud.jg-beat-lock * {
@@ -1938,7 +2055,9 @@
   .jg-hud.title-active .jg-portrait-guard,
   .jg-hud.levels-active .jg-portrait-guard,
   .jg-hud.story-active .jg-portrait-guard,
-  .jg-hud.ending-active .jg-portrait-guard {
+  .jg-hud.ending-active .jg-portrait-guard,
+  .jg-hud.achievements-active .jg-portrait-guard,
+  .jg-hud.hats-active .jg-portrait-guard {
     display: none;
   }
 }
