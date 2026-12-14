@@ -128,6 +128,13 @@ async function boot(): Promise<void> {
   let storyStarting = false;
   const STORY_CARD_MS = 2600;
   const STORY_DEMO_SECONDS = 12.3;
+  const unlockAudioFromGesture = (): void => {
+    audio.unlock();
+    if (flowScreen === 'title') audio.startMusic('menu');
+  };
+  window.addEventListener('pointerdown', unlockAudioFromGesture, { capture: true, passive: true });
+  window.addEventListener('keydown', unlockAudioFromGesture, { capture: true, passive: true });
+
   const input = new InputController(app.canvas, renderer, {
     onSelectionChanged: (_selectedIds, radialTarget, peekTarget) => {
       if (input.lastInputMode === 'touch') {
@@ -138,7 +145,7 @@ async function boot(): Promise<void> {
     onHoverChanged: (hovered) => {
       hud?.updateTooltip(hovered);
       if (hovered && input.lastInputMode === 'mouse') {
-        audio.play('building_over', 0.3);
+        audio.play('building_over', 0.38);
       }
     },
     onInputModeChanged: (mode) => {
