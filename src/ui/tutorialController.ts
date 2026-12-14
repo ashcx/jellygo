@@ -13,6 +13,13 @@ export interface TutorialStep {
   lockSelection: boolean;
   stripFrame?: number;
   completeSound?: string;
+  clearSelectionOnEnter?: boolean;
+  hideSkip?: boolean;
+  hoverUpgradeGlow?: boolean;
+  inset?: string;
+  lockInfoTarget?: string;
+  showRangeTarget?: string;
+  jumpOnTrigger?: { trigger: string; targetStepId: string };
 }
 
 export interface TutorialLevel {
@@ -22,7 +29,7 @@ export interface TutorialLevel {
 }
 
 const TUTORIALS = tutorialsRaw as Record<string, TutorialLevel>;
-const GOOD_BUBBLE_MS = 800;
+const GOOD_BUBBLE_MS = 900;
 
 export class TutorialController {
   private sim: GameSimulation | null = null;
@@ -33,12 +40,12 @@ export class TutorialController {
   private initialType = new Map<string, string>();
   private initialOwner = new Map<string, string>();
   private levelAtStepEnter = new Map<string, number>();
+  private stepEnteredSimMs = 0;
   private enemyFortFired = false;
   private weaponsFired: Array<{ weapon: string; stepIndex: number }> = [];
+  private lastWeaponTargetId: string | null = null;
   private pinnedBlueLabId: string | null = null;
-  private lastDispatch: { targetId: string; fraction: number } | null = null;
-  private goodUntil = 0;
-  private goodTarget: BuildingEntity | null = null;
+  private lastDispatch: { sourceIds: string[]; targetId: string; fraction: number } | null = null;
 
   constructor(
     private readonly hud: HudController,
@@ -53,12 +60,12 @@ export class TutorialController {
     this.finished = false;
     this.skipped = false;
     this.levelAtStepEnter.clear();
+    this.stepEnteredSimMs = sim.elapsedTime * 1000;
     this.enemyFortFired = false;
     this.weaponsFired = [];
+    this.lastWeaponTargetId = null;
     this.pinnedBlueLabId = sim.buildings.find((b) => b.owner === 'blue' && b.type === 'lab')?.id ?? null;
     this.lastDispatch = null;
-    this.goodUntil = 0;
-    this.goodTarget = null;
     this.initialType.clear();
     this.initialOwner.clear();
     for (const def of sim.level.buildings) {
@@ -67,7 +74,7 @@ export class TutorialController {
     }
     if (!TUTORIALS[sim.level.id]) {
       this.input.setTutorialLock(false, null);
-      this.hud.hideTutorial();
+      this.hud.hideTutorial(false);
       return;
     }
     this.captureBaselines();
@@ -82,7 +89,7 @@ export class TutorialController {
     if (!this.isActive()) return;
     this.skipped = true;
     this.input.setTutorialLock(false, null);
-    this.hud.hideTutorial();
+    this.hud.hideTutorial(false);
   }
 
   public observeEvents(events: SimEvent[]): void {
@@ -92,12 +99,14 @@ export class TutorialController {
       }
       if (ev.type === 'weapon_fired' && ev.owner === 'blue' && ev.weapon) {
         this.weaponsFired.push({ weapon: ev.weapon, stepIndex: this.stepIndex });
+        if (ev.buildingId) this.lastWeaponTargetId = ev.buildingId;
       }
     }
   }
 
-  public onDispatch(targetId: string, fraction: number): void {
-    this.lastDispatch = { targetId, fraction };
+  public onDispatch(sourceIds: string[], targetId: string, fraction: number): void {
+    this.lastDispatch = { sourceIds, targetId, fraction };
+    this.update();
   }
 
   public getAllowedTransformFor(buildingId: string): 'barracks' | 'fort' | 'lab' | null {
@@ -112,12 +121,43 @@ export class TutorialController {
     return highlighted?.id === buildingId ? arg : null;
   }
 
+  public shouldGlowUpgradeButton(b: BuildingEntity): boolean {
+    const sim = this.sim;
+    if (!sim || !this.isActive()) return false;
+    const step = TUTORIALS[sim.level.id]?.steps[this.stepIndex];
+    return Boolean(step?.hoverUpgradeGlow && b.owner === 'blue' && sim.canUpgrade(b));
+  }
+
+  public getLockedInfoTarget(): BuildingEntity | null {
+    const sim = this.sim;
+    if (!sim || !this.isActive()) return null;
+    const step = TUTORIALS[sim.level.id]?.steps[this.stepIndex];
+    return step?.lockInfoTarget ? this.resolveHighlight(step.lockInfoTarget) : null;
+  }
+
+  public getForcedRangeTargetId(): string | null {
+    const sim = this.sim;
+    if (!sim || !this.isActive()) return null;
+    const step = TUTORIALS[sim.level.id]?.steps[this.stepIndex];
+    return step?.showRangeTarget ? (this.resolveHighlight(step.showRangeTarget)?.id ?? null) : null;
+  }
+
   public update(): void {
     const sim = this.sim;
     if (!sim) return;
     if (sim.status !== 'playing') {
+      if (this.isActive()) {
+        const def = TUTORIALS[sim.level.id];
+        let guard = 0;
+        while (this.stepIndex < def.steps.length && guard++ < 12) {
+          const step = def.steps[this.stepIndex];
+          if (!this.triggerTrue(step.trigger, step)) break;
+          this.completeStep(step, this.stepIndex + 1, false);
+          if (!this.isActive()) break;
+        }
+      }
       this.input.setTutorialLock(false, null);
-      this.hud.hideTutorial();
+      this.hud.hideTutorial(false);
       return;
     }
     if (!this.isActive()) return;
@@ -126,8 +166,16 @@ export class TutorialController {
     let guard = 0;
     while (this.stepIndex < def.steps.length && guard++ < 12) {
       const step = def.steps[this.stepIndex];
+      if (step.jumpOnTrigger && this.triggerTrue(step.jumpOnTrigger.trigger, step)) {
+        const targetIdx = def.steps.findIndex((s) => s.id === step.jumpOnTrigger!.targetStepId);
+        if (targetIdx > this.stepIndex) {
+          this.completeStep(step, targetIdx, true);
+          if (!this.isActive()) return;
+          continue;
+        }
+      }
       if (!this.triggerTrue(step.trigger, step)) break;
-      this.completeStep(step);
+      this.completeStep(step, this.stepIndex + 1, true);
       if (!this.isActive()) return;
     }
 
@@ -139,19 +187,17 @@ export class TutorialController {
     const touch = this.input.lastInputMode === 'touch';
     const stripArr = touch ? def.stripTouch : def.stripMouse;
     const stripText = stripArr.length > 0 ? stripArr[Math.min(this.stripFrame, stripArr.length - 1)] : null;
-    this.hud.showTutorialStrip(stripText);
-
-    if (performance.now() < this.goodUntil) {
-      this.hud.setTutorialBubble('Good!', this.goodTarget ?? highlight);
-    } else {
-      this.hud.setTutorialBubble(touch ? step.textTouch : step.textMouse, highlight);
-    }
+    this.hud.showTutorialStrip(stripText, Boolean(step.hideSkip));
+    this.hud.setTutorialBubble(touch ? step.textTouch : step.textMouse, highlight);
+    this.hud.setTutorialInset(step.inset ?? null, highlight);
   }
 
   public debugState(): {
     active: boolean;
     stepId: string | null;
     stepIndex: number;
+    stripFrame: number;
+    inset: string | null;
     finished: boolean;
     skipped: boolean;
     lock: { active: boolean; buildingId: string | null };
@@ -168,6 +214,8 @@ export class TutorialController {
       active: this.isActive(),
       stepId: step?.id ?? null,
       stepIndex: this.stepIndex,
+      stripFrame: this.stripFrame,
+      inset: step?.inset ?? null,
       finished: this.finished,
       skipped: this.skipped,
       lock: this.input.getTutorialLock(),
@@ -178,24 +226,26 @@ export class TutorialController {
     };
   }
 
-  private completeStep(step: TutorialStep): void {
-    if (step.completeSound === 'good') {
+  private completeStep(step: TutorialStep, nextIndex = this.stepIndex + 1, allowGood = true): void {
+    const showGood = allowGood && step.completeSound === 'good';
+    const goodTarget = step.highlight ? this.resolveHighlight(step.highlight) : null;
+    if (showGood) {
       this.cb.onGoodSound();
-      this.goodTarget = step.highlight ? this.resolveHighlight(step.highlight) : null;
-      this.goodUntil = performance.now() + GOOD_BUBBLE_MS;
+      this.hud.showTutorialGood(goodTarget, GOOD_BUBBLE_MS);
     }
-    this.stepIndex += 1;
+    this.stepIndex = nextIndex;
     this.lastDispatch = null;
     const sim = this.sim;
     const def = sim ? TUTORIALS[sim.level.id] : undefined;
     if (!def || this.stepIndex >= def.steps.length) {
       this.finished = true;
       this.input.setTutorialLock(false, null);
-      this.hud.hideTutorial();
+      this.hud.hideTutorial(showGood);
       return;
     }
     const next = def.steps[this.stepIndex];
     if (next.stripFrame !== undefined) this.stripFrame = next.stripFrame;
+    if (next.clearSelectionOnEnter) this.input.clearSelection();
     this.captureBaselines();
   }
 
@@ -205,6 +255,7 @@ export class TutorialController {
     const def = TUTORIALS[sim.level.id];
     const step = def?.steps[this.stepIndex];
     this.levelAtStepEnter.clear();
+    this.stepEnteredSimMs = sim.elapsedTime * 1000;
     if (!step) return;
     const hl = step.highlight ? this.resolveHighlight(step.highlight) : null;
     if (hl) this.levelAtStepEnter.set(hl.id, hl.level);
@@ -281,6 +332,22 @@ export class TutorialController {
         }
         return best;
       }
+      case 'second-enemy-fort': {
+        const remaining = red.filter((b) => b.type === 'fort' && b.id !== this.lastWeaponTargetId);
+        if (remaining.length > 0) return remaining[0];
+        if (!firstBlueLab) return red.find((b) => b.type === 'fort') ?? null;
+        let best: BuildingEntity | null = null;
+        let bestD = -1;
+        for (const b of red) {
+          if (b.type !== 'fort') continue;
+          const d = Math.hypot(b.x - firstBlueLab.x, b.y - firstBlueLab.y);
+          if (d > bestD) {
+            bestD = d;
+            best = b;
+          }
+        }
+        return best;
+      }
       case 'strongest-enemy': {
         let best: BuildingEntity | null = null;
         for (const b of red) {
@@ -301,6 +368,9 @@ export class TutorialController {
   private triggerTrue(expr: string, step?: TutorialStep): boolean {
     const sim = this.sim;
     if (!sim) return false;
+    if (expr.includes('|')) {
+      return expr.split('|').some((part) => this.triggerTrue(part.trim(), step));
+    }
     const [name, arg, arg2] = expr.split(':');
     const hl = arg ? this.resolveHighlight(arg) : null;
     switch (name) {
@@ -309,7 +379,9 @@ export class TutorialController {
       case 'selected-or-chained':
         return Boolean(
           hl &&
-            (this.input.selectedIds.includes(hl.id) || this.input.getPreviewState().chainIds.includes(hl.id)),
+            (this.input.selectedIds.includes(hl.id) ||
+              this.input.getPreviewState().chainIds.includes(hl.id) ||
+              this.lastDispatch?.sourceIds.includes(hl.id)),
         );
       case 'sent-to':
         return Boolean(hl && this.lastDispatch && this.lastDispatch.targetId === hl.id);
@@ -334,12 +406,16 @@ export class TutorialController {
       }
       case 'has-upgradable':
         return Boolean(hl && sim.canUpgrade(hl));
+      case 'upgrades-at-least':
+        return sim.upgrades >= Number(arg);
       case 'upgraded': {
         if (arg === 'any-blue') return sim.upgrades > 0;
         if (!hl) return false;
         const base = this.levelAtStepEnter.get(hl.id);
         return base !== undefined && hl.level > base;
       }
+      case 'elapsed-after-step':
+        return sim.elapsedTime * 1000 - this.stepEnteredSimMs >= Number(arg);
       case 'blue-jelly-sum-greater-than-enemy': {
         let blueSum = 0;
         let redSum = 0;
@@ -358,11 +434,11 @@ export class TutorialController {
         );
       case 'lab-charging': {
         if (hl?.labState !== 'charging') return false;
-        const expected = this.expectedWeaponForChargingStep(this.stepIndex);
+        const expected = arg2 ?? this.expectedWeaponForChargingStep(this.stepIndex);
         return expected === null || hl.labWeapon === expected;
       }
       case 'lab-loaded':
-        return hl?.labState === 'loaded';
+        return Boolean(hl?.labState === 'loaded' && (!arg2 || hl.labWeapon === arg2));
       case 'lab-jellies-at-least':
         return Boolean(hl && hl.n >= Number(arg2));
       case 'lab-level-at-least':
