@@ -355,6 +355,7 @@ async function cmdViewport(flags) {
       deviceScaleFactor: mobile ? 2 : 1,
       mobile,
     });
+    await client.eval("window.dispatchEvent(new Event('resize'));");
     await sleep(150);
     const dims = await client.eval('({ innerWidth: window.innerWidth, innerHeight: window.innerHeight })');
     console.log(JSON.stringify({ viewport: { width, height, mobile }, ...dims }));
@@ -367,12 +368,18 @@ async function cmdNavigate(flags) {
       ? String(flags.url)
       : new URL(String(flags.path || '/'), run.baseUrl).toString();
     await client.send('Page.enable');
-    await client.send('Page.navigate', { url: target });
+    const currentHref = await client.eval('location.href').catch(() => '');
+    await client.eval('window.__jg_pre_nav = 1').catch(() => {});
+    if (currentHref === target) {
+      await client.send('Page.reload', { ignoreCache: true });
+    } else {
+      await client.send('Page.navigate', { url: target });
+    }
     const deadline = Date.now() + 15000;
     let info = null;
     while (Date.now() < deadline) {
       info = await client
-        .eval('({ complete: document.readyState === "complete", hasApp: Boolean(window.__jellygo && !document.getElementById("jg-boot-loading")), href: location.href })')
+        .eval('({ complete: document.readyState === "complete", hasApp: Boolean(!window.__jg_pre_nav && window.__jellygo && !document.getElementById("jg-boot-loading")), href: location.href })')
         .catch(() => null);
       if (info?.complete && info?.hasApp) break;
       await sleep(150);
@@ -470,7 +477,7 @@ async function cmdAria(flags) {
   await withClient(flags, async (run, client) => {
     const snap = await client.eval(`(() => {
       const roleOf = (el) => el.getAttribute('role') || (el.tagName === 'BUTTON' ? 'button' : el.tagName === 'A' ? 'link' : el.tagName === 'IMG' ? 'img' : el.tagName.toLowerCase());
-      const items = [...document.querySelectorAll('button, a, [role], h1, h2, h3, img, .jg-tut-photo, .jg-tutorial-text')]
+      const items = [...document.querySelectorAll('button, a, [role], h1, h2, h3, img, .jg-tut-photo, .jg-tutorial-text, .jg-tutorial-bubble, .jg-tutorial-good')]
         .map((el) => {
           const cs = getComputedStyle(el);
           const r = el.getBoundingClientRect();

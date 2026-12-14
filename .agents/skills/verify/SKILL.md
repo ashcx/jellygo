@@ -41,7 +41,7 @@ node .agents/skills/verify/scripts/control-jellygo.mjs eval --run-id my-run "win
 
 ## Evidence
 
-Always capture both visual PNG screenshots and interactive ARIA/geometry JSON into the run's evidence directory, then visually inspect screenshots with `read_file`:
+Always capture both visual PNG screenshots and interactive ARIA/geometry JSON (including `.jg-tut-photo`, `.jg-tutorial-text`, `.jg-tutorial-bubble`, and `.jg-tutorial-good`) into the run's evidence directory, then visually inspect screenshots with `read_file`:
 
 ```bash
 node .agents/skills/verify/scripts/control-jellygo.mjs aria --run-id my-run --out state-aria.json
@@ -64,4 +64,4 @@ node .agents/skills/verify/scripts/control-jellygo.mjs cleanup --run-id my-run
   - [gameplay-hud-and-tutorials.md](features/gameplay-hud-and-tutorials.md)
   - [pause-hats-and-achievements.md](features/pause-hats-and-achievements.md)
   - [victory-and-finale.md](features/victory-and-finale.md)
-- For full multi-level regression coverage (`S1`–`S6`), run `JG_EVIDENCE_DIR=/tmp/pr4_verify_ev JG_PREVIEW_PORT=4198 JG_CDP_PORT=9238 node scripts/verify_browser.mjs` against free ports.
+- For full multi-level regression coverage (`S1`–`S6`), run `JG_EVIDENCE_DIR=/tmp/jellygo-verify-regression JG_PREVIEW_PORT=4198 JG_CDP_PORT=9238 node scripts/verify_browser.mjs` against free ports.
