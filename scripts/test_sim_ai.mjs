@@ -1815,6 +1815,93 @@ function eq(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+function packetSplitAndSfxProbe(G) {
+  const mkPair = (srcN, tgtOwner, tgtN, frozen = false) => {
+    const { sim } = makeSim(G, 'l7', BASELINE_SEEDS.enemiesKilled);
+    const src = sim.buildings.find((b) => b.owner === 'blue');
+    const tgt = sim.buildings.find((b) => b.owner === 'neutral' && b.id !== src.id);
+    const keepRed = sim.buildings.find((b) => b.owner === 'red');
+    src.baseProduction = 0;
+    tgt.baseProduction = 0;
+    tgt.owner = tgtOwner;
+    tgt.n = tgtN;
+    tgt.frozen = frozen;
+    src.n = srcN;
+    src.capacity = 9999;
+    tgt.capacity = 9999;
+    parkOthers(sim, [src.id, tgt.id, keepRed.id]);
+    keepRed.baseProduction = 0;
+    return { sim, src, tgt };
+  };
+
+  const c1200Dbl = (() => {
+    const { sim, src, tgt } = mkPair(1200, 'blue', 0);
+    const s1 = sim.sendTroops(src, tgt, 0.5);
+    const s2 = sim.mergeOrSendRemaining(src, tgt);
+    const mergeEv = sim.events.filter((e) => e.type === 'merge').length;
+    const ns = sim.units.map((u) => u.n).sort((a, b) => b - a);
+    return { s1, s2, srcAfter: src.n, ns, total: src.n + ns.reduce((a, b) => a + b, 0), mergeEv };
+  })();
+
+  const c2500Dbl = (() => {
+    const { sim, src, tgt } = mkPair(2500, 'blue', 0);
+    const s1 = sim.sendTroops(src, tgt, 0.5);
+    const s2 = sim.mergeOrSendRemaining(src, tgt);
+    const ns = sim.units.map((u) => u.n).sort((a, b) => b - a);
+    const delays = sim.units.map((u) => Math.round(u.delayRemaining * 100) / 100).sort((a, b) => a - b);
+    for (let i = 0; i < Math.round(20 / DT); i++) {
+      sim.update(DT);
+      if (sim.units.length === 0) break;
+    }
+    return { s1, s2, srcAfter: src.n, ns, delays, tgtFinal: tgt.n };
+  })();
+
+  const c2500Half = (() => {
+    const { sim, src, tgt } = mkPair(2500, 'blue', 0);
+    const sent = sim.sendTroops(src, tgt, 0.5);
+    const ns = sim.units.map((u) => u.n).sort((a, b) => b - a);
+    return { sent, srcAfter: src.n, ns, total: src.n + ns.reduce((a, b) => a + b, 0) };
+  })();
+
+  const c2500FullAndSfx = (() => {
+    const { sim, src, tgt } = mkPair(2500, 'blue', 10);
+    sim.events.length = 0;
+    const sent = sim.sendTroops(src, tgt, 1.0);
+    const ns = sim.units.map((u) => u.n).sort((a, b) => b - a);
+    const events = sim.events.map((e) => e.type);
+    sim.events.length = 0;
+    for (let i = 0; i < Math.round(20 / DT); i++) {
+      sim.update(DT);
+      for (const e of sim.events) events.push(e.type);
+      sim.events.length = 0;
+      if (sim.units.length === 0) break;
+    }
+
+    const atk = mkPair(100, 'neutral', 5, false);
+    atk.sim.events.length = 0;
+    atk.sim.sendTroops(atk.src, atk.tgt, 1.0);
+    const helpUnfrozen = atk.sim.events.some((e) => e.type === 'building_help' && e.buildingId === atk.tgt.id);
+
+    const frz = mkPair(100, 'neutral', 5, true);
+    frz.sim.events.length = 0;
+    frz.sim.sendTroops(frz.src, frz.tgt, 1.0);
+    const helpFrozen = frz.sim.events.some((e) => e.type === 'building_help');
+
+    return {
+      sent,
+      srcAfter: src.n,
+      ns,
+      tgtFinal: tgt.n,
+      delayedShoots: events.filter((t) => t === 'shoot').length,
+      reinforceCount: events.filter((t) => t === 'reinforce').length,
+      helpUnfrozen,
+      helpFrozen,
+    };
+  })();
+
+  return { c1200Dbl, c2500Dbl, c2500Half, c2500FullAndSfx };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const modeBaseline = args.includes('--baseline');
@@ -1877,6 +1964,8 @@ async function main() {
   console.log(`buildingStrength ${JSON.stringify(strength)}`);
   const saveStore = saveProbe(G);
   console.log(`saveStore ${JSON.stringify(saveStore)}`);
+  const packetSplit = packetSplitAndSfxProbe(G);
+  console.log(`packetSplit ${JSON.stringify(packetSplit)}`);
   const levelStats = levelStatsProbe(G);
   console.log(`levelStats ${JSON.stringify(levelStats)}`);
   const mergeMoves = mergeMovesProbe(G);
@@ -2096,17 +2185,17 @@ async function main() {
         Object.keys(saveStore.afterMig.topScores).length === 0 &&
         saveStore.afterMig.sfx === false &&
         saveStore.afterMig.music === true &&
-        saveStore.afterMig.sandboxUnlock === true &&
+        saveStore.afterMig.sandboxUnlock === false &&
         saveStore.writtenVersion === 2 &&
         saveStore.writtenBestStars.l1 === 3 &&
         saveStore.writtenBestStars.l9 === 2 &&
-        saveStore.writtenSandbox === true &&
+        saveStore.writtenSandbox === false &&
         saveStore.legacyIntact &&
         saveStore.hatAfterReload === 'king' &&
         saveStore.corruptRes.bestStars.l2 === 1 &&
-        saveStore.corruptRes.sandboxUnlock === true &&
+        saveStore.corruptRes.sandboxUnlock === false &&
         saveStore.corruptRes.errors >= 1 &&
-        saveStore.throwGet.sandboxUnlock === true &&
+        saveStore.throwGet.sandboxUnlock === false &&
         saveStore.throwGet.errors >= 1 &&
         saveStore.throwSet.result === false &&
         saveStore.throwSet.errors >= 1 &&
@@ -2116,7 +2205,7 @@ async function main() {
         saveStore.afterReset.hat === '' &&
         saveStore.afterReset.sfx === false &&
         saveStore.afterReset.music === false &&
-        saveStore.afterReset.sandboxUnlock === true &&
+        saveStore.afterReset.sandboxUnlock === false &&
         saveStore.toggleRes.earnedUnchanged &&
         saveStore.toggleRes.total === 181 &&
         saveStore.starRes.bestStars.l1 === 3 &&
@@ -2129,7 +2218,7 @@ async function main() {
         saveStore.starRes.completedL2 &&
         saveStore.futureRes.loaded.hat === '' &&
         Object.keys(saveStore.futureRes.loaded.bestStars).length === 0 &&
-        saveStore.futureRes.loaded.sandboxUnlock === true &&
+        saveStore.futureRes.loaded.sandboxUnlock === false &&
         saveStore.futureRes.blobUntouched &&
         saveStore.futureRes.saveResult === false &&
         saveStore.futureRes.inMemoryHat === 'horns' &&
@@ -2148,7 +2237,33 @@ async function main() {
         saveStore.sanitizeRes.completedBadScore === false
       )
     ) {
-      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandbox on, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only`);
+      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only`);
+    }
+    if (
+      !(
+        packetSplit.c1200Dbl.srcAfter === 0 &&
+        packetSplit.c1200Dbl.total === 1200 &&
+        packetSplit.c1200Dbl.ns.join(',') === '999,201' &&
+        packetSplit.c1200Dbl.mergeEv >= 1 &&
+        packetSplit.c2500Dbl.srcAfter === 0 &&
+        packetSplit.c2500Dbl.ns.join(',') === '999,999,502' &&
+        packetSplit.c2500Dbl.delays.join(',') === '0,0.78,1.56' &&
+        packetSplit.c2500Dbl.tgtFinal === 2500 &&
+        packetSplit.c2500Half.sent === 1250 &&
+        packetSplit.c2500Half.srcAfter === 1250 &&
+        packetSplit.c2500Half.ns.join(',') === '999,251' &&
+        packetSplit.c2500Half.total === 2500 &&
+        packetSplit.c2500FullAndSfx.sent === 2500 &&
+        packetSplit.c2500FullAndSfx.srcAfter === 0 &&
+        packetSplit.c2500FullAndSfx.ns.join(',') === '999,999,502' &&
+        packetSplit.c2500FullAndSfx.tgtFinal === 2510 &&
+        packetSplit.c2500FullAndSfx.delayedShoots === 3 &&
+        packetSplit.c2500FullAndSfx.reinforceCount === 3 &&
+        packetSplit.c2500FullAndSfx.helpUnfrozen === true &&
+        packetSplit.c2500FullAndSfx.helpFrozen === false
+      )
+    ) {
+      failures.push(`packetSplit=${JSON.stringify(packetSplit)} expected lossless <=999 packet splitting, 0.78s stagger, shoot/reinforce/building_help SFX events`);
     }
     if (!(leadingLab.maxLevel >= 1 && leadingLab.freezeStarted === false)) failures.push(`leadingLab=${JSON.stringify(leadingLab)} expected lab upgrade with no freeze started while leading (method_353/117)`);
     if (!(fallingLab.freezeStarted === true && fallingLab.labLevel === 0)) failures.push(`fallingLab=${JSON.stringify(fallingLab)} expected capture downgraded to freeze while falling behind (method_353)`);

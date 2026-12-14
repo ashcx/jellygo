@@ -15,7 +15,10 @@ import type {
   UnitEntity,
   WeaponType,
 } from './types';
-import { PathFinder, dist2D } from './pathfinding';
+import { PathFinder, buildingStrength, dist2D } from './pathfinding';
+
+export const MAX_BUBBLE_JELLIES = 999;
+export const SPLIT_WAVE_STAGGER = 0.78;
 
 export const FORT_RANGE = 318 / 2; // 159 px
 export const FORT_RANGE_SQ = FORT_RANGE * FORT_RANGE;
@@ -438,75 +441,147 @@ export class GameSimulation {
       return cost;
     }
 
-    const amount = Math.min(Math.round(source.n * fraction), 999);
-    if (amount <= 0 || source.n < amount) {
+    const totalAmount = Math.round(source.n * fraction);
+    if (totalAmount <= 0 || source.n < totalAmount) {
       return 0;
     }
 
-    this.setBuildingCount(source, source.n - amount);
-    source.jiggleAmp = 0.16;
+    return this.spawnSplitPackets(source, target, totalAmount, { countMove: true });
+  }
 
-    const unit: UnitEntity = {
-      id: this.nextUnitId++,
-      owner: source.owner,
-      sourceId: source.id,
-      targetId: target.id,
-      n: amount,
-      maxSpeed: this.getEffectiveSpeed(source),
-      speed: LAUNCH_RADIUS / LAUNCH_DURATION,
-      x: source.x,
-      y: source.y,
-      vx: 0,
-      vy: 0,
-      ax: 0,
-      ay: 0,
-      phase: 'launching',
-      phaseTimer: 0,
-      repathTimer: 0,
-      age: 0,
-      waypoints: this.pathfinder.getWaypoints(source, target),
-      distanceRemaining: this.pathfinder.getDistance(source, target),
-      radius: 11.5 * Math.min(amount / 100 + 1, 1.5),
-    };
-    this.units.push(unit);
-    if (source.owner === 'blue') this.bump('moves', 1);
-    this.events.push({ type: 'shoot', x: source.x, y: source.y, owner: source.owner, buildingId: source.id });
-    return amount;
+  private spawnSplitPackets(
+    source: BuildingEntity,
+    target: BuildingEntity,
+    totalAmount: number,
+    opts: { countMove: boolean; initialDelay?: number },
+  ): number {
+    let remaining = Math.min(Math.round(totalAmount), source.n);
+    if (remaining <= 0) return 0;
+
+    const totalDispatched = remaining;
+    const waypoints = this.pathfinder.getWaypoints(source, target);
+    const dist = this.pathfinder.getDistance(source, target);
+    const maxSpeed = this.getEffectiveSpeed(source);
+    const baseDelay = opts.initialDelay ?? 0;
+    let waveIndex = 0;
+
+    while (remaining > 0) {
+      const chunk = Math.min(remaining, MAX_BUBBLE_JELLIES);
+      this.setBuildingCount(source, source.n - chunk);
+      remaining -= chunk;
+      const delayRemaining = baseDelay + waveIndex * SPLIT_WAVE_STAGGER;
+      const unit: UnitEntity = {
+        id: this.nextUnitId++,
+        owner: source.owner,
+        sourceId: source.id,
+        targetId: target.id,
+        n: chunk,
+        maxSpeed,
+        speed: LAUNCH_RADIUS / LAUNCH_DURATION,
+        x: source.x,
+        y: source.y,
+        vx: 0,
+        vy: 0,
+        ax: 0,
+        ay: 0,
+        phase: 'launching',
+        phaseTimer: 0,
+        repathTimer: 0,
+        age: 0,
+        waypoints: waypoints.map((wp) => ({ ...wp })),
+        distanceRemaining: dist,
+        radius: 11.5 * Math.min(chunk / 100 + 1, 1.5),
+        delayRemaining,
+      };
+      this.units.push(unit);
+      if (delayRemaining === 0) {
+        source.jiggleAmp = 0.16;
+        this.emitLaunchEvents(source.owner, source.x, source.y, source.id, target, chunk);
+      }
+      waveIndex++;
+    }
+
+    if (opts.countMove && source.owner === 'blue') {
+      this.bump('moves', 1);
+    }
+    return totalDispatched;
+  }
+
+  private emitLaunchEvents(
+    owner: FactionColor,
+    x: number,
+    y: number,
+    sourceId: string,
+    target: BuildingEntity,
+    amount: number,
+  ): void {
+    this.events.push({ type: 'shoot', x, y, owner, buildingId: sourceId });
+    if (owner !== target.owner && !target.frozen && amount > buildingStrength(target, 5) * 0.9) {
+      this.events.push({ type: 'building_help', x: target.x, y: target.y, owner, buildingId: target.id });
+    }
   }
 
   /**
-   * Zero-latency follow-up dump: merges into launching bubble if still within 22px,
-   * otherwise dispatches remaining troops immediately so drag+tap always delivers 100%.
+   * Zero-latency follow-up dump: tops up launching bubbles within 22px up to 999
+   * and splits any remaining troops into <=999 packets without losing excess jellies.
    */
   public mergeOrSendRemaining(source: BuildingEntity, target: BuildingEntity): number {
-    if (source.id === target.id || this.isBusy(source) || (source.type === 'lab' && source.labState !== 'idle')) {
+    if (source.id === target.id || source.owner === 'neutral' || this.isBusy(source) || (source.type === 'lab' && source.labState !== 'idle')) {
       return 0;
     }
-    const amount = Math.min(source.n, 999);
-    if (amount <= 0) {
+    if (source.n <= 0) {
       return 0;
     }
+
+    let transferred = 0;
+    let mergedAny = false;
+    let maxPendingDelay = -SPLIT_WAVE_STAGGER;
+
     for (const u of this.units) {
       if (
-        u.owner === source.owner &&
-        u.sourceId === source.id &&
-        u.targetId === target.id &&
-        u.phase !== 'arriving' &&
-        u.phase !== 'dead'
+        u.owner !== source.owner ||
+        u.sourceId !== source.id ||
+        u.targetId !== target.id ||
+        u.phase === 'arriving' ||
+        u.phase === 'bursting' ||
+        u.phase === 'dead'
       ) {
-        const dx = u.x - source.x;
-        const dy = u.y - source.y;
-        if (dx * dx + dy * dy < LAUNCH_RADIUS_SQ) {
-          u.n = Math.min(u.n + amount, 999);
-          u.radius = 11.5 * Math.min(u.n / 100 + 1, 1.5);
-          this.setBuildingCount(source, source.n - amount);
-          source.jiggleAmp = 0.14;
-          this.events.push({ type: 'merge', x: u.x, y: u.y, owner: source.owner });
-          return amount;
-        }
+        continue;
       }
+      if (u.delayRemaining > 0) {
+        maxPendingDelay = Math.max(maxPendingDelay, u.delayRemaining);
+      }
+      const dx = u.x - source.x;
+      const dy = u.y - source.y;
+      const inLaunchZone = u.delayRemaining > 0 || dx * dx + dy * dy < LAUNCH_RADIUS_SQ;
+      if (!inLaunchZone || source.n <= 0) {
+        continue;
+      }
+      const headroom = MAX_BUBBLE_JELLIES - u.n;
+      if (headroom <= 0) {
+        continue;
+      }
+      const add = Math.min(source.n, headroom);
+      u.n += add;
+      u.radius = 11.5 * Math.min(u.n / 100 + 1, 1.5);
+      this.setBuildingCount(source, source.n - add);
+      source.jiggleAmp = 0.14;
+      transferred += add;
+      mergedAny = true;
+      this.events.push({ type: 'merge', x: u.x, y: u.y, owner: source.owner, buildingId: source.id });
     }
-    return this.sendTroops(source, target, 1);
+
+    if (source.n > 0) {
+      if (!mergedAny && maxPendingDelay < 0) {
+        return this.sendTroops(source, target, 1);
+      }
+      const initialDelay = Math.max(SPLIT_WAVE_STAGGER, maxPendingDelay + SPLIT_WAVE_STAGGER);
+      transferred += this.spawnSplitPackets(source, target, source.n, {
+        countMove: !mergedAny,
+        initialDelay,
+      });
+    }
+    return transferred;
   }
 
   private fireLabWeapon(lab: BuildingEntity, target: BuildingEntity, weapon: WeaponType): void {
@@ -641,6 +716,7 @@ export class GameSimulation {
 
       for (const u of this.units) {
         if (
+          u.delayRemaining > 0 ||
           u.owner === fort.owner ||
           u.phase === 'arriving' ||
           u.phase === 'bursting' ||
@@ -683,7 +759,7 @@ export class GameSimulation {
           enteredRange: false,
           alpha: 0,
         });
-        this.events.push({ type: 'fort_shoot', x: fort.x, y: fort.y, owner: fort.owner });
+        this.events.push({ type: 'fort_shoot', x: fort.x, y: fort.y, owner: fort.owner, buildingId: fort.id });
       }
     }
   }
@@ -748,6 +824,16 @@ export class GameSimulation {
       if (!target) {
         this.units.splice(i, 1);
         continue;
+      }
+
+      if (u.delayRemaining > 0) {
+        u.delayRemaining = Math.max(0, u.delayRemaining - dt);
+        if (u.delayRemaining > 0) {
+          continue;
+        }
+        const src = this.buildingMap.get(u.sourceId);
+        if (src) src.jiggleAmp = Math.max(src.jiggleAmp, 0.14);
+        this.emitLaunchEvents(u.owner, u.x, u.y, u.sourceId, target, u.n);
       }
 
       u.age += dt;
@@ -886,6 +972,7 @@ export class GameSimulation {
 
     if (u.owner === target.owner) {
       this.setBuildingCount(target, target.n + u.n);
+      this.events.push({ type: 'reinforce', x: target.x, y: target.y, owner: u.owner, buildingId: target.id, amount: u.n });
       return;
     }
 
