@@ -116,7 +116,7 @@
         "textTouch": "production",
         "trigger": "upgraded:first-blue-producer",
         "jumpOnTrigger": {
-          "trigger": "lab-jellies-at-least:first-blue-producer:20",
+          "trigger": "jellies-at-least:first-blue-producer:20",
           "targetStepId": "attack"
         },
         "highlight": "first-blue-producer",
@@ -329,7 +329,7 @@
         "id": "add-jellies",
         "textMouse": "add jellies to the lab",
         "textTouch": "add jellies to the lab",
-        "trigger": "lab-jellies-at-least:first-blue-lab:30",
+        "trigger": "jellies-at-least:first-blue-lab:30",
         "highlight": "first-blue-lab",
         "lockSelection": false,
         "completeSound": "good"
@@ -393,7 +393,7 @@
         "id": "add-jellies-capture",
         "textMouse": "add jellies to the lab",
         "textTouch": "add jellies to the lab",
-        "trigger": "lab-jellies-at-least:first-blue-lab:50",
+        "trigger": "jellies-at-least:first-blue-lab:50",
         "highlight": "first-blue-lab",
         "lockSelection": false,
         "completeSound": "good"
