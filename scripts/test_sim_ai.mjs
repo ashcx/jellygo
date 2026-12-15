@@ -1792,6 +1792,20 @@ function saveProbe(G) {
     completedL2: starStore.completed('l2'),
   };
 
+  const ltStorage = fakeStorage();
+  const ltStore = new G.SaveStore({ storage: ltStorage, lifetimeFlushMs: 25 });
+  const setBefore = ltStorage.map.get('jellygo_save_v2');
+  ltStore.addLifetimeDelta({ upgrades: 2, upgrades_cost: 15 });
+  ltStore.addLifetimeDelta({ upgrades: 1, upgrades_cost: 10 });
+  const throttledImmediate = ltStorage.map.get('jellygo_save_v2') === setBefore;
+  const flushed = ltStore.flushLifetimeSave();
+  const reloadedLt = new G.SaveStore({ storage: ltStorage });
+  const lifetimePersisted =
+    throttledImmediate &&
+    flushed &&
+    reloadedLt.state.lifetime.upgrades === 3 &&
+    reloadedLt.state.lifetime.upgrades_cost === 25;
+
   return {
     afterMig,
     writtenVersion: written.version,
@@ -1808,6 +1822,7 @@ function saveProbe(G) {
     starRes,
     futureRes,
     sanitizeRes,
+    lifetimePersisted,
   };
 }
 
@@ -1908,8 +1923,19 @@ function packetSplitAndSfxProbe(G) {
       bad: String(bad),
       ret: sim.sendTroops(src, tgt, bad),
     }));
+    const troopInvalidClean =
+      results.every((r) => r.ret === 0) &&
+      src.n === startN &&
+      sim.levelStats.moves === startMoves &&
+      sim.units.length === 0;
+    const validTroopRet = sim.sendTroops(src, tgt, 0.5);
+    const troopValidFired =
+      validTroopRet === 13 &&
+      src.n === 12 &&
+      sim.levelStats.moves === startMoves + 1 &&
+      sim.units.length === 1;
 
-    const { sim: labSim, src: labSrc, tgt: labTgt } = mkPair(40, 'blue', 25, 'red');
+    const { sim: labSim, src: labSrc, tgt: labTgt } = mkPair(40, 'red', 25, false);
     labSrc.type = 'lab';
     labSrc.labState = 'loaded';
     labSrc.labWeapon = 'freeze';
@@ -1920,19 +1946,31 @@ function packetSplitAndSfxProbe(G) {
       bad: String(bad),
       ret: labSim.sendTroops(labSrc, labTgt, bad),
     }));
+    const labInvalidClean =
+      labResults.every((r) => r.ret === 0) &&
+      labSrc.n === labStartN &&
+      labSrc.labState === 'loaded' &&
+      labTgt.owner === 'red' &&
+      labTgt.frozen === false &&
+      labSim.levelStats.moves === labStartMoves &&
+      labSim.missiles.length === 0 &&
+      labSim.units.length === 0;
+    labSim.events.length = 0;
+    const validLabRet = labSim.sendTroops(labSrc, labTgt, 1);
+    const labValidFired =
+      validLabRet === 25 &&
+      labSrc.n === 15 &&
+      labSrc.labState === 'idle' &&
+      labTgt.owner === 'neutral' &&
+      labTgt.frozen === true &&
+      labSim.events.some((e) => e.type === 'weapon_fired');
 
     return {
-      ok:
-        results.every((r) => r.ret === 0) &&
-        src.n === startN &&
-        sim.levelStats.moves === startMoves &&
-        sim.units.length === 0 &&
-        labResults.every((r) => r.ret === 0) &&
-        labSrc.n === labStartN &&
-        labSrc.labState === 'loaded' &&
-        labSim.levelStats.moves === labStartMoves &&
-        labSim.missiles.length === 0 &&
-        labSim.units.length === 0,
+      ok: troopInvalidClean && troopValidFired && labInvalidClean && labValidFired,
+      troopInvalidClean,
+      troopValidFired,
+      labInvalidClean,
+      labValidFired,
       results,
       labResults,
       n: src.n,
@@ -1946,96 +1984,116 @@ function packetSplitAndSfxProbe(G) {
 }
 
 function upgradeAllProbe(G) {
-  const { sim } = makeSim(G, 'l9', 8005);
-  const template = sim.buildings[0];
-  const cloneB = (id, owner, type, level, n, busyTimer = 0) => ({
-    ...JSON.parse(JSON.stringify(template)),
-    id,
-    owner,
-    type,
-    level,
-    n,
-    busyTimer,
-    freezeTimer: 0,
-    infectTimer: 0,
-    infectProgress: 0,
-    labState: 'idle',
-    labWeapon: null,
-    labWeaponCost: 0,
-    originalOwner: owner,
-    originalType: type,
-  });
+  function compareScope(scope) {
+    const setupBuildings = (sim) => {
+      const template = sim.buildings[0];
+      const mk = (id, owner, type, level, n, busyTimer = 0) => {
+        const cfg = sim.getConfig(type, level);
+        return {
+          ...JSON.parse(JSON.stringify(template)),
+          id,
+          owner,
+          type,
+          level,
+          n,
+          capacity: cfg.capacity,
+          baseProduction: cfg.production,
+          baseDefense: cfg.defense,
+          baseSpeed: cfg.speed,
+          firerate: cfg.firerate ?? 0,
+          busyTimer,
+          frozen: false,
+          infected: false,
+          labState: 'idle',
+          labWeapon: null,
+          labWeaponCost: Number.MAX_SAFE_INTEGER,
+          labChargeElapsed: 0,
+          labChargeDuration: 15,
+        };
+      };
+      const maxLvl = sim.buildingsConfig[scope].length - 1;
+      const otherType = scope === 'barracks' ? 'fort' : 'barracks';
+      sim.buildings = [
+        mk('u1', 'blue', scope, 0, 120),
+        mk('u2', 'blue', scope, 0, 120),
+        mk('u3', 'blue', scope, 0, 120, 0.5),
+        mk('u4', 'blue', scope, 0, 1),
+        mk('u5', 'blue', scope, maxLvl, 120),
+        mk('other1', 'blue', otherType, 0, 120),
+        mk('enemy1', 'red', scope, 0, 120),
+      ];
+      sim.buildingMap = new Map(sim.buildings.map((b) => [b.id, b]));
+    };
 
-  const maxLvl = sim.buildingsConfig.barracks.length - 1;
-  const b1 = cloneB('u1', 'blue', 'barracks', 0, 120);
-  const b2 = cloneB('u2', 'blue', 'barracks', 0, 120);
-  const bBusy = cloneB('u3', 'blue', 'barracks', 0, 120, 0.5);
-  const bPoor = cloneB('u4', 'blue', 'barracks', 0, 1);
-  const bMax = cloneB('u5', 'blue', 'barracks', maxLvl, 120);
-  const fBlue = cloneB('f1', 'blue', 'fort', 0, 120);
-  const bRed = cloneB('r1', 'red', 'barracks', 0, 120);
-  sim.buildings = [b1, b2, bBusy, bPoor, bMax, fBlue, bRed];
-  sim.buildingMap = new Map(sim.buildings.map((b) => [b.id, b]));
-  for (const b of sim.buildings) {
-    const cfg = sim.getConfig(b.type, b.level);
-    b.capacity = cfg.capacity;
-    b.baseProduction = cfg.production;
-    b.baseDefense = cfg.defense;
-    b.baseSpeed = cfg.speed;
+    const { sim: batchSim } = makeSim(G, 'l9', 8005);
+    const { sim: manualSim } = makeSim(G, 'l9', 8005);
+    setupBuildings(batchSim);
+    setupBuildings(manualSim);
+
+    const runManual = (sim) => {
+      let c = 0;
+      for (const b of sim.buildings) {
+        if (b.owner === 'blue' && b.type === scope && sim.upgradeBuilding(b)) c++;
+      }
+      return c;
+    };
+
+    const count1 = batchSim.upgradeAllOfType(scope, 'blue');
+    const manualCount1 = runManual(manualSim);
+    for (let i = 0; i < 60; i++) {
+      batchSim.update(0.05);
+      manualSim.update(0.05);
+    }
+    const count2 = batchSim.upgradeAllOfType(scope, 'blue');
+    const manualCount2 = runManual(manualSim);
+
+    const buildingMatch = batchSim.buildings.every((b, idx) => {
+      const m = manualSim.buildings[idx];
+      return (
+        b.id === m.id &&
+        b.level === m.level &&
+        b.n === m.n &&
+        b.capacity === m.capacity &&
+        b.baseProduction === m.baseProduction &&
+        b.baseDefense === m.baseDefense &&
+        b.baseSpeed === m.baseSpeed &&
+        b.firerate === m.firerate &&
+        Math.abs(b.busyTimer - m.busyTimer) < 1e-9
+      );
+    });
+    const statsMatch =
+      batchSim.upgrades === manualSim.upgrades &&
+      batchSim.upgrades === count1 + count2 &&
+      batchSim.upgradesCost === manualSim.upgradesCost &&
+      batchSim.upgradesCost > 0 &&
+      batchSim.levelStats.upgrades === manualSim.levelStats.upgrades &&
+      batchSim.levelStats.upgrades_cost === manualSim.levelStats.upgrades_cost &&
+      batchSim.levelStats.maxed_barracks === manualSim.levelStats.maxed_barracks &&
+      batchSim.levelStats.maxed_forts === manualSim.levelStats.maxed_forts &&
+      batchSim.levelStats.maxed_labs === manualSim.levelStats.maxed_labs;
+    const guardsHold =
+      batchSim.buildingMap.get('u4').level === 0 &&
+      batchSim.buildingMap.get('other1').level === 0 &&
+      batchSim.buildingMap.get('enemy1').level === 0 &&
+      (scope !== 'lab' || batchSim.levelStats.maxed_labs >= 2);
+
+    return {
+      scope,
+      count1,
+      manualCount1,
+      count2,
+      manualCount2,
+      upgrades: batchSim.upgrades,
+      upgradesCost: batchSim.upgradesCost,
+      maxedLabs: batchSim.levelStats.maxed_labs,
+      ok: count1 === 2 && count1 === manualCount1 && count2 >= 3 && count2 === manualCount2 && buildingMatch && statsMatch && guardsHold,
+    };
   }
 
-  const { sim: mSim } = makeSim(G, 'l9', 8006);
-  const mRef = cloneB('m1', 'blue', 'barracks', 0, 120);
-  const mRed = cloneB('mr1', 'red', 'barracks', 0, 120);
-  const mCfg0 = mSim.getConfig('barracks', 0);
-  for (const b of [mRef, mRed]) {
-    b.capacity = mCfg0.capacity;
-    b.baseProduction = mCfg0.production;
-    b.baseDefense = mCfg0.defense;
-    b.baseSpeed = mCfg0.speed;
-  }
-  mSim.buildings = [mRef, mRed];
-  mSim.buildingMap = new Map([['m1', mRef], ['mr1', mRed]]);
-  const manualOk1 = mSim.upgradeBuilding(mRef);
-  for (let i = 0; i < 60; i++) mSim.update(0.05);
-  const manualOk2 = mSim.upgradeBuilding(mRef);
-
-  const count1 = sim.upgradeAllOfType('barracks', 'blue');
-  for (let i = 0; i < 60; i++) sim.update(0.05);
-  const count2 = sim.upgradeAllOfType('barracks', 'blue');
-
-  const statsMatchManual =
-    manualOk1 &&
-    manualOk2 &&
-    b1.level === mRef.level &&
-    b1.n === mRef.n &&
-    b1.capacity === mRef.capacity &&
-    b1.baseProduction === mRef.baseProduction &&
-    b1.baseDefense === mRef.baseDefense &&
-    b1.baseSpeed === mRef.baseSpeed &&
-    Math.abs(b1.busyTimer - mRef.busyTimer) < 1e-9 &&
-    count1 === 2 &&
-    count2 >= 3 &&
-    bMax.level === maxLvl &&
-    bBusy.level === 1 &&
-    bPoor.level === 0 &&
-    fBlue.level === 0 &&
-    bRed.level === 0;
-
+  const scopes = ['barracks', 'fort', 'lab'].map((s) => compareScope(s));
   return {
-    count1,
-    count2,
-    b1Level: b1.level,
-    mLevel: mRef.level,
-    b1N: b1.n,
-    mN: mRef.n,
-    b1Busy: b1.busyTimer,
-    mBusy: mRef.busyTimer,
-    bBusyLevel: bBusy.level,
-    bPoorLevel: bPoor.level,
-    fBlueLevel: fBlue.level,
-    bRedLevel: bRed.level,
-    statsMatchManual,
+    scopes,
+    statsMatchManual: scopes.every((s) => s.ok),
   };
 }
 
@@ -2373,7 +2431,8 @@ async function main() {
         saveStore.sanitizeRes.bestStars.l2 === 2 &&
         saveStore.sanitizeRes.skipped.join(',') === 'l1,l75' &&
         saveStore.sanitizeRes.completedZeroScore === true &&
-        saveStore.sanitizeRes.completedBadScore === false
+        saveStore.sanitizeRes.completedBadScore === false &&
+        saveStore.lifetimePersisted === true
       )
     ) {
       failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only`);

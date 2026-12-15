@@ -7,7 +7,7 @@
   --jg-tut-bottom: calc(max(10px, env(safe-area-inset-bottom)) + clamp(24px, calc(24px * var(--jg-ui-scale, 1)), 42px));
   --jg-top-pad: max(16px, env(safe-area-inset-top));
   --jg-top-btn-h: clamp(58px, calc(58px * var(--jg-ui-scale, 1)), 76px);
-  --jg-thumb-size: 72px;
+  --jg-thumb-size: clamp(58px, min(calc(var(--jg-vh, 100dvh) * 0.11), calc(var(--jg-vw, 100vw) * 0.165)), 112px);
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -272,19 +272,23 @@
 .jg-thumb-circle {
   width: var(--jg-thumb-size);
   height: var(--jg-thumb-size);
-  min-width: 72px;
-  min-height: 72px;
+  min-width: 58px;
+  min-height: 58px;
+  box-sizing: border-box;
+  flex: none;
   border-radius: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 4px;
+  gap: calc(var(--jg-thumb-size) * 0.03);
+  padding: calc(var(--jg-thumb-size) * 0.08);
+  overflow: hidden;
+  text-align: center;
   cursor: pointer;
   touch-action: none;
-  font-size: 11px;
-  line-height: 1;
+  font-size: clamp(9.5px, calc(var(--jg-thumb-size) * 0.145), 16px);
+  line-height: 1.05;
   transition: transform 0.12s ease, filter 0.12s ease;
 }
 
@@ -292,23 +296,22 @@
   transform: scale(0.92);
 }
 
-.jg-thumb-circle img {
-  width: 44%;
-  height: 44%;
-  pointer-events: none;
-}
-
+.jg-thumb-circle img,
 .jg-upgrade-all-btn img.jg-upgrade-all-icon {
   width: 40%;
   height: 40%;
-  margin-bottom: 1px;
+  flex: none;
+  margin: 0;
+  pointer-events: none;
 }
 
+.jg-thumb-label,
 .jg-upgrade-all-label {
-  font-size: 9.5px;
+  display: block;
+  font-size: inherit;
   line-height: 1.04;
   text-align: center;
-  max-width: 92%;
+  max-width: 94%;
   pointer-events: none;
 }
 
@@ -327,6 +330,8 @@
 
 .jg-thumb-circle.disabled {
   opacity: 0.45;
+  filter: grayscale(0.65);
+  cursor: not-allowed;
 }
 
 /* Original Glossy JellyBar_mc Bottom Power Bar */
@@ -559,8 +564,9 @@
 
 .jg-modal-backdrop.jg-backdrop-levels {
   padding: 0;
+  overflow: hidden;
   backdrop-filter: none;
-  background: linear-gradient(180deg, #53a9ea 0%, #8cd4fc 38%, #6ac24b 82%, #438a29 100%);
+  background: #14284c;
 }
 
 .jg-picker-sub-bg {
@@ -573,14 +579,24 @@
   z-index: 0;
 }
 
+.jg-picker-blur-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  backdrop-filter: blur(16px) saturate(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  background: rgba(10, 22, 48, 0.26);
+}
+
 .jg-modal-backdrop.jg-backdrop-levels > .jg-flash-card {
   position: relative;
   z-index: 1;
 }
 
 .jg-modal-backdrop.jg-backdrop-levels > .jg-flash-card:not(.jg-levels-modal) {
-  max-width: calc(100% - 24px);
-  max-height: calc(100% - 24px);
+  max-width: calc(var(--jg-vw, 100vw) - 24px);
+  max-height: calc(var(--jg-vh, 100dvh) - 24px);
 }
 
 .jg-modal-backdrop.jg-backdrop-ending {
@@ -1044,10 +1060,29 @@
 .jg-ach-modal {
   aspect-ratio: 627.3 / 373.65;
   width: min(760px, calc(var(--jg-vw, 100vw) * 0.95), calc(var(--jg-vh, 100dvh) * 0.94 * 627.3 / 373.65));
+  background: rgba(16, 36, 74, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 3px solid rgba(255, 255, 255, 0.88);
+  border-radius: 18px;
+  box-shadow: 0 18px 44px rgba(6, 12, 34, 0.52);
+  filter: none;
+  box-sizing: border-box;
 }
 
 .jg-ach-mobile-title {
-  display: none;
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4.5%;
+  text-align: center;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: clamp(16px, 3.6cqw, 28px);
+  line-height: 1.1;
+  color: #ffd200;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 
 .jg-ach-footer {
@@ -1073,7 +1108,7 @@
   gap: 2.8%;
   padding: 2.2% 3.2%;
   border-radius: 1.4cqw;
-  background: linear-gradient(180deg, rgba(112, 62, 162, 0.88), rgba(66, 28, 114, 0.94));
+  background: rgba(14, 34, 72, 0.66);
   border: 2px solid rgba(255, 255, 255, 0.58);
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
   overflow: hidden;
@@ -1082,11 +1117,11 @@
 
 .jg-ach-card.unlocked {
   border-color: #ffd200;
-  background: linear-gradient(180deg, rgba(132, 74, 186, 0.94), rgba(76, 34, 132, 0.98));
+  background: rgba(22, 54, 108, 0.82);
 }
 
 .jg-ach-card.locked {
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 .jg-ach-icon-box {
@@ -1094,7 +1129,7 @@
   height: 76%;
   aspect-ratio: 1;
   border-radius: 1.0cqw;
-  background: rgba(20, 8, 42, 0.55);
+  background: rgba(8, 20, 46, 0.62);
   border: 1.5px solid rgba(255, 255, 255, 0.35);
   display: flex;
   align-items: center;
@@ -1197,8 +1232,8 @@
 
 .jg-levels-modal {
   aspect-ratio: 4 / 3;
-  width: min(var(--jg-vw, 100vw), calc(var(--jg-vh, 100dvh) * 4 / 3));
-  filter: none;
+  width: min(calc(var(--jg-vw, 100vw) * 0.94), calc(var(--jg-vh, 100dvh) * 0.92 * 4 / 3));
+  filter: drop-shadow(0 16px 40px rgba(8, 5, 28, 0.55));
 }
 
 .jg-ls-bg {
@@ -1206,6 +1241,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  border-radius: 1.4cqw;
   object-fit: fill;
   display: block;
   pointer-events: none;
@@ -1267,10 +1303,10 @@
 .jg-ls-left-panel {
   position: absolute;
   left: 2.75%;
-  top: 25.4%;
+  top: 25.0%;
   width: 51.88%;
-  height: auto;
-  min-height: 55.6%;
+  height: 58.0%;
+  min-height: 0;
   box-sizing: border-box;
   border: 3px solid #ffffff;
   border-radius: 1.8cqw;
@@ -1282,20 +1318,20 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
+  gap: clamp(2px, 0.7cqw, 8px);
 }
 
 .jg-level-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  grid-template-rows: repeat(3, calc(var(--jg-vh, 100dvh) * 0.12));
-  gap: 8px;
+  grid-template-rows: repeat(3, min(calc(var(--jg-vh, 100dvh) * 0.12), 10.6cqw));
+  gap: clamp(2px, 0.7cqw, 8px);
   align-content: space-between;
 }
 
 .jg-lvl-card {
   position: relative;
-  height: calc(var(--jg-vh, 100dvh) * 0.12);
+  height: min(calc(var(--jg-vh, 100dvh) * 0.12), 10.6cqw);
   min-height: 0;
   box-sizing: border-box;
   border-radius: 1.0cqw;
@@ -1346,7 +1382,7 @@
 }
 
 .jg-lvl-card .num {
-  font-size: clamp(13px, 2.75cqw, 26px);
+  font-size: clamp(10px, 2.75cqw, 26px);
   line-height: 1;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
@@ -1401,8 +1437,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 1.5%;
-  height: 14%;
-  min-height: 28px;
+  height: 16%;
+  min-height: 0;
 }
 
 .jg-ls-pager .jg-ls-arrow {
@@ -1497,13 +1533,16 @@
 .jg-ls-preview-label {
   font-family: 'KomikaDisplay', system-ui, sans-serif;
   color: #462369;
-  font-size: clamp(11px, 1.9cqw, 18px);
+  font-size: clamp(8.5px, 1.8cqw, 18px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .jg-ls-preview-hint {
   font-family: 'KomikaDisplay', system-ui, sans-serif;
   color: #0071e1;
-  font-size: clamp(10px, 1.55cqw, 14px);
+  font-size: clamp(8px, 1.5cqw, 14px);
 }
 
 .jg-ls-ach-btn {
@@ -1553,14 +1592,14 @@
 .jg-ls-play-tag {
   position: absolute;
   left: 50%;
-  bottom: -6px;
+  bottom: -4px;
   transform: translateX(-50%);
   padding: 1px 6px;
   border-radius: 999px;
   background: rgba(34, 15, 68, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.75);
   font-family: 'KomikaDisplay', system-ui, sans-serif;
-  font-size: clamp(9px, 1.1cqw, 11px);
+  font-size: clamp(7.5px, 1.1cqw, 11px);
   line-height: 1.15;
   color: #ffffff;
   white-space: nowrap;
@@ -1570,6 +1609,28 @@
 .jg-hats-modal {
   aspect-ratio: 572.25 / 391;
   width: min(720px, calc(var(--jg-vw, 100vw) * 0.95), calc(var(--jg-vh, 100dvh) * 0.9 * 572.25 / 391));
+  background: rgba(16, 36, 74, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 3px solid rgba(255, 255, 255, 0.88);
+  border-radius: 18px;
+  box-shadow: 0 18px 44px rgba(6, 12, 34, 0.52);
+  filter: none;
+  box-sizing: border-box;
+}
+
+.jg-hats-header {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4.5%;
+  text-align: center;
+  font-family: 'KomikaDisplay', system-ui, sans-serif;
+  font-size: clamp(16px, 3.8cqw, 28px);
+  line-height: 1.1;
+  color: #ffd200;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 
 .jg-hats-strip {
@@ -1603,7 +1664,7 @@
   padding: 2px;
   border: 2px solid rgba(255, 255, 255, 0.72);
   border-radius: 1.0cqw;
-  background: linear-gradient(180deg, rgba(164, 108, 214, 0.85), rgba(102, 52, 152, 0.94));
+  background: linear-gradient(180deg, rgba(36, 86, 156, 0.78), rgba(18, 46, 98, 0.88));
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -1775,179 +1836,6 @@
   height: 9.14%;
 }
 
-html.jg-portrait .jg-levels-modal {
-  aspect-ratio: auto;
-  width: 100%;
-  height: var(--jg-vh, 100dvh);
-  max-height: var(--jg-vh, 100dvh);
-  overflow-y: auto;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 6px;
-  padding: max(8px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom));
-  box-sizing: border-box;
-}
-
-html.jg-portrait .jg-ls-mobile-head,
-html.jg-portrait .jg-ls-left-panel,
-html.jg-portrait .jg-ls-preview,
-html.jg-portrait .jg-ls-right-actions,
-html.jg-portrait .jg-ls-footer {
-  flex-shrink: 0;
-}
-
-html.jg-portrait .jg-ls-bg,
-html.jg-portrait .jg-total-score {
-  display: none;
-}
-
-html.jg-portrait .jg-ls-mobile-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 4px;
-}
-
-html.jg-portrait .jg-ls-mobile-head h2 {
-  margin: 0;
-  font-size: 20px;
-  color: #ffd200;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
-}
-
-html.jg-portrait .jg-ls-mobile-score {
-  font-size: 14px;
-  color: #ffffff;
-  background: rgba(36, 15, 72, 0.8);
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
-  border-radius: 999px;
-  padding: 4px 12px;
-}
-
-html.jg-portrait .jg-ls-sfx,
-html.jg-portrait .jg-ls-music {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: 100px;
-  height: 30px;
-}
-
-html.jg-portrait .jg-ls-sfx {
-  align-self: flex-start;
-}
-
-html.jg-portrait .jg-ls-music {
-  position: absolute;
-  right: 10px;
-  top: calc(max(8px, env(safe-area-inset-top)) + 32px);
-}
-
-html.jg-portrait .jg-ls-left-panel {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  border-radius: 14px;
-  padding: 6px;
-  gap: 6px;
-}
-
-html.jg-portrait .jg-level-grid {
-  gap: 5px;
-}
-
-html.jg-portrait .jg-lvl-card {
-  border-radius: 10px;
-  height: calc(var(--jg-vh, 100dvh) * 0.12);
-  min-height: 0;
-}
-
-html.jg-portrait .jg-lvl-card .num {
-  font-size: 16px;
-}
-
-html.jg-portrait .jg-lvl-stars img {
-  width: 11px;
-}
-
-html.jg-portrait .jg-lvl-flag {
-  width: 18px;
-  height: 21px;
-}
-
-html.jg-portrait .jg-ls-pager {
-  height: 34px;
-}
-
-html.jg-portrait .jg-ls-pager .jg-ls-arrow {
-  width: 44px;
-  height: 34px;
-}
-
-html.jg-portrait .jg-ls-difficulty {
-  font-size: 14px;
-}
-
-html.jg-portrait .jg-ls-preview {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: min(260px, calc(var(--jg-vw, 100vw) * 0.78));
-  margin: 0 auto;
-  padding: 6px 6px 7px;
-  border-radius: 10px;
-  transform: rotate(0.8deg);
-}
-
-html.jg-portrait .jg-ls-preview-label {
-  font-size: 14px;
-}
-
-html.jg-portrait .jg-ls-preview-hint {
-  font-size: 12px;
-}
-
-html.jg-portrait .jg-ls-right-actions {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-}
-
-html.jg-portrait .jg-ls-ach-btn,
-html.jg-portrait .jg-ls-hats-btn {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: 46%;
-  height: 44px;
-}
-
-html.jg-portrait .jg-ls-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-html.jg-portrait .jg-ls-menu-btn,
-html.jg-portrait .jg-ls-play-btn {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: 118px;
-  height: 50px;
-}
-
-html.jg-portrait .jg-ls-play-tag {
-  bottom: -10px;
-  font-size: 10px;
-}
-
 html.jg-portrait .jg-ach-modal {
   aspect-ratio: auto;
   width: min(370px, calc(var(--jg-vw, 100vw) * 0.94));
@@ -1956,18 +1844,17 @@ html.jg-portrait .jg-ach-modal {
   flex-direction: column;
   gap: 8px;
   padding: 12px 12px 10px;
-  background: linear-gradient(180deg, #64359e 0%, #441f74 100%);
-  border: 4px solid #ffffff;
+  background: rgba(16, 36, 74, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 3px solid rgba(255, 255, 255, 0.88);
   border-radius: 14px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 12px 32px rgba(6, 12, 34, 0.52);
   box-sizing: border-box;
 }
 
-html.jg-portrait .jg-ach-modal .jg-panel-bg {
-  display: none;
-}
-
 html.jg-portrait .jg-ach-mobile-title {
+  position: static;
   display: block;
   text-align: center;
   font-family: 'KomikaDisplay', system-ui, sans-serif;
@@ -2200,74 +2087,6 @@ html.jg-portrait .jg-hud.achievements-active .jg-portrait-guard,
 html.jg-portrait .jg-hud.hats-active .jg-portrait-guard,
 html.jg-portrait .jg-hud.modal-active .jg-portrait-guard {
   display: none;
-}
-
-html.jg-portrait-xs .jg-levels-modal {
-  gap: 4px;
-  padding: max(6px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom));
-}
-
-html.jg-portrait-xs .jg-ls-mobile-head h2 {
-  font-size: 16px;
-}
-
-html.jg-portrait-xs .jg-ls-mobile-score {
-  font-size: 12px;
-  padding: 2px 8px;
-}
-
-html.jg-portrait-xs .jg-ls-sfx,
-html.jg-portrait-xs .jg-ls-music {
-  width: 82px;
-  height: 24px;
-}
-
-html.jg-portrait-xs .jg-ls-music {
-  top: calc(max(6px, env(safe-area-inset-top)) + 26px);
-}
-
-html.jg-portrait-xs .jg-ls-left-panel {
-  min-height: 0;
-  padding: 5px;
-  gap: 4px;
-}
-
-html.jg-portrait-xs .jg-level-grid {
-  gap: 4px;
-}
-
-html.jg-portrait-xs .jg-lvl-card {
-  height: calc(var(--jg-vh, 100dvh) * 0.12);
-  min-height: 0;
-}
-
-html.jg-portrait-xs .jg-lvl-card .num {
-  font-size: 14px;
-}
-
-html.jg-portrait-xs .jg-ls-pager {
-  height: 28px;
-  min-height: 24px;
-}
-
-html.jg-portrait-xs .jg-ls-preview {
-  width: min(176px, calc(var(--jg-vw, 100vw) * 0.54));
-  padding: 4px 5px 5px;
-}
-
-html.jg-portrait-xs .jg-ls-preview-label {
-  font-size: 11px;
-}
-
-html.jg-portrait-xs .jg-ls-ach-btn,
-html.jg-portrait-xs .jg-ls-hats-btn {
-  height: 36px;
-}
-
-html.jg-portrait-xs .jg-ls-menu-btn,
-html.jg-portrait-xs .jg-ls-play-btn {
-  width: 98px;
-  height: 40px;
 }
 
 .jg-pg-card {
