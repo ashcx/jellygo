@@ -808,7 +808,7 @@ export class HudController {
         ],
         2,
       );
-      await Promise.all([preloadImage(firstCard), ensureElementImagesReady(this.storyCardEl)]);
+      void preloadImage(firstCard);
       return;
     }
     const tutUrls = TUTORIAL_ASSETS_BY_LEVEL[levelId];
