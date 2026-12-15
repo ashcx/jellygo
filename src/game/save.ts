@@ -158,6 +158,7 @@ export class SaveStore {
   private futureVersionBlocked = false;
   private lifetimeDirty = false;
   private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastWrittenSave: string | null = null;
 
   constructor(options: SaveStoreOptions = {}) {
     this.storage = options.storage ?? browserStorage;
@@ -199,6 +200,7 @@ export class SaveStore {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         if (parsed && typeof parsed === 'object' && parsed.version === 2) {
           this.state = this.sanitize(parsed);
+          this.lastWrittenSave = raw;
           return;
         }
         if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > 2) {
@@ -278,6 +280,7 @@ export class SaveStore {
     this.clearLifetimeSaveTimer();
     if (!this.lifetimeDirty) return false;
     this.lifetimeDirty = false;
+    if (this.safeGet(SAVE_KEY_V2) !== this.lastWrittenSave) return false;
     return this.save();
   }
 
@@ -286,7 +289,9 @@ export class SaveStore {
     this.lifetimeDirty = false;
     if (this.futureVersionBlocked) return false;
     try {
-      this.storage.setItem(SAVE_KEY_V2, JSON.stringify(this.state));
+      const serialized = JSON.stringify(this.state);
+      this.storage.setItem(SAVE_KEY_V2, serialized);
+      this.lastWrittenSave = serialized;
       return true;
     } catch (error) {
       this.reportError(error);
