@@ -56,27 +56,57 @@ const bgPending = new Map<number, Promise<BackgroundBundle>>();
 
 async function fetchWithTimeout<T>(url: string, timeoutMs: number, parse: (res: Response) => Promise<T>): Promise<T> {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  let timedOut = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      controller?.abort();
-      reject(new Error(`Timeout after ${timeoutMs}ms loading ${url}`));
-    }, timeoutMs);
+  if (!controller) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    return parse(res);
+  }
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  let capTimer: ReturnType<typeof setTimeout> | null = null;
+  const armStall = () => {
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => controller.abort(new Error(`Stalled after ${timeoutMs}ms loading ${url}`)), timeoutMs);
+  };
+  capTimer = setTimeout(() => controller.abort(new Error(`Timeout after ${timeoutMs * 5}ms loading ${url}`)), timeoutMs * 5);
+  const aborted = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener(
+      'abort',
+      () => reject(controller.signal.reason instanceof Error ? controller.signal.reason : new Error(`Aborted loading ${url}`)),
+      { once: true },
+    );
   });
+  void aborted.catch(() => {});
   try {
-    const run = (async () => {
-      const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
-      if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-      return await parse(res);
-    })();
-    void run.catch(() => {});
-    const result = await Promise.race([run, timeoutPromise]);
-    if (timedOut) throw new Error(`Timeout after ${timeoutMs}ms loading ${url}`);
-    return result;
+    armStall();
+    const res = await Promise.race([fetch(url, { signal: controller.signal }), aborted]);
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    if (!res.body?.getReader) {
+      return await Promise.race([parse(res), aborted]);
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), aborted]);
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        armStall();
+      }
+    }
+    const total = chunks.reduce((n, c) => n + c.byteLength, 0);
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      bytes.set(c, offset);
+      offset += c.byteLength;
+    }
+    const headers = new Headers();
+    const contentType = res.headers.get('content-type');
+    if (contentType) headers.set('content-type', contentType);
+    return await parse(new Response(bytes, { status: res.status, headers }));
   } finally {
-    if (timer !== null) clearTimeout(timer);
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    if (capTimer !== null) clearTimeout(capTimer);
   }
 }
 
@@ -116,10 +146,23 @@ function loadImage(url: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<H
 async function loadBitmap(url: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<ImageBitmap | HTMLImageElement> {
   const blob = await fetchWithTimeout(url, timeoutMs, (res) => res.blob());
   if (typeof createImageBitmap === 'function') {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let timedOut = false;
     try {
-      return await createImageBitmap(blob);
+      return await Promise.race([
+        createImageBitmap(blob),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            reject(new Error(`Decode timeout loading ${url}`));
+          }, timeoutMs);
+        }),
+      ]);
     } catch {
+      if (timedOut) throw new Error(`Decode timeout loading ${url}`);
       // Fallback to <img> decode
+    } finally {
+      if (timer !== null) clearTimeout(timer);
     }
   }
   const objUrl = URL.createObjectURL(blob);

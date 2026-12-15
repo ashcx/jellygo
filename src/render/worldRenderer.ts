@@ -760,7 +760,9 @@ export class WorldRenderer {
 
   private retryBackground(seq: number, sim: GameSimulation, bgId: number): void {
     void (async () => {
-      while (seq === this.attachSeq && this.sim === sim && !this.bgBundle) {
+      let delayMs = 750;
+      const deadline = performance.now() + 60000;
+      while (seq === this.attachSeq && this.sim === sim && !this.bgBundle && performance.now() < deadline) {
         try {
           const bundle = await this.assets.getBackgroundBundle(bgId);
           if (seq !== this.attachSeq || this.sim !== sim) return;
@@ -768,7 +770,9 @@ export class WorldRenderer {
           this.layoutWidescreenMargins();
           return;
         } catch {
-          await new Promise<void>((resolve) => setTimeout(resolve, 750));
+          if (performance.now() >= deadline) break;
+          await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+          delayMs = Math.min(delayMs * 2, 8000);
         }
       }
     })();

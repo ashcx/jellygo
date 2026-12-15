@@ -13,6 +13,7 @@ import {
 import type { WorldRenderer } from '../render/worldRenderer';
 import {
   areElementImagesReady,
+  awaitImgElement,
   ensureElementImagesReady,
   preloadImage,
   preloadImages,
@@ -1463,10 +1464,19 @@ export class HudController {
       settled = Promise.resolve();
     } else {
       this.storyCardEl.classList.add('hidden');
-      settled = ensureElementImagesReady(this.storyCardEl).then(() => {
+      settled = (async () => {
+        await ensureElementImagesReady(this.storyCardEl);
+        while (
+          token === this.storyRevealToken &&
+          this.modalOpen === 'story' &&
+          !areElementImagesReady(this.storyCardEl) &&
+          !(this.storyArtEl.complete && this.storyArtEl.naturalWidth === 0)
+        ) {
+          await awaitImgElement(this.storyArtEl, 0);
+        }
         if (token !== this.storyRevealToken || this.modalOpen !== 'story') return;
         this.storyCardEl.classList.remove('hidden');
-      });
+      })();
     }
     if (kind === 0) {
       void preloadImages(
