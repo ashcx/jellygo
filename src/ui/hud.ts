@@ -131,6 +131,7 @@ const GAMEPLAY_HUD_ASSETS = [
   './assets/ui/btn_pause.svg',
   './assets/sprites/icon_barracks.svg',
   './assets/sprites/icon_upgrade.svg',
+  './assets/sprites/icon_upgrade_all.svg',
   './assets/ui/jellybar_frame.svg',
   './assets/sprites/bonus_icon_production.svg',
   './assets/sprites/bonus_icon_defense.svg',
@@ -175,13 +176,11 @@ const RESULT_HATS_CHROME_ASSETS = [
   './assets/ui/btn_hats.svg',
   './assets/ui/btn_play_next.svg',
   './assets/ui/btn_restart.svg',
-  './assets/ui/hats_panel.svg',
   './assets/ui/hats_polaroid.svg',
   './assets/ui/hats_jelly.svg',
   './assets/ui/btn_hats_left.svg',
   './assets/ui/btn_hats_right.svg',
   './assets/ui/btn_hats_select.svg',
-  './assets/ui/ach_panel.svg',
 ] as const;
 
 const TUTORIAL_ASSETS_BY_LEVEL: Record<string, readonly string[]> = {
@@ -273,6 +272,9 @@ export class HudController {
   private upgradeAllBtn!: HTMLButtonElement;
   private upgradeAllIconEl!: HTMLImageElement;
   private upgradeAllHoldScope: UpgradeScope | null = null;
+  private upgradeAllPointerIds = new Set<number>();
+  private upgradeAllKeyHeld = false;
+  private upgradeAllLastPointerUpAt = -Infinity;
   private powerBarEl!: HTMLElement;
   private radialContainer!: HTMLElement;
   private tooltipEl!: HTMLElement;
@@ -435,9 +437,14 @@ export class HudController {
       </div>
 
       <div class="jg-left-thumb">
-        <button class="jg-thumb-circle jg-all-btn" title="Select all Barracks & Houses (Space)">
+        <button
+          class="jg-thumb-circle jg-all-btn"
+          type="button"
+          title="Select all Barracks & Houses (Space)"
+          aria-label="Select All"
+        >
           <img src="./assets/sprites/icon_barracks.svg" alt="" />
-          <span>ALL</span>
+          <span class="jg-thumb-label">Select All</span>
         </button>
       </div>
 
@@ -449,8 +456,8 @@ export class HudController {
           title="Upgrade All Barracks"
           aria-label="Upgrade All Barracks"
         >
-          <img class="jg-upgrade-all-icon" src="./assets/sprites/icon_barracks.svg" alt="" />
-          <span class="jg-upgrade-all-label">Upgrade All</span>
+          <img class="jg-upgrade-all-icon" src="./assets/sprites/icon_upgrade_all.svg" alt="" />
+          <span class="jg-thumb-label jg-upgrade-all-label">Upgrade All</span>
         </button>
       </div>
 
@@ -676,32 +683,77 @@ export class HudController {
       this.cb.onSelectAll();
     });
 
-    this.upgradeAllBtn.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (this.modalOpen !== 'none' || !this.sim || this.sim.status !== 'playing' || this.paused) return;
-      e.preventDefault();
-      e.stopPropagation();
+    const startUpgradeAllHold = () => {
+      if (!this.canActivateUpgradeAll()) return;
       this.cb.onDomGesture?.();
       const scope = this.resolveUpgradeAllScope();
       this.upgradeAllHoldScope = scope;
       this.upgradeAllBtn.classList.add('holding');
+      this.syncUpgradeAllButton();
+      this.cb.onUpgradeAllDown?.(scope);
+    };
+    const maybeEndHold = () => {
+      if (this.upgradeAllPointerIds.size === 0 && !this.upgradeAllKeyHeld) {
+        this.stopUpgradeAllHold();
+      }
+    };
+    const onPointerEnd = (e: PointerEvent) => {
+      if (!this.upgradeAllPointerIds.delete(e.pointerId)) return;
+      this.upgradeAllLastPointerUpAt = performance.now();
+      maybeEndHold();
+    };
+    this.upgradeAllBtn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.stopPropagation();
+      if (!this.canActivateUpgradeAll()) return;
+      this.upgradeAllBtn.focus({ preventScroll: true });
+      e.preventDefault();
+      const wasEmpty = this.upgradeAllPointerIds.size === 0 && !this.upgradeAllKeyHeld;
+      this.upgradeAllPointerIds.add(e.pointerId);
       try {
         this.upgradeAllBtn.setPointerCapture(e.pointerId);
       } catch {
         // Ignore synthetic events without active pointer capture
       }
-      this.syncUpgradeAllButton();
-      this.cb.onUpgradeAllDown?.(scope);
+      if (wasEmpty) startUpgradeAllHold();
     });
-    const endHold = () => {
-      this.stopUpgradeAllHold();
+    this.upgradeAllBtn.addEventListener('pointerup', onPointerEnd);
+    this.upgradeAllBtn.addEventListener('pointercancel', onPointerEnd);
+    this.upgradeAllBtn.addEventListener('lostpointercapture', onPointerEnd);
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+    this.upgradeAllBtn.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat || !this.canActivateUpgradeAll()) return;
+      const wasEmpty = this.upgradeAllPointerIds.size === 0 && !this.upgradeAllKeyHeld;
+      this.upgradeAllKeyHeld = true;
+      if (wasEmpty) startUpgradeAllHold();
+    });
+    const onKeyRelease = (e: KeyboardEvent) => {
+      if (!this.upgradeAllKeyHeld) return;
+      if (e.key !== 'Enter') return;
+      this.upgradeAllKeyHeld = false;
+      maybeEndHold();
     };
-    this.upgradeAllBtn.addEventListener('pointerup', endHold);
-    this.upgradeAllBtn.addEventListener('pointercancel', endHold);
-    this.upgradeAllBtn.addEventListener('lostpointercapture', endHold);
-    window.addEventListener('pointerup', endHold);
-    window.addEventListener('pointercancel', endHold);
-    window.addEventListener('blur', endHold);
+    this.upgradeAllBtn.addEventListener('keyup', onKeyRelease);
+    window.addEventListener('keyup', onKeyRelease);
+    this.upgradeAllBtn.addEventListener('blur', () => {
+      if (!this.upgradeAllKeyHeld) return;
+      this.upgradeAllKeyHeld = false;
+      maybeEndHold();
+    });
+    this.upgradeAllBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (performance.now() - this.upgradeAllLastPointerUpAt < 350) return;
+      if (!this.canActivateUpgradeAll()) return;
+      this.cb.onDomGesture?.();
+      const scope = this.resolveUpgradeAllScope();
+      this.cb.onUpgradeAllDown?.(scope);
+      this.cb.onUpgradeAllUp?.();
+    });
+    window.addEventListener('blur', () => this.stopUpgradeAllHold());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.stopUpgradeAllHold();
     });
@@ -779,18 +831,22 @@ export class HudController {
     );
   }
 
-  private makePickerSubBg(): HTMLImageElement {
+  private makePickerBackdropLayers(): HTMLElement[] {
     const bg = document.createElement('img');
     bg.className = 'jg-picker-sub-bg';
-    bg.src = './assets/ui/level_screen_bg.webp';
+    bg.src = './assets/ui/menu_bg.webp';
     bg.alt = '';
-    return bg;
+    const scrim = document.createElement('div');
+    scrim.className = 'jg-picker-blur-scrim';
+    scrim.setAttribute('aria-hidden', 'true');
+    return [bg, scrim];
   }
 
   private revealBackdrop(contentEl: HTMLElement, expectedModal: HudModal, onRevealed?: () => void): void {
     const token = ++this.modalRevealToken;
-    const usePickerSubBg = this.isPickerBackdrop(expectedModal) && expectedModal !== 'levels';
-    const nodes: HTMLElement[] = usePickerSubBg ? [this.makePickerSubBg(), contentEl] : [contentEl];
+    const nodes: HTMLElement[] = this.isPickerBackdrop(expectedModal)
+      ? [...this.makePickerBackdropLayers(), contentEl]
+      : [contentEl];
     if (nodes.every((n) => areElementImagesReady(n))) {
       this.modalBackdrop.replaceChildren(...nodes);
       this.modalBackdrop.classList.remove('hidden');
@@ -1040,7 +1096,7 @@ export class HudController {
     });
     card.querySelector('.jg-close-btn')!.addEventListener('click', () => {
       this.cb.onButtonSound();
-      this.closeLevelsBack();
+      this.returnToTitleFromLevels();
     });
     this.lsPlayBtn.addEventListener('click', () => {
       const targetId = this.lsPlayBtn.getAttribute('data-play-id') || this.lsSelectedLevelId;
@@ -1184,11 +1240,7 @@ export class HudController {
   }
 
   private isPickerBackdrop(modal: HudModal): boolean {
-    return (
-      modal === 'levels' ||
-      (modal === 'achievements' && this.achievementsReturn === 'levels') ||
-      (modal === 'hats' && this.hatsReturnToLevels && !this.hatsReturnToVictory)
-    );
+    return modal === 'levels' || modal === 'achievements' || modal === 'hats';
   }
 
   private resolveUpgradeAllScope(): UpgradeScope {
@@ -1204,8 +1256,21 @@ export class HudController {
     return 'barracks';
   }
 
+  private canActivateUpgradeAll(): boolean {
+    return (
+      this.modalOpen === 'none' &&
+      Boolean(this.sim) &&
+      this.sim.status === 'playing' &&
+      !this.paused &&
+      !this.upgradeAllBtn.classList.contains('disabled')
+    );
+  }
+
   private stopUpgradeAllHold(): void {
-    if (this.upgradeAllHoldScope === null) return;
+    const wasHolding = this.upgradeAllHoldScope !== null;
+    this.upgradeAllPointerIds.clear();
+    this.upgradeAllKeyHeld = false;
+    if (!wasHolding) return;
     this.upgradeAllHoldScope = null;
     this.upgradeAllBtn?.classList.remove('holding');
     this.cb.onUpgradeAllUp?.();
@@ -1216,33 +1281,32 @@ export class HudController {
     if (!this.sim) return;
     const scope = this.upgradeAllHoldScope ?? this.resolveUpgradeAllScope();
     const anyReady = this.sim.buildings.some((b) => b.owner === 'blue' && b.type === scope && this.sim.canUpgrade(b));
-    const anyUpgradable = this.sim.buildings.some(
-      (b) => b.owner === 'blue' && b.type === scope && this.sim.upgradeExists(b),
+    const anyEligible = this.sim.buildings.some(
+      (b) => b.owner === 'blue' && b.type === scope && this.sim.isUpgradeAllowed(b),
     );
     const holding = this.upgradeAllHoldScope !== null;
-    const rightKey = `${scope}:${anyReady}:${anyUpgradable}:${holding}`;
+    const disabled = !anyReady && !anyEligible && !holding;
+    const rightKey = `${scope}:${anyReady}:${anyEligible}:${holding}:${disabled}`;
     if (rightKey === this.lastRightKey) return;
     this.lastRightKey = rightKey;
 
-    const iconByScope: Record<UpgradeScope, string> = {
-      barracks: './assets/sprites/icon_barracks.svg',
-      fort: './assets/sprites/icon_fort.svg',
-      lab: './assets/sprites/icon_lab.svg',
-    };
     const titleByScope: Record<UpgradeScope, string> = {
       barracks: 'Upgrade All Barracks',
       fort: 'Upgrade All Forts',
       lab: 'Upgrade All Labs',
     };
-    const nextIcon = iconByScope[scope];
+    const nextIcon = './assets/sprites/icon_upgrade_all.svg';
+    if (this.upgradeAllIconEl.getAttribute('src') !== nextIcon) {
+      this.upgradeAllIconEl.src = nextIcon;
+    }
     if (this.upgradeAllBtn.dataset.scope !== scope) {
       this.upgradeAllBtn.dataset.scope = scope;
-      this.upgradeAllIconEl.src = nextIcon;
       this.upgradeAllBtn.title = titleByScope[scope];
       this.upgradeAllBtn.setAttribute('aria-label', titleByScope[scope]);
     }
     this.upgradeAllBtn.classList.toggle('ready', anyReady);
-    this.upgradeAllBtn.classList.toggle('disabled', !anyReady && !anyUpgradable && !holding);
+    this.upgradeAllBtn.classList.toggle('disabled', disabled);
+    this.upgradeAllBtn.setAttribute('aria-disabled', String(disabled));
     this.upgradeAllBtn.classList.toggle('holding', holding);
   }
 
@@ -1449,6 +1513,15 @@ export class HudController {
     }
   }
 
+  private returnToTitleFromLevels(): void {
+    this.modalRevealToken++;
+    this.levelsOpenedFromTitle = false;
+    this.attachLevelResetOrigins();
+    this.modalBackdrop.classList.add('hidden');
+    this.modalBackdrop.replaceChildren();
+    this.cb.onReturnToTitle?.();
+  }
+
   private attachLevelResetOrigins(): void {
     this.achievementsReturn = 'pause';
     this.hatsReturnToLevels = false;
@@ -1530,7 +1603,6 @@ export class HudController {
       const wrap = document.createElement('div');
       wrap.innerHTML = `
         <div class="jg-flash-card jg-ach-modal">
-          <img class="jg-panel-bg" src="./assets/ui/ach_panel.svg" alt="Achievements" />
           <div class="jg-ach-mobile-title">Achievements</div>
           <div class="jg-ach-grid">
             ${pageItems
@@ -2508,22 +2580,20 @@ export class HudController {
       return out;
     }
 
-    if (this.sim.upgradeExists(b)) {
+    if (this.sim.isUpgradeAllowed(b)) {
       const cost = this.sim.getUpgradeCost(b.type, b.level + 1);
-      if (cost < 10000) {
-        out.push({
-          id: 'upgrade',
-          label: `Upgrade (${cost})`,
-          icon: 'icon_upgrade',
-          slot: 'top',
-          badgePos: 'tl',
-          costText: String(cost),
-          enabled: this.sim.canTransformNow(b),
-          active: false,
-          previewTarget: { type: b.type, level: b.level + 1 },
-          onClick: () => this.cb.onUpgradeBuilding(b),
-        });
-      }
+      out.push({
+        id: 'upgrade',
+        label: `Upgrade (${cost})`,
+        icon: 'icon_upgrade',
+        slot: 'top',
+        badgePos: 'tl',
+        costText: String(cost),
+        enabled: this.sim.canTransformNow(b),
+        active: false,
+        previewTarget: { type: b.type, level: b.level + 1 },
+        onClick: () => this.cb.onUpgradeBuilding(b),
+      });
     }
 
     if (b.type === 'lab') {
@@ -2750,7 +2820,7 @@ export class HudController {
       const wrap = document.createElement('div');
       wrap.innerHTML = `
         <div class="jg-flash-card jg-hats-modal">
-          <img class="jg-panel-bg" src="./assets/ui/hats_panel.svg" alt="Choose Hat" />
+          <div class="jg-hats-header">Choose Hat</div>
           <div class="jg-hats-strip">
             <div class="jg-hats-strip-group">${slots.slice(0, 3).join('')}</div>
             <div class="jg-hats-strip-group">${slots.slice(3).join('')}</div>

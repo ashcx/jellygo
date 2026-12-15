@@ -276,6 +276,10 @@ export class GameSimulation {
     return this.buildingsConfig[b.type].some((c) => c.level === b.level + 1);
   }
 
+  public isUpgradeAllowed(b: BuildingEntity): boolean {
+    return this.upgradeExists(b) && this.getUpgradeCost(b.type, b.level + 1) < 10000;
+  }
+
   public isBusy(b: BuildingEntity): boolean {
     return b.busyTimer > 0;
   }

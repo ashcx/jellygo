@@ -499,14 +499,21 @@ async function boot(): Promise<void> {
   }
 
   function returnToTitle(): void {
+    save.flushLifetimeSave();
     ++loadSeq;
     loading = false;
+    restartConfirmOpen = false;
     upgradeAllHoldScope = null;
     renderer.cancelPendingAttach();
+    clearStoryTimer();
+    input.setStoryDemoGate(false);
+    hud.hideStory();
     flowScreen = 'title';
     storyPhase = 'none';
     paused = true;
     hud.showTitle();
+    hud.setPaused(true);
+    audio.resetLevelAudio();
     audio.startMusic('menu');
   }
 
@@ -542,6 +549,7 @@ async function boot(): Promise<void> {
       }
       restartConfirmOpen = false;
       upgradeAllHoldScope = null;
+      save.flushLifetimeSave();
       audio.resetLevelAudio();
       sim = nextSim;
       prevLevelStats = { ...nextSim.levelStats };
