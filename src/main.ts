@@ -19,11 +19,51 @@ const levels = levelsRaw as LevelData[];
 
 let bootFailed = false;
 
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  void navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+async function warmServiceWorkerShell(mode: 'boot' | 'shell'): Promise<void> {
+  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const worker = navigator.serviceWorker.controller ?? reg.active;
+    if (!worker) return;
+    const msgType = mode === 'boot' ? 'WARM_BOOT' : 'WARM_SHELL';
+    await new Promise<void>((resolve) => {
+      const channel = new MessageChannel();
+      const timeout = window.setTimeout(resolve, mode === 'boot' ? 4000 : 12000);
+      channel.port1.onmessage = () => {
+        window.clearTimeout(timeout);
+        resolve();
+      };
+      worker.postMessage({ type: msgType }, [channel.port2]);
+    });
+  } catch {
+    // Non-fatal SW background warmup failure
+  }
+}
+
+function nextAnimationFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
 async function boot(): Promise<void> {
   const mount = document.getElementById('app');
   if (!mount) throw new Error('#app mount missing');
 
-  await Promise.allSettled([
+  const bootEl = document.getElementById('jg-boot-loading');
+  const bootFill = document.getElementById('jg-boot-bar-fill');
+  const bootPct = document.getElementById('jg-boot-pct');
+  const setBootProgress = (pct: number) => {
+    if (bootFailed) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (bootFill) bootFill.style.width = `${clamped}%`;
+    if (bootPct) bootPct.textContent = `${clamped}%`;
+  };
+  setBootProgress(10);
+
+  const fontsPromise = Promise.allSettled([
     document.fonts.load('700 22px "JellyCalibriBold"'),
     document.fonts.load('400 11px "JellyCalibriReg"'),
     document.fonts.load('400 24px "KomikaDisplay"'),
@@ -40,17 +80,9 @@ async function boot(): Promise<void> {
     autoDensity: true,
   });
   mount.appendChild(app.canvas);
+  setBootProgress(25);
 
-  const bootEl = document.getElementById('jg-boot-loading');
-  const bootFill = document.getElementById('jg-boot-bar-fill');
-  const bootPct = document.getElementById('jg-boot-pct');
   const assets = new AssetRegistry();
-  await assets.preloadCore((done, total) => {
-    if (bootFailed) return;
-    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-    if (bootFill) bootFill.style.width = `${pct}%`;
-    if (bootPct) bootPct.textContent = `${pct}%`;
-  });
 
   const renderer = new WorldRenderer(assets);
   app.stage.addChild(renderer.stageRoot);
@@ -59,6 +91,7 @@ async function boot(): Promise<void> {
   const audio = new SoundManager({
     sfxEnabled: save.state.sfx,
     musicEnabled: save.state.music,
+    autoPrefetch: false,
     onSfxChange: (on) => save.setAudioPrefs({ sfx: on }),
     onMusicChange: (on) => save.setAudioPrefs({ music: on }),
   });
@@ -434,13 +467,16 @@ async function boot(): Promise<void> {
   async function loadLevel(levelId: string, opts?: { keepTitleBackdrop?: boolean }): Promise<void> {
     loading = true;
     try {
+      const keepTitle = Boolean(opts?.keepTitleBackdrop && flowScreen === 'title');
       if (!storyStarting) {
         clearStoryTimer();
         storyPhase = 'none';
         input.setStoryDemoGate(false);
         hud.hideStory();
-        hud.hideTitle();
-        flowScreen = opts?.keepTitleBackdrop && flowScreen === 'title' ? 'title' : 'game';
+        if (!keepTitle) {
+          hud.hideTitle();
+        }
+        flowScreen = keepTitle ? 'title' : 'game';
       }
       const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
       paused = storyStarting ? true : isPreviewMode;
@@ -449,7 +485,11 @@ async function boot(): Promise<void> {
       sim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
       prevLevelStats = { ...sim.levelStats };
       ai = new AIManager(sim);
-      await renderer.attachSimulation(sim);
+      await Promise.all([
+        renderer.attachSimulation(sim),
+        hud.preloadTutorialAssetsForLevel(lvl.id),
+        hud.preloadGameplayHudAssets(lvl.id),
+      ]);
       renderer.resize(window.innerWidth, window.innerHeight);
       syncUiScale();
       input.setSimulation(sim);
@@ -457,7 +497,7 @@ async function boot(): Promise<void> {
         paused = true;
         return;
       }
-      paused = isPreviewMode;
+      paused = keepTitle ? true : isPreviewMode;
       hud.attachSimulation(sim);
       if (!isPreviewMode) {
         tutorial?.attach(sim);
@@ -467,9 +507,8 @@ async function boot(): Promise<void> {
       }
       hud.setPaused(false);
       hud.setSpeed(speed);
-      if (isPreviewMode) {
-        renderer.update(0.016, input.getPreviewState());
-      } else if (flowScreen !== 'title') {
+      renderer.update(0.016, input.getPreviewState());
+      if (!isPreviewMode && flowScreen !== 'title') {
         audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
       }
     } finally {
@@ -504,11 +543,34 @@ async function boot(): Promise<void> {
         : save.firstUncompleted()
       : 'l1';
   const hasDeepLink = isPreviewMode || Boolean(initialParam && levels.some((l) => l.id === initialParam));
-  flowScreen = hasDeepLink ? 'game' : 'title';
-  await loadLevel(bootLevel, { keepTitleBackdrop: true });
+
   if (!hasDeepLink) {
+    flowScreen = 'title';
+    const lvl = levels.find((l) => l.id === bootLevel) ?? levels.find((l) => l.id === 'l1')!;
+    sim = new GameSimulation(lvl, buildingsConfig, playerHat);
+    prevLevelStats = { ...sim.levelStats };
+    ai = new AIManager(sim);
     paused = true;
+    input.setSimulation(sim);
+    hud.attachSimulation(sim);
+    renderer.resize(window.innerWidth, window.innerHeight);
+    syncUiScale();
+
+    await Promise.all([fontsPromise, hud.preloadTitleAssets()]);
+    setBootProgress(90);
     hud.showTitle();
+  } else {
+    flowScreen = 'game';
+    await Promise.all([
+      fontsPromise,
+      assets.preloadCore((done, total) => {
+        const pct = total > 0 ? 25 + Math.round((done / total) * 60) : 50;
+        setBootProgress(pct);
+      }),
+      hud.preloadGameplayHudAssets(bootLevel),
+    ]);
+    await loadLevel(bootLevel);
+    setBootProgress(95);
   }
 
   // Optional live FPS / JS frame-time telemetry (?fps=1 or window.__jellygo.getPerfStats())
@@ -563,12 +625,7 @@ async function boot(): Promise<void> {
   }
 
   let fpsUiAccum = 0;
-  let bootOverlayRemoved = false;
   app.ticker.add((ticker) => {
-    if (!bootOverlayRemoved) {
-      bootOverlayRemoved = true;
-      bootEl?.remove();
-    }
     const tStart = performance.now();
     const frameDtMs = tStart - lastRafNow;
     lastRafNow = tStart;
@@ -670,6 +727,34 @@ async function boot(): Promise<void> {
       hud.updateFrame(sim.getSnapshot());
     },
   };
+
+  // Paint at least two frames behind #jg-boot-loading so initial reveal is atomic.
+  await nextAnimationFrame();
+  await nextAnimationFrame();
+  setBootProgress(100);
+  bootEl?.remove();
+
+  // Warm the remaining assets & SW cache strictly after initial screen is visible.
+  void (async () => {
+    try {
+      await warmServiceWorkerShell('boot');
+      await assets.preloadCore();
+      if (!hasDeepLink && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
+        const attached = await renderer.attachSimulation(sim);
+        if (attached && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
+          renderer.resize(window.innerWidth, window.innerHeight);
+          renderer.update(0.016, input.getPreviewState());
+        }
+        await hud.preloadTutorialAssetsForLevel(bootLevel);
+      }
+      await hud.preloadUiShell();
+      await warmServiceWorkerShell('shell');
+      audio.startBackgroundPrefetch();
+      await hud.preloadSecondaryAssets();
+    } catch {
+      // Non-fatal background prewarm
+    }
+  })();
 }
 
 void boot().catch((err) => {
@@ -680,9 +765,3 @@ void boot().catch((err) => {
   const pct = document.getElementById('jg-boot-pct');
   if (pct) pct.textContent = 'Load failed — please reload';
 });
-
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
-}
