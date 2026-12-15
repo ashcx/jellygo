@@ -1,3 +1,5 @@
+const DEFAULT_IMG_TIMEOUT_MS = 6000;
+
 const decodedImages = new Map<string, HTMLImageElement>();
 const inflightLoads = new Map<string, Promise<void>>();
 
@@ -19,7 +21,52 @@ export function isUrlDecoded(url: string): boolean {
   return Boolean(cached && cached.complete && cached.naturalWidth > 0);
 }
 
-export function preloadImage(url: string): Promise<void> {
+function raceTimeout(prom: Promise<unknown>, timeoutMs: number): Promise<void> {
+  if (timeoutMs <= 0) return prom.then(() => undefined, () => undefined);
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    prom.then(finish, finish);
+  });
+}
+
+async function awaitImgElement(img: HTMLImageElement, timeoutMs = DEFAULT_IMG_TIMEOUT_MS): Promise<void> {
+  if (isImgReady(img)) return;
+  if (img.complete && img.naturalWidth === 0) return;
+
+  const deadline = performance.now() + timeoutMs;
+  await new Promise<void>((resolve) => {
+    let doneFlag = false;
+    const done = () => {
+      if (doneFlag) return;
+      doneFlag = true;
+      window.clearTimeout(timer);
+      img.removeEventListener('load', done);
+      img.removeEventListener('error', done);
+      resolve();
+    };
+    const timer = window.setTimeout(done, timeoutMs);
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+    // Re-check after attaching listeners in case load/error completed before registration.
+    if (img.complete) done();
+  });
+
+  if (img.complete && img.naturalWidth > 0 && typeof img.decode === 'function') {
+    const remaining = Math.max(0, deadline - performance.now());
+    if (remaining > 0) {
+      await raceTimeout(img.decode(), remaining);
+    }
+  }
+}
+
+export function preloadImage(url: string, timeoutMs = DEFAULT_IMG_TIMEOUT_MS): Promise<void> {
   if (!url) return Promise.resolve();
   const key = resolveAssetKey(url);
   const existing = decodedImages.get(key);
@@ -32,20 +79,8 @@ export function preloadImage(url: string): Promise<void> {
   const prom = (async () => {
     const img = new Image();
     img.decoding = 'async';
-    const settled = new Promise<void>((resolve) => {
-      img.onload = () => resolve();
-      img.onerror = () => resolve();
-    });
     img.src = url;
-    try {
-      if (typeof img.decode === 'function') {
-        await img.decode();
-      } else {
-        await settled;
-      }
-    } catch {
-      await settled;
-    }
+    await awaitImgElement(img, timeoutMs);
     if (img.complete && img.naturalWidth > 0) {
       decodedImages.set(key, img);
     }
@@ -99,27 +134,19 @@ export function areElementImagesReady(root: HTMLElement): boolean {
   return imgs.every((img) => isImgReady(img));
 }
 
-async function waitLiveImg(img: HTMLImageElement): Promise<void> {
+async function waitLiveImg(img: HTMLImageElement, timeoutMs = DEFAULT_IMG_TIMEOUT_MS): Promise<void> {
   if (isImgReady(img)) return;
+  if (img.complete && img.naturalWidth === 0) return;
   const src = img.getAttribute('src');
   if (!src) return;
-  await preloadImage(src);
+  const deadline = performance.now() + timeoutMs;
+  await preloadImage(src, timeoutMs);
   if (isImgReady(img)) return;
-
-  const settled = new Promise<void>((resolve) => {
-    const done = () => resolve();
-    img.addEventListener('load', done, { once: true });
-    img.addEventListener('error', done, { once: true });
-  });
-  try {
-    if (typeof img.decode === 'function') {
-      await img.decode();
-    } else {
-      await settled;
-    }
-  } catch {
-    await settled;
-  }
+  if (img.complete && img.naturalWidth === 0) return;
+  const nextSrc = img.getAttribute('src');
+  if (!nextSrc) return;
+  const remaining = nextSrc !== src ? timeoutMs : Math.max(1, deadline - performance.now());
+  await awaitImgElement(img, remaining);
 }
 
 export async function ensureElementImagesReady(root: HTMLElement): Promise<void> {
