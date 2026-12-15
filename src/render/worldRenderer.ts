@@ -463,8 +463,11 @@ export class WorldRenderer {
     }
   }
 
-  public async prepareSimulation(sim: GameSimulation): Promise<PreparedSimAssets | null> {
-    const seq = ++this.attachSeq;
+  public async prepareSimulation(
+    sim: GameSimulation,
+    opts?: { warmup?: boolean },
+  ): Promise<PreparedSimAssets | null> {
+    const seq = opts?.warmup ? this.attachSeq : ++this.attachSeq;
     const bgId = sim.level.backgroundId ?? 559;
     const [coreRes, bgRes] = await Promise.allSettled([
       this.assets.preloadCore(),
@@ -523,6 +526,7 @@ export class WorldRenderer {
       this.topMarginSprite.texture = Texture.EMPTY;
       this.bottomMarginSprite.texture = Texture.EMPTY;
       this.layoutWidescreenMargins();
+      this.retryBackground(prepared.seq, sim, sim.level.backgroundId ?? 559);
     }
 
     // Dark dripping ooze walls are already baked directly into the SWF background vector art
@@ -752,6 +756,22 @@ export class WorldRenderer {
     this.victoryRejoiceFired = false;
     this.beatImpactBuildingId = null;
     return true;
+  }
+
+  private retryBackground(seq: number, sim: GameSimulation, bgId: number): void {
+    void (async () => {
+      while (seq === this.attachSeq && this.sim === sim && !this.bgBundle) {
+        try {
+          const bundle = await this.assets.getBackgroundBundle(bgId);
+          if (seq !== this.attachSeq || this.sim !== sim) return;
+          this.bgBundle = bundle;
+          this.layoutWidescreenMargins();
+          return;
+        } catch {
+          await new Promise<void>((resolve) => setTimeout(resolve, 750));
+        }
+      }
+    })();
   }
 
   public async attachSimulation(sim: GameSimulation): Promise<boolean> {

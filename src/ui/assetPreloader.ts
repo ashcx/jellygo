@@ -1,7 +1,13 @@
 const DEFAULT_IMG_TIMEOUT_MS = 6000;
 
 const decodedImages = new Map<string, HTMLImageElement>();
-const inflightLoads = new Map<string, Promise<void>>();
+
+interface InflightLoad {
+  promise: Promise<void>;
+  deadline: number;
+}
+
+const inflightLoads = new Map<string, InflightLoad>();
 
 function resolveAssetKey(url: string): string {
   try {
@@ -46,20 +52,19 @@ async function awaitImgElement(img: HTMLImageElement, timeoutMs = DEFAULT_IMG_TI
     const done = () => {
       if (doneFlag) return;
       doneFlag = true;
-      window.clearTimeout(timer);
+      if (timer !== null) window.clearTimeout(timer);
       img.removeEventListener('load', done);
       img.removeEventListener('error', done);
       resolve();
     };
-    const timer = window.setTimeout(done, timeoutMs);
+    const timer = timeoutMs > 0 ? window.setTimeout(done, timeoutMs) : null;
     img.addEventListener('load', done, { once: true });
     img.addEventListener('error', done, { once: true });
-    // Re-check after attaching listeners in case load/error completed before registration.
     if (img.complete) done();
   });
 
   if (img.complete && img.naturalWidth > 0 && typeof img.decode === 'function') {
-    const remaining = Math.max(0, deadline - performance.now());
+    const remaining = timeoutMs > 0 ? Math.max(0, deadline - performance.now()) : DEFAULT_IMG_TIMEOUT_MS;
     if (remaining > 0) {
       await raceTimeout(img.decode(), remaining);
     }
@@ -74,22 +79,27 @@ export function preloadImage(url: string, timeoutMs = DEFAULT_IMG_TIMEOUT_MS): P
     return Promise.resolve();
   }
   const inflight = inflightLoads.get(key);
-  if (inflight) return inflight;
+  if (inflight) {
+    const remaining = inflight.deadline - performance.now();
+    if (remaining <= 0) return Promise.resolve();
+    return raceTimeout(inflight.promise, remaining);
+  }
 
+  const entry: InflightLoad = { deadline: performance.now() + timeoutMs, promise: Promise.resolve() };
   const prom = (async () => {
     const img = new Image();
     img.decoding = 'async';
     img.src = url;
-    await awaitImgElement(img, timeoutMs);
+    await awaitImgElement(img, 0);
     if (img.complete && img.naturalWidth > 0) {
       decodedImages.set(key, img);
     }
   })().finally(() => {
-    inflightLoads.delete(key);
+    if (inflightLoads.get(key) === entry) inflightLoads.delete(key);
   });
-
-  inflightLoads.set(key, prom);
-  return prom;
+  entry.promise = prom;
+  inflightLoads.set(key, entry);
+  return raceTimeout(prom, timeoutMs);
 }
 
 export async function preloadImages(urls: readonly string[], concurrency = 6): Promise<void> {
@@ -136,17 +146,35 @@ export function areElementImagesReady(root: HTMLElement): boolean {
 
 async function waitLiveImg(img: HTMLImageElement, timeoutMs = DEFAULT_IMG_TIMEOUT_MS): Promise<void> {
   if (isImgReady(img)) return;
-  if (img.complete && img.naturalWidth === 0) return;
   const src = img.getAttribute('src');
   if (!src) return;
-  const deadline = performance.now() + timeoutMs;
-  await preloadImage(src, timeoutMs);
+  if (img.complete && img.naturalWidth === 0) {
+    img.removeAttribute('src');
+    img.src = src;
+    await awaitImgElement(img, timeoutMs);
+    return;
+  }
+  const inflight = inflightLoads.get(resolveAssetKey(src));
+  const deadline = inflight ? inflight.deadline : performance.now() + timeoutMs;
+  await preloadImage(src, Math.max(1, deadline - performance.now()));
   if (isImgReady(img)) return;
-  if (img.complete && img.naturalWidth === 0) return;
   const nextSrc = img.getAttribute('src');
   if (!nextSrc) return;
-  const remaining = nextSrc !== src ? timeoutMs : Math.max(1, deadline - performance.now());
-  await awaitImgElement(img, remaining);
+  if (nextSrc !== src) {
+    await awaitImgElement(img, timeoutMs);
+    return;
+  }
+  if (img.complete && img.naturalWidth === 0) return;
+  const remaining = deadline - performance.now();
+  if (remaining > 0) await awaitImgElement(img, remaining);
+  if (isImgReady(img)) return;
+  if (img.complete && img.naturalWidth === 0) return;
+  const fallback = img.dataset.fallbackSrc;
+  if (fallback && img.dataset.fallbackTried !== '1') {
+    img.dataset.fallbackTried = '1';
+    img.src = fallback;
+    await awaitImgElement(img, timeoutMs);
+  }
 }
 
 export async function ensureElementImagesReady(root: HTMLElement): Promise<void> {

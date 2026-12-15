@@ -448,21 +448,44 @@ export class AssetRegistry {
     };
 
     const runBounded = async (jobs: Array<() => Promise<void>>, concurrency = 6): Promise<void> => {
-      let idx = 0;
-      const workers = Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
-        while (idx < jobs.length) {
-          const cur = idx++;
-          await jobs[cur]();
-          await yieldTick();
-        }
-      });
-      await Promise.all(workers);
+      let pendingJobs = jobs;
+      for (let attempt = 0; attempt < 3 && pendingJobs.length > 0; attempt++) {
+        const failed: Array<() => Promise<void>> = [];
+        let idx = 0;
+        const workers = Array.from({ length: Math.min(concurrency, pendingJobs.length) }, async () => {
+          while (idx < pendingJobs.length) {
+            const cur = idx++;
+            const job = pendingJobs[cur];
+            try {
+              await job();
+            } catch {
+              failed.push(job);
+            }
+            await yieldTick();
+          }
+        });
+        await Promise.all(workers);
+        pendingJobs = failed;
+      }
+      if (pendingJobs.length > 0) {
+        throw new Error(`Core assets incomplete: ${pendingJobs.length} fallback jobs failed`);
+      }
     };
 
-    const missileSvg = await fetchWithTimeout('./assets/sprites/missile_body.svg', DEFAULT_FETCH_TIMEOUT_MS, (res) =>
-      res.text(),
-    );
-    this.missileGloss = await loadSvgTexture('./assets/sprites/missile_gloss.svg', 3);
+    let missileSvg = '';
+    let missileError: unknown = null;
+    for (let attempt = 0; attempt < 3 && !missileSvg; attempt++) {
+      try {
+        missileSvg = await fetchWithTimeout('./assets/sprites/missile_body.svg', DEFAULT_FETCH_TIMEOUT_MS, (res) =>
+          res.text(),
+        );
+        this.missileGloss = await loadSvgTexture('./assets/sprites/missile_gloss.svg', 3);
+      } catch (err) {
+        missileError = err;
+        missileSvg = '';
+      }
+    }
+    if (!missileSvg) throw missileError instanceof Error ? missileError : new Error('Core assets incomplete: missile body');
 
     const jobs: Array<() => Promise<void>> = [
       ...this.spriteNames.map((s) => async () => {
