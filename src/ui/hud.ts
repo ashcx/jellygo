@@ -91,6 +91,7 @@ const MIN_PANEL_SCALE = 0.95;
 const INFO_CARD_TOP_UNITS = 34;
 
 function attachImgFallback(img: HTMLImageElement, fallbackUrl: string): void {
+  img.dataset.fallbackSrc = fallbackUrl;
   img.addEventListener(
     'error',
     () => {
@@ -1445,7 +1446,7 @@ export class HudController {
     this.openLevelsModal();
   }
 
-  public showStoryCard(kind: 0 | 1 | 2 | 3 | 4 | 'after'): void {
+  public showStoryCard(kind: 0 | 1 | 2 | 3 | 4 | 'after'): Promise<void> {
     this.setModalState('story');
     this.root.classList.add('story-active');
     this.storyScreenEl.classList.remove('hidden');
@@ -1456,11 +1457,13 @@ export class HudController {
       this.storyArtEl.src = src;
     }
     const token = ++this.storyRevealToken;
+    let settled: Promise<void>;
     if (areElementImagesReady(this.storyCardEl)) {
       this.storyCardEl.classList.remove('hidden');
+      settled = Promise.resolve();
     } else {
       this.storyCardEl.classList.add('hidden');
-      void ensureElementImagesReady(this.storyCardEl).then(() => {
+      settled = ensureElementImagesReady(this.storyCardEl).then(() => {
         if (token !== this.storyRevealToken || this.modalOpen !== 'story') return;
         this.storyCardEl.classList.remove('hidden');
       });
@@ -1477,6 +1480,7 @@ export class HudController {
         2,
       );
     }
+    return settled;
   }
 
   public showStoryDemo(): void {

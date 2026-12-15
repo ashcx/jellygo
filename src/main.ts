@@ -66,13 +66,24 @@ async function boot(): Promise<void> {
   };
   setBootProgress(10);
 
+  const fontSpecs = [
+    ['700 22px "JellyCalibriBold"', 'JellyCalibriBold', './assets/fonts/JellyCalibriBold.ttf', '700'],
+    ['400 11px "JellyCalibriReg"', 'JellyCalibriReg', './assets/fonts/JellyCalibriReg.ttf', '400'],
+    ['400 24px "KomikaDisplay"', 'KomikaDisplay', './assets/fonts/KomikaDisplay.ttf', '400'],
+    ['400 18px "KomikaDisplayTutorial"', 'KomikaDisplayTutorial', './assets/fonts/KomikaDisplayTutorial.ttf', '400'],
+  ] as const;
+  const loadFont = async ([spec, family, url, weight]: (typeof fontSpecs)[number]): Promise<void> => {
+    try {
+      await document.fonts.load(spec);
+    } catch {
+      const face = new FontFace(family, `url("${url}")`, { weight, style: 'normal' });
+      await face.load();
+      document.fonts.add(face);
+      await document.fonts.load(spec);
+    }
+  };
   const fontsPromise = Promise.race([
-    Promise.allSettled([
-      document.fonts.load('700 22px "JellyCalibriBold"'),
-      document.fonts.load('400 11px "JellyCalibriReg"'),
-      document.fonts.load('400 24px "KomikaDisplay"'),
-      document.fonts.load('400 18px "KomikaDisplayTutorial"'),
-    ]),
+    Promise.allSettled(fontSpecs.map(loadFont)),
     new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
   ]);
 
@@ -173,6 +184,7 @@ async function boot(): Promise<void> {
   let storyPhase: 'none' | 'cards' | 'demo' | 'after' = 'none';
   let storyCardIndex = 0;
   let storyTimer: number | null = null;
+  let storyScheduleSeq = 0;
   let loadSeq = 0;
   let activeLoadSeq = 0;
   let titlePlayStarting = false;
@@ -412,10 +424,23 @@ async function boot(): Promise<void> {
   }
 
   function clearStoryTimer(): void {
+    storyScheduleSeq++;
     if (storyTimer !== null) {
       window.clearTimeout(storyTimer);
       storyTimer = null;
     }
+  }
+
+  function afterStorySettled(settled: Promise<void>, cb: () => void): void {
+    const seq = ++storyScheduleSeq;
+    void settled.then(
+      () => {
+        if (seq === storyScheduleSeq) cb();
+      },
+      () => {
+        if (seq === storyScheduleSeq) cb();
+      },
+    );
   }
 
   function finishStoryToLevels(): void {
@@ -440,12 +465,16 @@ async function boot(): Promise<void> {
     finishStoryToLevels();
   }
 
-  function scheduleStoryCard(): void {
+  function scheduleStoryCard(settled?: Promise<void> | null): void {
     clearStoryTimer();
-    storyTimer = window.setTimeout(() => {
-      storyTimer = null;
-      if (flowScreen === 'story' && storyPhase === 'cards') advanceStory();
-    }, STORY_CARD_MS);
+    const start = () => {
+      storyTimer = window.setTimeout(() => {
+        storyTimer = null;
+        if (flowScreen === 'story' && storyPhase === 'cards') advanceStory();
+      }, STORY_CARD_MS);
+    };
+    if (settled) afterStorySettled(settled, start);
+    else start();
   }
 
   function advanceStory(): boolean {
@@ -455,8 +484,7 @@ async function boot(): Promise<void> {
       const nextCard = STORY_CARDS[storyCardIndex + 1];
       if (nextCard !== undefined) {
         storyCardIndex += 1;
-        hud.showStoryCard(nextCard);
-        scheduleStoryCard();
+        scheduleStoryCard(hud.showStoryCard(nextCard));
       } else {
         hud.showStoryDemo();
         storyPhase = 'demo';
@@ -476,12 +504,14 @@ async function boot(): Promise<void> {
     if (sim.elapsedTime < STORY_DEMO_SECONDS && sim.status === 'playing') return;
     storyPhase = 'after';
     paused = true;
-    hud.showStoryCard('after');
+    const settled = hud.showStoryCard('after');
     clearStoryTimer();
-    storyTimer = window.setTimeout(() => {
-      storyTimer = null;
-      if (flowScreen === 'story' && storyPhase === 'after') finishStoryToLevels();
-    }, STORY_CARD_MS);
+    afterStorySettled(settled, () => {
+      storyTimer = window.setTimeout(() => {
+        storyTimer = null;
+        if (flowScreen === 'story' && storyPhase === 'after') finishStoryToLevels();
+      }, STORY_CARD_MS);
+    });
   }
 
   async function startStory(): Promise<void> {
@@ -499,8 +529,7 @@ async function boot(): Promise<void> {
       input.setStoryDemoGate(true);
       paused = true;
       storyCardIndex = 0;
-      hud.showStoryCard(0);
-      scheduleStoryCard();
+      scheduleStoryCard(hud.showStoryCard(0));
     } finally {
       if (token === loadSeq || !loading) {
         titlePlayStarting = false;
@@ -561,12 +590,15 @@ async function boot(): Promise<void> {
       const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
       const nextSim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
       const nextAi = new AIManager(nextSim);
-      const [prepared] = await Promise.all([
-        renderer.prepareSimulation(nextSim),
+      const prepared = await renderer.prepareSimulation(nextSim);
+      if (myToken !== loadSeq || !prepared) {
+        return false;
+      }
+      await Promise.all([
         hud.preloadTutorialAssetsForLevel(lvl.id),
         hud.preloadGameplayHudAssets(lvl.id),
       ]);
-      if (myToken !== loadSeq || !prepared) {
+      if (myToken !== loadSeq) {
         return false;
       }
       if (!renderer.commitSimulation(nextSim, prepared)) {
@@ -674,8 +706,8 @@ async function boot(): Promise<void> {
         const pct = total > 0 ? 25 + Math.round((done / total) * 60) : 50;
         setBootProgress(pct);
       }),
-      hud.preloadGameplayHudAssets(bootLevel),
     ]);
+    await hud.preloadGameplayHudAssets(bootLevel);
     await loadLevel(bootLevel);
     setBootProgress(95);
   }
@@ -877,7 +909,7 @@ async function boot(): Promise<void> {
       await assets.preloadCore();
       const prewarmToken = loadSeq;
       if (!hasDeepLink && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
-        const prepared = await renderer.prepareSimulation(sim);
+        const prepared = await renderer.prepareSimulation(sim, { warmup: true });
         if (prepared && prewarmToken === loadSeq && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
           if (renderer.commitSimulation(sim, prepared)) {
             renderer.resize(viewport.width, viewport.height);
