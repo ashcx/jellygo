@@ -1936,7 +1936,7 @@ async function main() {
     assert(s4lsLockedClick.stillOpen && s4lsLockedClick.level === 'l1' && s4lsLockedClick.errAfter === s4lsLocked.errBefore + 1,
       `S4-T5 locked click wrong: ${JSON.stringify(s4lsLockedClick)}`);
     console.log('✓ S4-T5 sandbox OFF: l1 beaten -> l2 open, l3 locked + error sound:', s4lsLocked, s4lsLockedClick);
-    await client.eval(`document.querySelector('.jg-levels-modal .jg-close-btn').click()`);
+    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(120);
     await client.eval(`(() => {
       const save = window.__jellygo.getSave();
@@ -2650,7 +2650,7 @@ async function main() {
     await sleep(300);
     const pillLevelsOpen = await client.eval(`Boolean(document.querySelector('.jg-lvl-card[data-lid="l1"]'))`);
     assert(pillLevelsOpen, 'S5-T5 in-game level pill did not open levels');
-    await client.eval(`document.querySelector('.jg-levels-modal .jg-close-btn')?.click()`);
+    await client.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(300);
     const pillElapsed0 = await client.eval(`window.__jellygo.getSim().elapsedTime`);
     let pillElapsed1 = pillElapsed0;
@@ -2665,6 +2665,16 @@ async function main() {
     }))()`);
     assert(pillAfter.flow.screen === 'game' && pillAfter.titleHidden && pillAfter.elapsed > pillElapsed0,
       `S5-T5 pill close did not resume gameplay: ${JSON.stringify(pillAfter)}`);
+    await client.eval(`document.querySelector('.jg-level-pill')?.click()`);
+    await sleep(250);
+    await client.eval(`document.querySelector('.jg-levels-modal .jg-ls-menu-btn')?.click()`);
+    await sleep(250);
+    const pillMenuToTitle = await flowState();
+    assert(pillMenuToTitle.screen === 'title', `S5-T5 Menu from in-game levels did not return to title: ${JSON.stringify(pillMenuToTitle)}`);
+    await client.eval(`document.querySelector('.jg-title-play')?.click()`);
+    await sleep(300);
+    await client.eval(`document.querySelector('.jg-lvl-card[data-lid="l1"]')?.click()`);
+    await sleep(400);
     console.log('✓ S5-T4 skip-early + S5-T5 first-run flow and pill resume verified');
 
     await client.eval(`localStorage.clear()`);

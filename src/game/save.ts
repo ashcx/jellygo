@@ -141,6 +141,7 @@ function isCampaignLevelId(levelId: string): boolean {
 export interface SaveStoreOptions {
   storage?: StorageAdapter;
   onError?: (error: unknown) => void;
+  lifetimeFlushMs?: number;
 }
 
 const browserStorage: StorageAdapter = {
@@ -153,12 +154,28 @@ export class SaveStore {
   public errorCount = 0;
   private readonly storage: StorageAdapter;
   private readonly onError?: (error: unknown) => void;
+  private readonly lifetimeFlushMs: number;
   private futureVersionBlocked = false;
+  private lifetimeDirty = false;
+  private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: SaveStoreOptions = {}) {
     this.storage = options.storage ?? browserStorage;
     this.onError = options.onError;
+    this.lifetimeFlushMs = Math.max(0, options.lifetimeFlushMs ?? 1500);
     this.load();
+    if (!options.storage && typeof window !== 'undefined') {
+      const flush = () => {
+        this.flushLifetimeSave();
+      };
+      window.addEventListener('pagehide', flush);
+      window.addEventListener('beforeunload', flush);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) flush();
+        });
+      }
+    }
   }
 
   private reportError(error: unknown): void {
@@ -238,7 +255,35 @@ export class SaveStore {
     if (musicRaw !== null) this.state.music = musicRaw !== '0';
   }
 
+  private clearLifetimeSaveTimer(): void {
+    if (this.lifetimeSaveTimer !== null) {
+      clearTimeout(this.lifetimeSaveTimer);
+      this.lifetimeSaveTimer = null;
+    }
+  }
+
+  private scheduleLifetimeSave(): void {
+    if (this.lifetimeSaveTimer !== null) return;
+    this.lifetimeSaveTimer = setTimeout(() => {
+      this.lifetimeSaveTimer = null;
+      this.flushLifetimeSave();
+    }, this.lifetimeFlushMs);
+    const maybeTimer = this.lifetimeSaveTimer as { unref?: () => void };
+    if (typeof maybeTimer?.unref === 'function') {
+      maybeTimer.unref();
+    }
+  }
+
+  public flushLifetimeSave(): boolean {
+    this.clearLifetimeSaveTimer();
+    if (!this.lifetimeDirty) return false;
+    this.lifetimeDirty = false;
+    return this.save();
+  }
+
   public save(): boolean {
+    this.clearLifetimeSaveTimer();
+    this.lifetimeDirty = false;
     if (this.futureVersionBlocked) return false;
     try {
       this.storage.setItem(SAVE_KEY_V2, JSON.stringify(this.state));
@@ -250,6 +295,8 @@ export class SaveStore {
   }
 
   public resetProgress(): void {
+    this.clearLifetimeSaveTimer();
+    this.lifetimeDirty = false;
     const { sfx, music, quality } = this.state;
     this.futureVersionBlocked = false;
     this.state = defaultSaveState();
@@ -303,11 +350,20 @@ export class SaveStore {
   }
 
   public addLifetimeDelta(delta: Partial<LifetimeStats>): void {
+    let changed = false;
     for (const field of LIFETIME_FIELDS) {
       const amount = delta[field];
       if (amount !== undefined && Number.isFinite(amount) && amount !== 0) {
-        this.state.lifetime[field] += Math.trunc(amount);
+        const inc = Math.trunc(amount);
+        if (inc !== 0) {
+          this.state.lifetime[field] += inc;
+          changed = true;
+        }
       }
+    }
+    if (changed) {
+      this.lifetimeDirty = true;
+      this.scheduleLifetimeSave();
     }
   }
 
