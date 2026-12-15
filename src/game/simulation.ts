@@ -424,6 +424,9 @@ export class GameSimulation {
     if (source.id === target.id || source.owner === 'neutral' || this.isBusy(source)) {
       return 0;
     }
+    if (!Number.isFinite(fraction) || fraction <= 0 || fraction > 1) {
+      return 0;
+    }
 
     // Loaded Lab fires superweapon instead of sending troops
     if (source.type === 'lab' && source.labState !== 'idle') {
@@ -441,7 +444,6 @@ export class GameSimulation {
       return cost;
     }
 
-    if (!Number.isFinite(fraction)) return 0;
     const totalAmount = Math.round(source.n * fraction);
     if (!Number.isFinite(totalAmount) || totalAmount <= 0 || source.n < totalAmount) {
       return 0;

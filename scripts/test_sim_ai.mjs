@@ -1903,14 +1903,40 @@ function packetSplitAndSfxProbe(G) {
     const { sim, src, tgt } = mkPair(25, 'blue', 10);
     const startN = src.n;
     const startMoves = sim.levelStats.moves;
-    const results = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0].map((bad) => ({
+    const badFractions = [Number.NaN, 0, -1, -0.5, 2, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    const results = badFractions.map((bad) => ({
       bad: String(bad),
       ret: sim.sendTroops(src, tgt, bad),
     }));
+
+    const { sim: labSim, src: labSrc, tgt: labTgt } = mkPair(40, 'blue', 25, 'red');
+    labSrc.type = 'lab';
+    labSrc.labState = 'loaded';
+    labSrc.labWeapon = 'freeze';
+    labSrc.labWeaponCost = 25;
+    const labStartN = labSrc.n;
+    const labStartMoves = labSim.levelStats.moves;
+    const labResults = badFractions.map((bad) => ({
+      bad: String(bad),
+      ret: labSim.sendTroops(labSrc, labTgt, bad),
+    }));
+
     return {
-      ok: results.every((r) => r.ret === 0) && src.n === startN && sim.levelStats.moves === startMoves && sim.units.length === 0,
+      ok:
+        results.every((r) => r.ret === 0) &&
+        src.n === startN &&
+        sim.levelStats.moves === startMoves &&
+        sim.units.length === 0 &&
+        labResults.every((r) => r.ret === 0) &&
+        labSrc.n === labStartN &&
+        labSrc.labState === 'loaded' &&
+        labSim.levelStats.moves === labStartMoves &&
+        labSim.missiles.length === 0 &&
+        labSim.units.length === 0,
       results,
+      labResults,
       n: src.n,
+      labN: labSrc.n,
       moves: sim.levelStats.moves,
       units: sim.units.length,
     };
