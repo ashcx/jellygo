@@ -507,7 +507,10 @@ export class InputController {
       // Subcase A2: Dragged from A->T OR chained A->B->C->T (including A->B->C->back to B!)
       // Every building in chain EXCEPT T sends to T immediately (0 ms delay)
       const senders = chain.filter((id) => id !== target.id);
-      if (senders.length > 0 && !this.tutorialLockActive) {
+      if (
+        senders.length > 0 &&
+        (!this.tutorialLockActive || this.tutorialLockTrigger?.startsWith('selected-or-chained'))
+      ) {
         this.dispatchFromIds(senders, target);
       }
       return;
