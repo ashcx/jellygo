@@ -27,6 +27,13 @@ const stamp = hash.digest('hex').slice(0, 8);
 
 const rels = files.map((f) => path.relative(dist, f).replaceAll(path.sep, '/'));
 
+const assetSizes = {};
+for (const [i, rel] of rels.entries()) {
+  if (/\.(js|mp3)$/i.test(rel)) {
+    assetSizes[`/${rel}`] = (await fs.stat(files[i])).size;
+  }
+}
+
 const isRuntimeChunk = (rel) => /^assets\/[^/]+\.(js|css)$/.test(rel);
 
 const bootSet = new Set([
@@ -87,9 +94,10 @@ if (kind) {
 }
 next = next
   .replace('__BOOT_ASSETS__', JSON.stringify([...bootSet]))
-  .replace('__SHELL_ASSETS__', JSON.stringify([...shellSet]));
+  .replace('__SHELL_ASSETS__', JSON.stringify([...shellSet]))
+  .replace('__ASSET_SIZES__', JSON.stringify(assetSizes));
 
 await fs.writeFile(swPath, next);
 console.log(
-  `stamp-sw: CACHE_NAME=jellygo-${stamp} (${files.length} hashed, boot=${bootSet.size}, shell=${shellSet.size})`,
+  `stamp-sw: CACHE_NAME=jellygo-${stamp} (${files.length} hashed, boot=${bootSet.size}, shell=${shellSet.size}, sizes=${Object.keys(assetSizes).length})`,
 );
