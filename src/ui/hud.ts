@@ -11,8 +11,16 @@ import {
   type WeaponType,
 } from '../game/types';
 import type { WorldRenderer } from '../render/worldRenderer';
-import { areElementImagesReady, ensureElementImagesReady, preloadImages } from './assetPreloader';
+import {
+  areElementImagesReady,
+  ensureElementImagesReady,
+  preloadImage,
+  preloadImages,
+} from './assetPreloader';
 import type { InputController, InputMode } from './inputController';
+import type { ViewportNormalizer } from './viewport';
+
+export type UpgradeScope = 'barracks' | 'fort' | 'lab';
 
 export interface HudCallbacks {
   onSelectLevel: (levelId: string) => void;
@@ -26,6 +34,8 @@ export interface HudCallbacks {
   onErrorSound?: () => void;
   onSelectAll: () => void;
   onUpgradeBuilding: (b: BuildingEntity) => void;
+  onUpgradeAllDown?: (scope: UpgradeScope) => void;
+  onUpgradeAllUp?: () => void;
   onTransformBuilding: (b: BuildingEntity, target: 'barracks' | 'fort' | 'lab') => void;
   onLabWeapon: (b: BuildingEntity, weapon: WeaponType) => void;
   onButtonSound: () => void;
@@ -240,6 +250,7 @@ export class HudController {
   private readonly root: HTMLElement;
   private readonly renderer: WorldRenderer;
   private readonly input: InputController;
+  private readonly viewport: ViewportNormalizer;
   private readonly cb: HudCallbacks;
   private readonly levels: LevelData[];
 
@@ -259,7 +270,9 @@ export class HudController {
   private levelBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private allBtn!: HTMLButtonElement;
-  private rightUpgradeBtn!: HTMLButtonElement;
+  private upgradeAllBtn!: HTMLButtonElement;
+  private upgradeAllIconEl!: HTMLImageElement;
+  private upgradeAllHoldScope: UpgradeScope | null = null;
   private powerBarEl!: HTMLElement;
   private radialContainer!: HTMLElement;
   private tooltipEl!: HTMLElement;
@@ -363,6 +376,7 @@ export class HudController {
     levels: LevelData[],
     renderer: WorldRenderer,
     input: InputController,
+    viewport: ViewportNormalizer,
     cb: HudCallbacks,
   ) {
     this.root = document.createElement('div');
@@ -372,6 +386,7 @@ export class HudController {
     this.levels = levels;
     this.renderer = renderer;
     this.input = input;
+    this.viewport = viewport;
     this.cb = cb;
 
     this.buildDOM();
@@ -427,9 +442,15 @@ export class HudController {
       </div>
 
       <div class="jg-right-thumb">
-        <button class="jg-thumb-circle jg-right-upgrade hidden" title="Upgrade Selected (U)">
-          <img src="./assets/sprites/icon_upgrade.svg" alt="" />
-          <span class="jg-cost-tag">UP</span>
+        <button
+          class="jg-thumb-circle jg-upgrade-all-btn"
+          type="button"
+          data-scope="barracks"
+          title="Upgrade All Barracks"
+          aria-label="Upgrade All Barracks"
+        >
+          <img class="jg-upgrade-all-icon" src="./assets/sprites/icon_barracks.svg" alt="" />
+          <span class="jg-upgrade-all-label">Upgrade All</span>
         </button>
       </div>
 
@@ -529,7 +550,8 @@ export class HudController {
     this.levelBtn = this.root.querySelector('.jg-level-pill')!;
     this.speedBtn = this.root.querySelector('.jg-speed-btn')!;
     this.allBtn = this.root.querySelector('.jg-all-btn')!;
-    this.rightUpgradeBtn = this.root.querySelector('.jg-right-upgrade')!;
+    this.upgradeAllBtn = this.root.querySelector('.jg-upgrade-all-btn')!;
+    this.upgradeAllIconEl = this.upgradeAllBtn.querySelector('.jg-upgrade-all-icon')!;
     this.powerBarEl = this.root.querySelector('.jg-power-bar')!;
     this.radialContainer = this.root.querySelector('.jg-radial-layer')!;
     this.tooltipEl = this.root.querySelector('.jg-tooltip')!;
@@ -654,12 +676,34 @@ export class HudController {
       this.cb.onSelectAll();
     });
 
-    this.rightUpgradeBtn.addEventListener('click', (e) => {
+    this.upgradeAllBtn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (this.modalOpen !== 'none' || !this.sim || this.sim.status !== 'playing' || this.paused) return;
+      e.preventDefault();
       e.stopPropagation();
-      if (this.input.selectedIds.length === 1) {
-        const b = this.sim.buildingMap.get(this.input.selectedIds[0]);
-        if (b) this.cb.onUpgradeBuilding(b);
+      this.cb.onDomGesture?.();
+      const scope = this.resolveUpgradeAllScope();
+      this.upgradeAllHoldScope = scope;
+      this.upgradeAllBtn.classList.add('holding');
+      try {
+        this.upgradeAllBtn.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic events without active pointer capture
       }
+      this.syncUpgradeAllButton();
+      this.cb.onUpgradeAllDown?.(scope);
+    });
+    const endHold = () => {
+      this.stopUpgradeAllHold();
+    };
+    this.upgradeAllBtn.addEventListener('pointerup', endHold);
+    this.upgradeAllBtn.addEventListener('pointercancel', endHold);
+    this.upgradeAllBtn.addEventListener('lostpointercapture', endHold);
+    window.addEventListener('pointerup', endHold);
+    window.addEventListener('pointercancel', endHold);
+    window.addEventListener('blur', endHold);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.stopUpgradeAllHold();
     });
 
     this.root.addEventListener('pointerover', this.onHudPointerOver);
@@ -676,6 +720,24 @@ export class HudController {
   }
 
   public async preloadTutorialAssetsForLevel(levelId: string): Promise<void> {
+    if (levelId === 'story') {
+      const firstCard = './assets/ui/story_0.svg';
+      if (this.storyArtEl.getAttribute('src') !== firstCard) {
+        this.storyArtEl.src = firstCard;
+      }
+      void preloadImages(
+        [
+          './assets/ui/story_1.svg',
+          './assets/ui/story_2.svg',
+          './assets/ui/story_3.svg',
+          './assets/ui/story_4.svg',
+          './assets/ui/story_after.svg',
+        ],
+        2,
+      );
+      await Promise.all([preloadImage(firstCard), ensureElementImagesReady(this.storyCardEl)]);
+      return;
+    }
     const tutUrls = TUTORIAL_ASSETS_BY_LEVEL[levelId];
     if (tutUrls && tutUrls.length > 0) {
       await preloadImages(tutUrls, 4);
@@ -1129,8 +1191,64 @@ export class HudController {
     );
   }
 
+  private resolveUpgradeAllScope(): UpgradeScope {
+    if (!this.sim) return 'barracks';
+    for (let i = this.input.selectedIds.length - 1; i >= 0; i--) {
+      const b = this.sim.buildingMap.get(this.input.selectedIds[i]);
+      if (b && b.owner === 'blue') {
+        if (b.type === 'fort') return 'fort';
+        if (b.type === 'lab') return 'lab';
+        if (b.type === 'barracks') return 'barracks';
+      }
+    }
+    return 'barracks';
+  }
+
+  private stopUpgradeAllHold(): void {
+    if (this.upgradeAllHoldScope === null) return;
+    this.upgradeAllHoldScope = null;
+    this.upgradeAllBtn?.classList.remove('holding');
+    this.cb.onUpgradeAllUp?.();
+    if (this.sim) this.syncUpgradeAllButton();
+  }
+
+  private syncUpgradeAllButton(): void {
+    if (!this.sim) return;
+    const scope = this.upgradeAllHoldScope ?? this.resolveUpgradeAllScope();
+    const anyReady = this.sim.buildings.some((b) => b.owner === 'blue' && b.type === scope && this.sim.canUpgrade(b));
+    const anyUpgradable = this.sim.buildings.some(
+      (b) => b.owner === 'blue' && b.type === scope && this.sim.upgradeExists(b),
+    );
+    const holding = this.upgradeAllHoldScope !== null;
+    const rightKey = `${scope}:${anyReady}:${anyUpgradable}:${holding}`;
+    if (rightKey === this.lastRightKey) return;
+    this.lastRightKey = rightKey;
+
+    const iconByScope: Record<UpgradeScope, string> = {
+      barracks: './assets/sprites/icon_barracks.svg',
+      fort: './assets/sprites/icon_fort.svg',
+      lab: './assets/sprites/icon_lab.svg',
+    };
+    const titleByScope: Record<UpgradeScope, string> = {
+      barracks: 'Upgrade All Barracks',
+      fort: 'Upgrade All Forts',
+      lab: 'Upgrade All Labs',
+    };
+    const nextIcon = iconByScope[scope];
+    if (this.upgradeAllBtn.dataset.scope !== scope) {
+      this.upgradeAllBtn.dataset.scope = scope;
+      this.upgradeAllIconEl.src = nextIcon;
+      this.upgradeAllBtn.title = titleByScope[scope];
+      this.upgradeAllBtn.setAttribute('aria-label', titleByScope[scope]);
+    }
+    this.upgradeAllBtn.classList.toggle('ready', anyReady);
+    this.upgradeAllBtn.classList.toggle('disabled', !anyReady && !anyUpgradable && !holding);
+    this.upgradeAllBtn.classList.toggle('holding', holding);
+  }
+
   private setModalState(modal: HudModal): void {
     if (this.modalOpen !== modal) this.clearModalTimers();
+    if (modal !== 'none') this.stopUpgradeAllHold();
     this.modalOpen = modal;
     const hideHud = modal === 'levels' || modal === 'ending' || modal === 'title';
     this.root.classList.toggle('levels-active', modal === 'levels');
@@ -1155,6 +1273,7 @@ export class HudController {
     this.sim = sim;
     this.modalRevealToken++;
     this.storyRevealToken++;
+    this.stopUpgradeAllHold();
     this.attachLevelResetOrigins();
     this.setModalState('none');
     this.restartPopEl.classList.add('hidden');
@@ -1225,7 +1344,9 @@ export class HudController {
     this.storyScreenEl.classList.remove('demo');
     this.storyStageEl.classList.remove('hidden');
     const src = kind === 'after' ? './assets/ui/story_after.svg' : `./assets/ui/story_${kind}.svg`;
-    this.storyArtEl.src = src;
+    if (this.storyArtEl.getAttribute('src') !== src) {
+      this.storyArtEl.src = src;
+    }
     const token = ++this.storyRevealToken;
     if (areElementImagesReady(this.storyCardEl)) {
       this.storyCardEl.classList.remove('hidden');
@@ -1345,6 +1466,7 @@ export class HudController {
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
+    if (paused) this.stopUpgradeAllHold();
     if (paused && this.modalOpen === 'none') {
       this.openPauseModal();
     } else if (!paused && this.modalOpen === 'pause') {
@@ -1388,7 +1510,8 @@ export class HudController {
     const rect = this.achToastEl.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const near = (e.clientX - cx) ** 2 + (e.clientY - cy) ** 2 < 100 * 100;
+    const thresh = 100 * this.viewport.inverseZoom;
+    const near = (e.clientX - cx) ** 2 + (e.clientY - cy) ** 2 < thresh * thresh;
     this.achToastEl.style.opacity = near ? '0.1' : '';
   };
 
@@ -1513,7 +1636,7 @@ export class HudController {
       }
       return;
     }
-    const h = Math.ceil(this.tutorialStripEl.getBoundingClientRect().height);
+    const h = Math.ceil(this.tutorialStripEl.offsetHeight || this.viewport.toLocalRect(this.tutorialStripEl).height);
     if (h > 0 && h !== this.lastTutActualH) {
       this.lastTutActualH = h;
       this.root.style.setProperty('--jg-tut-actual-h', `${h}px`);
@@ -1569,13 +1692,15 @@ export class HudController {
       window.clearTimeout(this.goodHideTimer);
       this.goodHideTimer = null;
     }
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
-    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
+    const topLeftEl = this.root.querySelector('.jg-top-left');
+    const topRightEl = this.root.querySelector('.jg-top-right');
+    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
+    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
     const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
+    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
     let cx = vw / 2;
     let bottomY = topSafe + 48;
     if (target) {
@@ -1598,14 +1723,16 @@ export class HudController {
 
   private avoidGoodBubbleOverlap(): void {
     if (this.tutorialGoodEl.classList.contains('hidden')) return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
-    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
+    const topLeftEl = this.root.querySelector('.jg-top-left');
+    const topRightEl = this.root.querySelector('.jg-top-right');
+    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
+    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
     const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
-    const gr = this.tutorialGoodEl.getBoundingClientRect();
+    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
+    const gr = this.viewport.toLocalRect(this.tutorialGoodEl);
     const gw = Math.max(120, gr.width || 140);
     const gh = Math.max(36, gr.height || 44);
     const prefCx = this.goodAnchorCx || vw / 2;
@@ -1613,11 +1740,11 @@ export class HudController {
 
     const blockers: Array<{ left: number; top: number; right: number; bottom: number }> = [];
     if (!this.tutorialBubbleEl.classList.contains('hidden')) {
-      const br = this.tutorialBubbleEl.getBoundingClientRect();
+      const br = this.viewport.toLocalRect(this.tutorialBubbleEl);
       if (br.width > 0) blockers.push({ left: br.left - 6, top: br.top - 6, right: br.right + 6, bottom: br.bottom + 6 });
     }
     this.tutorialInsetEl.querySelectorAll<HTMLElement>('.jg-tut-inset-item').forEach((it) => {
-      const ir = it.getBoundingClientRect();
+      const ir = this.viewport.toLocalRect(it);
       if (ir.width > 0) blockers.push({ left: ir.left - 4, top: ir.top - 4, right: ir.right + 4, bottom: ir.bottom + 4 });
     });
 
@@ -1632,7 +1759,7 @@ export class HudController {
 
     const candidates: Array<{ cx: number; bottomY: number }> = [{ cx: prefCx, bottomY: prefBottom }];
     if (!this.tutorialBubbleEl.classList.contains('hidden')) {
-      const br = this.tutorialBubbleEl.getBoundingClientRect();
+      const br = this.viewport.toLocalRect(this.tutorialBubbleEl);
       candidates.push({ cx: Math.max(82, Math.min(vw - 82, prefCx)), bottomY: br.top - 8 });
       candidates.push({ cx: Math.max(82, Math.min(vw - 82, br.right + gw * 0.5 + 10)), bottomY: br.bottom });
       candidates.push({ cx: Math.max(82, Math.min(vw - 82, br.left - gw * 0.5 - 10)), bottomY: br.bottom });
@@ -1691,19 +1818,21 @@ export class HudController {
     }
     this.syncRadialMenu();
 
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
     const ws = this.renderer.worldScale;
     const sc = this.renderer.worldToScreen(target.x, target.y);
     const tipVisible = !this.tooltipEl.classList.contains('hidden');
-    const tipRect = tipVisible ? this.tooltipEl.getBoundingClientRect() : null;
+    const tipRect = tipVisible ? this.viewport.toLocalRect(this.tooltipEl) : null;
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
-    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
-    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
+    const topLeftEl = this.root.querySelector('.jg-top-left');
+    const topRightEl = this.root.querySelector('.jg-top-right');
+    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
+    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
     const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
     const radBtn = this.radialContainer.querySelector<HTMLElement>('.jg-radial-btn[data-action-id="upgrade"]');
-    const radRect = radBtn ? radBtn.getBoundingClientRect() : null;
+    const radRect = radBtn ? this.viewport.toLocalRect(radBtn) : null;
 
     const key = `${insetId}|${vw}x${vh}|${Math.round(sc.x)},${Math.round(sc.y)}|${Math.round(stripTop)}|${tipRect ? `${Math.round(tipRect.left)},${Math.round(tipRect.top)}` : 'n'}|${radRect ? `${Math.round(radRect.left)},${Math.round(radRect.top)}` : 'n'}`;
     if (key === this.lastTutInsetKey) return;
@@ -1802,11 +1931,13 @@ export class HudController {
     if (bubble.textContent !== text) bubble.textContent = text;
     bubble.classList.remove('hidden');
 
-    const topLeftRect = this.root.querySelector('.jg-top-left')?.getBoundingClientRect();
-    const topRightRect = this.root.querySelector('.jg-top-right')?.getBoundingClientRect();
+    const topLeftEl = this.root.querySelector('.jg-top-left');
+    const topRightEl = this.root.querySelector('.jg-top-right');
+    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
+    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
     const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
     const skipHidden = this.tutorialSkipEl.classList.contains('hidden');
-    const skipRect = !skipHidden ? this.tutorialSkipEl.getBoundingClientRect() : null;
+    const skipRect = !skipHidden ? this.viewport.toLocalRect(this.tutorialSkipEl) : null;
 
     if (!target) {
       bubble.classList.remove('flip-below');
@@ -1815,8 +1946,8 @@ export class HudController {
       bubble.style.left = '50%';
       const bannerW = Math.max(120, bubble.offsetWidth);
       const bannerH = Math.max(30, bubble.offsetHeight);
-      const bannerLeft = window.innerWidth * 0.5 - bannerW * 0.5;
-      const bannerRight = window.innerWidth * 0.5 + bannerW * 0.5;
+      const bannerLeft = this.viewport.width * 0.5 - bannerW * 0.5;
+      const bannerRight = this.viewport.width * 0.5 + bannerW * 0.5;
       let bannerTop = topSafe;
       if (
         skipRect &&
@@ -1835,13 +1966,14 @@ export class HudController {
 
     bubble.classList.remove('is-banner');
     if (this.sim) this.syncRadialMenu();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const bw = Math.max(84, bubble.offsetWidth);
-    const bh = Math.max(30, bubble.offsetHeight);
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
+    const bubbleRectNow = this.viewport.toLocalRect(bubble);
+    const bw = Math.max(84, Math.ceil(Math.max(bubble.offsetWidth, bubbleRectNow.width)));
+    const bh = Math.max(30, Math.ceil(Math.max(bubble.offsetHeight, bubbleRectNow.height)));
 
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.tutorialStripEl.getBoundingClientRect().top : vh - 42;
+    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
     const bottomSafe = Math.max(topSafe + bh + 8, Math.min(vh - 12, stripTop - 8));
 
     type Box = { left: number; top: number; right: number; bottom: number };
@@ -1865,14 +1997,14 @@ export class HudController {
       ),
     );
     this.radialContainer.querySelectorAll('.jg-radial-btn, .jg-radial-badge').forEach((el) => {
-      const r = el.getBoundingClientRect();
+      const r = this.viewport.toLocalRect(el);
       if (r.width > 0 && r.height > 0) {
         blockers.push(padRect(r, 6));
         radialMinTop = Math.min(radialMinTop, r.top);
       }
     });
     if (!this.tooltipEl.classList.contains('hidden')) {
-      const tr = this.tooltipEl.getBoundingClientRect();
+      const tr = this.viewport.toLocalRect(this.tooltipEl);
       if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
     }
     if (skipRect && skipRect.width > 0 && skipRect.height > 0) {
@@ -1881,13 +2013,13 @@ export class HudController {
     for (const thumbSel of ['.jg-left-thumb', '.jg-right-thumb']) {
       const th = this.root.querySelector(thumbSel);
       if (th) {
-        const tr = th.getBoundingClientRect();
+        const tr = this.viewport.toLocalRect(th);
         if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
       }
     }
 
-    const minCx = Math.min(vw / 2, 8 + bw / 2);
-    const maxCx = Math.max(vw / 2, vw - 8 - bw / 2);
+    const minCx = Math.min(vw / 2, 10 + bw / 2);
+    const maxCx = Math.max(vw / 2, vw - 10 - bw / 2);
     const clampCx = (x: number) => Math.max(minCx, Math.min(maxCx, x));
     const maxTop = Math.max(topSafe, bottomSafe - bh);
 
@@ -1997,8 +2129,8 @@ export class HudController {
    */
   private computeActionLayout(b: BuildingEntity) {
     const actions = this.getActionsForBuilding(b);
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
     const screen = this.renderer.worldToScreen(b.x, b.y);
     const k = this.panelScale(b);
     const btnSize = Math.round(
@@ -2061,8 +2193,8 @@ export class HudController {
 
     // Info_mc is parented to the building: always centred directly below it, never beside it.
     const pos = this.renderer.worldToScreen(previewTarget.x, previewTarget.y);
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
     const cardScale = Math.max(0.85, Math.min(2.0, this.renderer.worldScale * 0.92));
     const halfW = (114 * cardScale) / 2;
     const cardH = 63 * cardScale;
@@ -2071,7 +2203,7 @@ export class HudController {
     const topOffsetUnits = INFO_CARD_TOP_UNITS + (isSelected ? 10 : 0);
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
     const bottomSafeTop = stripVisible
-      ? this.tutorialStripEl.getBoundingClientRect().top
+      ? this.viewport.toLocalRect(this.tutorialStripEl).top
       : vh - Math.round(28 * cardScale) - 10;
     const cardLeft = Math.max(halfW + 6, Math.min(vw - halfW - 6, pos.x));
     const cardTop = Math.max(
@@ -2197,31 +2329,11 @@ export class HudController {
       this.lastBonusTickKey = '';
     }
 
-    // 3. Right thumb contextual Upgrade button (tap empty space clears selection)
-    const sel = this.input.selectedIds;
-    const selBldg = sel.length === 1 ? this.sim.buildingMap.get(sel[0]) : undefined;
-    const upgCost =
-      selBldg && selBldg.owner === 'blue' && this.sim.upgradeExists(selBldg)
-        ? this.sim.getUpgradeCost(selBldg.type, selBldg.level + 1)
-        : 10000;
-    const showUpg = Boolean(selBldg && upgCost < 10000 && this.modalOpen === 'none');
-    const upgCan = showUpg && selBldg ? this.sim.canUpgrade(selBldg) : false;
-    const tutGlowRight = Boolean(showUpg && upgCan && selBldg && this.cb.shouldGlowTutorialUpgrade?.(selBldg));
-    const rightKey = `${showUpg ? `${upgCost}:${upgCan}:${tutGlowRight}` : 'no'}`;
-
-    if (rightKey !== this.lastRightKey) {
-      this.lastRightKey = rightKey;
-      if (showUpg) {
-        this.rightUpgradeBtn.classList.remove('hidden');
-        this.rightUpgradeBtn.classList.toggle('disabled', !upgCan);
-        this.rightUpgradeBtn.classList.toggle('ready', upgCan);
-        this.rightUpgradeBtn.classList.toggle('jg-radial-tut-glow', tutGlowRight);
-        this.rightUpgradeBtn.querySelector('.jg-cost-tag')!.textContent = String(upgCost);
-      } else {
-        this.rightUpgradeBtn.classList.remove('jg-radial-tut-glow');
-        this.rightUpgradeBtn.classList.add('hidden');
-      }
+    // 3. Persistent bottom-right Upgrade All button (acts immediately on pointerdown, scopes by selection)
+    if (snap.status !== 'playing') {
+      this.stopUpgradeAllHold();
     }
+    this.syncUpgradeAllButton();
 
     // 4. Keep touch peek card live while open
     if (this.input.lastInputMode === 'touch' && this.lastTooltipKey !== '') {
@@ -2231,7 +2343,7 @@ export class HudController {
     }
 
     // 4b. Keep Flash locked Info_mc card visible when no transient hover/touch peek is active
-    const vpKey = `${window.innerWidth}x${window.innerHeight}`;
+    const vpKey = `${this.viewport.width}x${this.viewport.height}`;
     const vpChanged = vpKey !== this.lastTooltipViewport;
     if (vpChanged) this.lastTooltipViewport = vpKey;
 

@@ -359,6 +359,16 @@ export class GameSimulation {
     return true;
   }
 
+  public upgradeAllOfType(scope: 'barracks' | 'fort' | 'lab', owner: FactionColor = 'blue'): number {
+    let upgraded = 0;
+    for (const b of this.buildings) {
+      if (b.owner === owner && b.type === scope && this.upgradeBuilding(b)) {
+        upgraded += 1;
+      }
+    }
+    return upgraded;
+  }
+
   public transformBuilding(b: BuildingEntity, targetType: 'barracks' | 'fort' | 'lab'): boolean {
     if (!this.canTransform(b)) {
       return false;

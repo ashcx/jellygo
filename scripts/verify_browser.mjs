@@ -2155,7 +2155,7 @@ async function main() {
       save.state.bestStars = {};
       save.state.skipped = [];
       save.save();
-      window.__jellygo.loadLevel('l1');
+      return window.__jellygo.loadLevel('l1');
     })()`);
     await sleep(250);
     await client.eval(`document.querySelector('.jg-pause-btn').click()`);
@@ -3385,12 +3385,26 @@ async function main() {
     await sleep(150);
     const pr4L1Geom = await client.eval(`(() => {
       const radTexts = [...document.querySelectorAll('.jg-radial-btn')].map((b) => b.textContent);
-      const upHidden = document.querySelector('.jg-right-upgrade').classList.contains('hidden');
+      const upgBtn = document.querySelector('.jg-upgrade-all-btn');
+      const upgRect = upgBtn.getBoundingClientRect();
       const allRect = document.querySelector('.jg-all-btn').getBoundingClientRect();
       const stripRect = document.querySelector('.jg-tutorial-strip').getBoundingClientRect();
-      return { radTexts, upHidden, allBottom: allRect.bottom, stripTop: stripRect.top };
+      return {
+        radTexts,
+        upgVisible: !upgBtn.classList.contains('hidden') && upgRect.width >= 58,
+        upgText: upgBtn.textContent.trim(),
+        sameSize: Math.abs(upgRect.width - allRect.width) <= 1 && Math.abs(upgRect.height - allRect.height) <= 1,
+        allBottom: allRect.bottom,
+        stripTop: stripRect.top,
+      };
     })()`);
-    assert(pr4L1Geom.radTexts.length === 0 && pr4L1Geom.upHidden, `PR4 L1 leaked upgrade 10000 button: ${JSON.stringify(pr4L1Geom)}`);
+    assert(
+      pr4L1Geom.radTexts.length === 0 &&
+        pr4L1Geom.upgVisible &&
+        pr4L1Geom.sameSize &&
+        !pr4L1Geom.upgText.includes('10000'),
+      `PR4 L1 Upgrade All / radial check failed: ${JSON.stringify(pr4L1Geom)}`,
+    );
     assert(pr4L1Geom.allBottom <= pr4L1Geom.stripTop + 1, `PR4 L1 ALL overlaps tutorial strip: ${JSON.stringify(pr4L1Geom)}`);
 
     await client.eval(`window.__jellygo.loadLevel('l9')`);
