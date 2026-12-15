@@ -12,6 +12,7 @@ import {
 } from '../game/types';
 import type { WorldRenderer } from '../render/worldRenderer';
 import {
+  DEFAULT_IMG_TIMEOUT_MS,
   areElementImagesReady,
   awaitImgElement,
   ensureElementImagesReady,
@@ -105,6 +106,7 @@ function attachImgFallback(img: HTMLImageElement, fallbackUrl: string): void {
 }
 
 const VICTORY_BEAT_MS = 700;
+const STORY_ART_DEADLINE_MS = DEFAULT_IMG_TIMEOUT_MS * 2;
 
 const LEVELS_PER_PAGE = 15;
 const LEVEL_PAGES = 5;
@@ -1465,14 +1467,16 @@ export class HudController {
     } else {
       this.storyCardEl.classList.add('hidden');
       settled = (async () => {
+        const deadline = performance.now() + STORY_ART_DEADLINE_MS;
         await ensureElementImagesReady(this.storyCardEl);
         while (
           token === this.storyRevealToken &&
           this.modalOpen === 'story' &&
-          !areElementImagesReady(this.storyCardEl) &&
-          !(this.storyArtEl.complete && this.storyArtEl.naturalWidth === 0)
+          !(this.storyArtEl.complete && this.storyArtEl.naturalWidth > 0) &&
+          !(this.storyArtEl.complete && this.storyArtEl.naturalWidth === 0) &&
+          performance.now() < deadline
         ) {
-          await awaitImgElement(this.storyArtEl, 0);
+          await awaitImgElement(this.storyArtEl, Math.max(0, deadline - performance.now()));
         }
         if (token !== this.storyRevealToken || this.modalOpen !== 'story') return;
         this.storyCardEl.classList.remove('hidden');

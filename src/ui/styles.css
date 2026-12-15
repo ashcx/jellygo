@@ -1,3 +1,33 @@
+#jg-boot-loading.jg-boot-failed-banner {
+  inset: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 22px;
+  gap: 2px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  background: rgba(6, 11, 26, 0.92);
+  pointer-events: none;
+  text-align: center;
+}
+
+#jg-boot-loading.jg-boot-failed-banner .jg-boot-title {
+  font-size: clamp(15px, 2.4vw, 22px);
+}
+
+#jg-boot-loading.jg-boot-failed-banner .jg-boot-track {
+  display: none;
+}
+
+#jg-boot-loading.jg-boot-failed-banner #jg-boot-pct {
+  font-size: clamp(12px, 1.8vw, 16px);
+}
+
 .jg-preview-mode .jg-hud {
   display: none !important;
 }
