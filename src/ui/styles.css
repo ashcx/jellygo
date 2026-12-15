@@ -2567,6 +2567,11 @@ html.jg-narrow-540 .jg-hud.tutorial-strip-active .jg-right-thumb {
   height: 10.71%;
 }
 
+html.jg-narrow-540 .jg-title-play,
+html.jg-narrow-540 .jg-title-credits-btn {
+  min-height: 44px;
+}
+
 .jg-title-audio-group {
   position: absolute;
   left: 48.5%;

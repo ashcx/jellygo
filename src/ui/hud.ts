@@ -349,6 +349,7 @@ export class HudController {
   private lastBonusVisualKey = '';
   private lastBonusTickKey = '';
   private lastRightKey = '';
+  private lastAllKey = '';
   private lastTooltipKey = '';
   private lastTutPhotoLevel = '';
   private previewSpec: { buildingId: string; type: BuildingType; level: number } | null = null;
@@ -701,6 +702,7 @@ export class HudController {
 
     this.allBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.input.getTutorialLock().active) return;
       this.cb.onButtonSound();
       this.cb.onSelectAll();
     });
@@ -1343,6 +1345,15 @@ export class HudController {
     this.upgradeAllBtn.classList.toggle('holding', holding);
   }
 
+  private syncSelectAllButton(): void {
+    const disabled = this.input.getTutorialLock().active;
+    const key = String(disabled);
+    if (key === this.lastAllKey) return;
+    this.lastAllKey = key;
+    this.allBtn.classList.toggle('disabled', disabled);
+    this.allBtn.setAttribute('aria-disabled', String(disabled));
+  }
+
   private setModalState(modal: HudModal): void {
     if (this.modalOpen !== modal) this.clearModalTimers();
     if (modal !== 'none') this.stopUpgradeAllHold();
@@ -1389,6 +1400,8 @@ export class HudController {
     this.lastBonusVisualKey = '';
     this.lastBonusTickKey = '';
     this.lastRightKey = '';
+    this.lastAllKey = '';
+    this.syncSelectAllButton();
     this.lastTooltipKey = '';
     this.previewSpec = null;
     this.radialContainer.innerHTML = '';
@@ -1460,6 +1473,16 @@ export class HudController {
     if (this.storyArtEl.getAttribute('src') !== src) {
       this.storyArtEl.src = src;
     }
+    this.storyArtEl.classList.remove('hidden');
+    this.storyArtEl.addEventListener(
+      'error',
+      () => {
+        if (this.storyArtEl.getAttribute('src') === src) {
+          this.storyArtEl.classList.add('hidden');
+        }
+      },
+      { once: true },
+    );
     const token = ++this.storyRevealToken;
     let settled: Promise<void>;
     if (areElementImagesReady(this.storyCardEl)) {
@@ -1480,6 +1503,11 @@ export class HudController {
           await awaitImgElement(this.storyArtEl, Math.max(0, deadline - performance.now()));
         }
         if (token !== this.storyRevealToken || this.modalOpen !== 'story') return;
+        if (!(this.storyArtEl.complete && this.storyArtEl.naturalWidth > 0)) {
+          this.storyArtEl.classList.add('hidden');
+        } else {
+          this.storyArtEl.classList.remove('hidden');
+        }
         this.storyCardEl.classList.remove('hidden');
       })();
     }
@@ -2154,16 +2182,19 @@ export class HudController {
     }
 
     const edgeMargin = 10 * this.viewport.zoomScale;
+    const ringGapAbove = 16 * this.viewport.zoomScale;
+    const ringGapBelow = 18 * this.viewport.zoomScale;
+    const ringGapSide = 16 * this.viewport.zoomScale;
     const minCx = Math.min(vw / 2, edgeMargin + bw / 2);
     const maxCx = Math.max(vw / 2, vw - edgeMargin - bw / 2);
     const clampCx = (x: number) => Math.max(minCx, Math.min(maxCx, x));
     const maxTop = Math.max(topSafe, bottomSafe - bh);
 
-    const ringTopY = Math.min(screen.y - ringSize / 2, radialMinTop) - bh - 16;
-    const ringBotY = screen.y + ringSize / 2 + 18;
+    const ringTopY = Math.min(screen.y - ringSize / 2, radialMinTop) - bh - ringGapAbove;
+    const ringBotY = screen.y + ringSize / 2 + ringGapBelow;
     const midY = Math.max(topSafe, Math.min(maxTop, screen.y - bh / 2));
-    const rightCx = screen.x + ringSize / 2 + bw / 2 + 16;
-    const leftCx = screen.x - ringSize / 2 - bw / 2 - 16;
+    const rightCx = screen.x + ringSize / 2 + bw / 2 + ringGapSide;
+    const leftCx = screen.x - ringSize / 2 - bw / 2 - ringGapSide;
 
     const rawCandidates: Array<{ name: 'above' | 'below' | 'side'; cx: number; topY: number }> = [
       { name: 'above', cx: clampCx(screen.x), topY: ringTopY },
@@ -2470,6 +2501,7 @@ export class HudController {
       this.stopUpgradeAllHold();
     }
     this.syncUpgradeAllButton();
+    this.syncSelectAllButton();
 
     // 4. Keep touch peek card live while open
     if (this.input.lastInputMode === 'touch' && this.lastTooltipKey !== '') {
@@ -2577,6 +2609,7 @@ export class HudController {
           <span class="jg-radial-badge badge-${act.badgePos}">${act.costText}</span>
         `;
         btn.title = act.label;
+        btn.setAttribute('aria-disabled', String(!act.enabled));
         if (act.previewTarget) {
           const target = act.previewTarget;
           btn.addEventListener('pointerenter', () => {
@@ -2593,6 +2626,7 @@ export class HudController {
         btn.addEventListener('pointerdown', (e) => e.stopPropagation());
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (!act.enabled) return;
           this.previewSpec = null;
           act.onClick();
         });
