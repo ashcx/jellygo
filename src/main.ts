@@ -12,6 +12,7 @@ import { WorldRenderer } from './render/worldRenderer';
 import { HudController } from './ui/hud';
 import { InputController } from './ui/inputController';
 import { TutorialController } from './ui/tutorialController';
+import { ViewportNormalizer } from './ui/viewport';
 import './ui/styles.css';
 
 const buildingsConfig = buildingsRaw as BuildingsConfigMap;
@@ -52,6 +53,8 @@ async function boot(): Promise<void> {
   const mount = document.getElementById('app');
   if (!mount) throw new Error('#app mount missing');
 
+  const viewport = new ViewportNormalizer(mount);
+
   const bootEl = document.getElementById('jg-boot-loading');
   const bootFill = document.getElementById('jg-boot-bar-fill');
   const bootPct = document.getElementById('jg-boot-pct');
@@ -72,19 +75,22 @@ async function boot(): Promise<void> {
 
   const app = new Application();
   await app.init({
-    resizeTo: window,
+    width: viewport.width,
+    height: viewport.height,
     backgroundColor: 0x060b1a,
     antialias: true,
     preference: 'webgl',
-    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    resolution: Math.min(viewport.physicalDpr, 2),
     autoDensity: true,
   });
   mount.appendChild(app.canvas);
+  viewport.installIosZoomGuards(app.canvas);
   setBootProgress(25);
 
   const assets = new AssetRegistry();
 
   const renderer = new WorldRenderer(assets);
+  renderer.setCanvasElement(app.canvas);
   app.stage.addChild(renderer.stageRoot);
 
   const save = new SaveStore();
@@ -217,7 +223,7 @@ async function boot(): Promise<void> {
     onStoryAdvance: () => advanceStory(),
   });
 
-  hud = new HudController(mount, levels, renderer, input, {
+  hud = new HudController(mount, levels, renderer, input, viewport, {
     onSelectLevel: (lid) => void loadLevel(lid),
     onSelectHat: (hat) => setPlayerHat(hat),
     onRestart: () => void loadLevel(sim.level.id),
@@ -258,6 +264,10 @@ async function boot(): Promise<void> {
     onSkipLevel: () => handleSkipLevel(),
     onSelectAll: () => input.selectAllProducers(),
     onUpgradeBuilding: (b) => handleUpgrade(b),
+    onUpgradeAllDown: (scope) => handleUpgradeAllDown(scope),
+    onUpgradeAllUp: () => {
+      upgradeAllHoldScope = null;
+    },
     onTransformBuilding: (b, t) => handleTransform(b, t),
     onLabWeapon: (b, w) => handleLabWeapon(b, w),
     onButtonSound: () => audio.play('btn_down', 0.4),
@@ -288,14 +298,42 @@ async function boot(): Promise<void> {
 
   function applyQuality(q: QualityLevel): void {
     const level = sanitizeQuality(q);
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = viewport.physicalDpr;
     const cap = level === 'low' ? 1 : level === 'med' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
     app.renderer.resolution = cap;
-    app.renderer.resize(window.innerWidth, window.innerHeight);
+    app.renderer.resize(viewport.width, viewport.height);
     renderer.setQuality(level);
   }
 
   applyQuality(save.state.quality ?? 'high');
+
+  let upgradeAllHoldScope: 'barracks' | 'fort' | 'lab' | null = null;
+
+  function flushInstantSimEvents(): void {
+    if (!sim) return;
+    input.pruneStaleSelection(sim.events);
+    processAchievements();
+    processLevelEnd();
+    if (sim.events.length > 0) {
+      tutorial?.observeEvents(sim.events);
+      for (const ev of sim.events) {
+        audio.handleSimEvent(ev);
+      }
+      renderer.processEvents(sim.events);
+      sim.events.length = 0;
+    }
+    tutorial?.update();
+    renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
+    renderer.update(0, input.getPreviewState());
+    hud.updateFrame(sim.getSnapshot());
+  }
+
+  function handleUpgradeAllDown(scope: 'barracks' | 'fort' | 'lab'): void {
+    if (paused || loading || !sim || sim.status !== 'playing' || hud.getModalOpen() !== 'none') return;
+    upgradeAllHoldScope = scope;
+    sim.upgradeAllOfType(scope, 'blue');
+    flushInstantSimEvents();
+  }
 
   function setPlayerHat(hat: string): void {
     playerHat = hat;
@@ -310,6 +348,7 @@ async function boot(): Promise<void> {
     if (loading || restartConfirmOpen || flowScreen === 'story' || flowScreen === 'title') return;
     if (hud.isVictoryBeatPending()) return;
     paused = !paused;
+    if (paused) upgradeAllHoldScope = null;
     hud.setPaused(paused);
   }
 
@@ -367,6 +406,7 @@ async function boot(): Promise<void> {
   function finishStoryToLevels(): void {
     ++loadSeq;
     loading = false;
+    upgradeAllHoldScope = null;
     renderer.cancelPendingAttach();
     clearStoryTimer();
     storyPhase = 'none';
@@ -461,6 +501,7 @@ async function boot(): Promise<void> {
   function returnToTitle(): void {
     ++loadSeq;
     loading = false;
+    upgradeAllHoldScope = null;
     renderer.cancelPendingAttach();
     flowScreen = 'title';
     storyPhase = 'none';
@@ -500,6 +541,7 @@ async function boot(): Promise<void> {
         return false;
       }
       restartConfirmOpen = false;
+      upgradeAllHoldScope = null;
       audio.resetLevelAudio();
       sim = nextSim;
       prevLevelStats = { ...nextSim.levelStats };
@@ -513,7 +555,7 @@ async function boot(): Promise<void> {
         flowScreen = keepTitle && flowScreen === 'title' ? 'title' : 'game';
       }
       paused = flowScreen === 'title' || forStory ? true : isPreviewMode;
-      renderer.resize(window.innerWidth, window.innerHeight);
+      renderer.resize(viewport.width, viewport.height);
       syncUiScale();
       input.setSimulation(sim);
       hud.attachSimulation(sim);
@@ -543,8 +585,14 @@ async function boot(): Promise<void> {
     document.documentElement.style.setProperty('--jg-ui-scale', uiScale.toFixed(4));
   }
 
-  const onResize = () => {
-    renderer.resize(window.innerWidth, window.innerHeight);
+  const onViewportChange = ({ geometryChanged, dprChanged }: { geometryChanged: boolean; dprChanged: boolean }) => {
+    if (!geometryChanged && !dprChanged) return;
+    if (dprChanged) {
+      applyQuality(save.state.quality ?? 'high');
+    } else {
+      app.renderer.resize(viewport.width, viewport.height);
+    }
+    renderer.resize(viewport.width, viewport.height);
     syncUiScale();
     if (sim) {
       hud.updateFrame(sim.getSnapshot());
@@ -554,7 +602,7 @@ async function boot(): Promise<void> {
       }
     }
   };
-  window.addEventListener('resize', onResize);
+  viewport.onChange(onViewportChange);
 
   const initialParam = urlParams.get('level');
   const bootLevel =
@@ -574,7 +622,7 @@ async function boot(): Promise<void> {
     paused = true;
     input.setSimulation(sim);
     hud.attachSimulation(sim);
-    renderer.resize(window.innerWidth, window.innerHeight);
+    renderer.resize(viewport.width, viewport.height);
     syncUiScale();
 
     await Promise.all([fontsPromise, hud.preloadTitleAssets()]);
@@ -656,9 +704,14 @@ async function boot(): Promise<void> {
       const steps = speed;
       for (let s = 0; s < steps; s++) {
         sim.update(rawDt);
+        if (upgradeAllHoldScope && hud.getModalOpen() === 'none') {
+          sim.upgradeAllOfType(upgradeAllHoldScope, 'blue');
+        }
         ai.update(rawDt);
       }
       input.pruneStaleSelection(sim.events);
+    } else if (upgradeAllHoldScope) {
+      upgradeAllHoldScope = null;
     }
     if (!paused && hud.getModalOpen() !== 'levels') {
       processAchievements();
@@ -715,6 +768,12 @@ async function boot(): Promise<void> {
       storyDemo: sim?.storyDemo ?? false,
     }),
     getRenderer: () => renderer,
+    getViewport: () => ({
+      width: viewport.width,
+      height: viewport.height,
+      physicalDpr: viewport.physicalDpr,
+      zoomScale: viewport.zoomScale,
+    }),
     getPerfStats,
     resetPerfStats: () => {
       frameDeltas.length = 0;
@@ -727,6 +786,9 @@ async function boot(): Promise<void> {
       let renderAccum = 0;
       for (let i = 0; i < n; i++) {
         sim.update(dt);
+        if (upgradeAllHoldScope && sim.status === 'playing' && hud.getModalOpen() === 'none') {
+          sim.upgradeAllOfType(upgradeAllHoldScope, 'blue');
+        }
         ai.update(dt);
         input.pruneStaleSelection(sim.events);
         processAchievements();
@@ -757,20 +819,37 @@ async function boot(): Promise<void> {
 
   // Warm the remaining assets & SW cache strictly after initial screen is visible.
   void (async () => {
+    const waitForIdleLoad = async (quietMs = 0): Promise<void> => {
+      let calmSince = 0;
+      while (true) {
+        if (loading) {
+          calmSince = 0;
+        } else {
+          if (calmSince === 0) calmSince = performance.now();
+          if (performance.now() - calmSince >= quietMs) return;
+        }
+        await new Promise<void>((r) => window.setTimeout(r, 80));
+      }
+    };
     try {
-      await warmServiceWorkerShell('boot');
       await assets.preloadCore();
       if (!hasDeepLink && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
         const attached = await renderer.attachSimulation(sim);
         if (attached && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
-          renderer.resize(window.innerWidth, window.innerHeight);
+          renderer.resize(viewport.width, viewport.height);
           renderer.update(0.016, input.getPreviewState());
         }
         await hud.preloadTutorialAssetsForLevel(bootLevel);
       }
+      await waitForIdleLoad(200);
+      await warmServiceWorkerShell('boot');
+      await waitForIdleLoad(400);
       await hud.preloadUiShell();
+      await waitForIdleLoad(1200);
       await warmServiceWorkerShell('shell');
+      await waitForIdleLoad(200);
       audio.startBackgroundPrefetch();
+      await waitForIdleLoad(200);
       await hud.preloadSecondaryAssets();
     } catch {
       // Non-fatal background prewarm
