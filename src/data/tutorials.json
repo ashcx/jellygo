@@ -7,7 +7,7 @@
         "id": "select-building",
         "textMouse": "select your building",
         "textTouch": "tap your building",
-        "trigger": "selected-or-chained:first-blue-producer",
+        "trigger": "selected:first-blue-producer",
         "highlight": "first-blue-producer",
         "lockSelection": true,
         "completeSound": "good"
@@ -116,7 +116,7 @@
         "textTouch": "production",
         "trigger": "upgraded:first-blue-producer",
         "jumpOnTrigger": {
-          "trigger": "blue-jelly-sum-greater-than-enemy",
+          "trigger": "lab-jellies-at-least:first-blue-producer:20",
           "targetStepId": "attack"
         },
         "highlight": "first-blue-producer",
