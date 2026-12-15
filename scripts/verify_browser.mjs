@@ -1563,7 +1563,7 @@ async function main() {
     async function reloadAndWait() {
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(200);
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 140; i++) {
         let ready = false;
         try {
           ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim() && !document.getElementById("jg-boot-loading"))');
@@ -2852,9 +2852,15 @@ async function main() {
     await sleep(500);
     await client.eval(`window.__jellygo.setPlayerHat('king')`);
     await client.eval(`document.querySelector('.jg-title-play')?.click()`);
-    await sleep(500);
+    await waitForFlow(`window.__jellygo.getFlowState().screen === 'story'`, 'S5-fix story screen before skip', 30000);
+    await waitForEval(
+      client,
+      `Boolean(document.querySelector('.jg-story-skip') && document.querySelector('.jg-story-skip').offsetParent)`,
+      (v) => v,
+      { timeoutMs: 30000, label: 'S5-fix story skip visible' },
+    );
     await client.eval(`document.querySelector('.jg-story-skip')?.click()`);
-    await sleep(350);
+    await waitForFlow(`window.__jellygo.getFlowState().screen === 'levels'`, 'S5-fix levels after story skip', 30000);
     await waitForEval(client, `Boolean(document.querySelector('[data-act="ls-hats"]'))`, (v) => v, {
       timeoutMs: 10000,
       label: 'S5-fix ls-hats button',
