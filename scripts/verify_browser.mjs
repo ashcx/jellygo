@@ -1563,7 +1563,7 @@ async function main() {
     async function reloadAndWait() {
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(200);
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 140; i++) {
         let ready = false;
         try {
           ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim() && !document.getElementById("jg-boot-loading"))');
@@ -2854,13 +2854,33 @@ async function main() {
     await sleep(500);
     await client.eval(`window.__jellygo.setPlayerHat('king')`);
     await client.eval(`document.querySelector('.jg-title-play')?.click()`);
-    await sleep(500);
+    await waitForFlow(`window.__jellygo.getFlowState().screen === 'story'`, 'S5-fix story screen before skip', 30000);
+    await waitForEval(
+      client,
+      `(() => { const el = document.querySelector('.jg-story-skip'); if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; })()`,
+      (v) => v,
+      { timeoutMs: 30000, label: 'S5-fix story skip visible' },
+    );
     await client.eval(`document.querySelector('.jg-story-skip')?.click()`);
-    await sleep(350);
+    await waitForFlow(`window.__jellygo.getFlowState().screen === 'levels'`, 'S5-fix levels after story skip', 30000);
+    const hitReady = (sel) =>
+      `(() => { const el = document.querySelector('${sel}'); if (!el) return false; const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return false; const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return Boolean(t && t.closest && t.closest('${sel}')); })()`;
+    await waitForEval(client, hitReady('[data-act="ls-hats"]'), (v) => v, {
+      timeoutMs: 30000,
+      label: 'S5-fix ls-hats button hittable',
+    });
     await realClickCentre('[data-act="ls-hats"]');
     await sleep(400);
+    await waitForEval(client, hitReady('[data-act="hats-select"]'), (v) => v, {
+      timeoutMs: 30000,
+      label: 'S5-fix hats-select button hittable',
+    });
     await realClickCentre('[data-act="hats-select"]');
     await sleep(200);
+    await waitForEval(client, hitReady('[data-act="hats-close"]'), (v) => v, {
+      timeoutMs: 30000,
+      label: 'S5-fix hats-close button hittable',
+    });
     await realClickCentre('[data-act="hats-close"]');
     await sleep(300);
     const hatsPicked = await client.eval(`(() => ({
