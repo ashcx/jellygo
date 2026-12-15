@@ -3,28 +3,24 @@ const BOOT_ASSETS = __BOOT_ASSETS__;
 const SHELL_ASSETS = __SHELL_ASSETS__;
 const ASSET_SIZES = __ASSET_SIZES__;
 
+async function precacheBestEffort(urls) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    for (const url of urls) {
+      try {
+        const res = await fetch(url);
+        const pathname = new URL(url, self.location.href).pathname;
+        if (await isValidCachedResponse(res.clone(), pathname)) {
+          await cache.put(url, res.clone());
+        }
+      } catch {}
+    }
+  } catch {}
+}
+
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    (async () => {
-      try {
-        const cache = await caches.open(CACHE_NAME);
-        for (const url of ['./', './manifest.webmanifest']) {
-          try {
-            const res = await fetch(url);
-            const pathname = new URL(url, self.location.href).pathname;
-            if (await isValidCachedResponse(res.clone(), pathname)) {
-              await cache.put(url, res.clone());
-            }
-          } catch {
-            // Skip failed or invalid precache item; install still succeeds.
-          }
-        }
-      } catch {
-        // Install still succeeds even if precaching fails.
-      }
-    })(),
-  );
+  event.waitUntil(precacheBestEffort(['./', './manifest.webmanifest']));
 });
 
 self.addEventListener('activate', (event) => {
@@ -38,12 +34,16 @@ self.addEventListener('activate', (event) => {
 
 const HTML_PATH_RE = /(?:^|\/)(?:index\.html?)?$/i;
 
-async function isValidCachedResponse(res, pathname) {
+function decodePathnameOrRaw(pathname) {
   try {
-    pathname = decodeURIComponent(pathname);
+    return decodeURIComponent(pathname);
   } catch {
-    // Keep raw pathname when it is not valid percent-encoding.
+    return pathname;
   }
+}
+
+async function isValidCachedResponse(res, pathname) {
+  pathname = decodePathnameOrRaw(pathname);
   pathname = pathname.replace(/\/{2,}/g, '/');
   if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '');
   if (!res || res.status !== 200 || res.type !== 'basic') return false;
