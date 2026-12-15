@@ -277,16 +277,15 @@ export class SaveStore {
   public flushLifetimeSave(): boolean {
     this.clearLifetimeSaveTimer();
     if (!this.lifetimeDirty) return false;
-    this.lifetimeDirty = false;
     return this.save();
   }
 
   public save(): boolean {
     this.clearLifetimeSaveTimer();
-    this.lifetimeDirty = false;
     if (this.futureVersionBlocked) return false;
     try {
       this.storage.setItem(SAVE_KEY_V2, JSON.stringify(this.state));
+      this.lifetimeDirty = false;
       return true;
     } catch (error) {
       this.reportError(error);

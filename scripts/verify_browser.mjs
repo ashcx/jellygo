@@ -2675,6 +2675,8 @@ async function main() {
     await sleep(300);
     await client.eval(`document.querySelector('.jg-lvl-card[data-lid="l1"]')?.click()`);
     await sleep(400);
+    const pillMenuRelaunch = await flowState();
+    assert(pillMenuRelaunch.screen === 'game', `S5-T5 Menu->Title->Play->l1 did not relaunch gameplay: ${JSON.stringify(pillMenuRelaunch)}`);
     console.log('✓ S5-T4 skip-early + S5-T5 first-run flow and pill resume verified');
 
     await client.eval(`localStorage.clear()`);
