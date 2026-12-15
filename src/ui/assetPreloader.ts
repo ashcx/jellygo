@@ -1,4 +1,4 @@
-const DEFAULT_IMG_TIMEOUT_MS = 6000;
+export const DEFAULT_IMG_TIMEOUT_MS = 6000;
 
 const decodedImages = new Map<string, HTMLImageElement>();
 

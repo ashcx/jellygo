@@ -519,6 +519,7 @@ async function boot(): Promise<void> {
     const bootTitle = bootEl.querySelector('.jg-boot-title');
     if (bootTitle) bootTitle.textContent = 'Failed to load Jelly Go!';
     if (bootPct) bootPct.textContent = 'Load failed — please reload';
+    bootEl.classList.add('jg-boot-failed-banner');
     bootEl.style.pointerEvents = 'none';
     document.body.appendChild(bootEl);
   }
