@@ -2152,8 +2152,9 @@ export class HudController {
       }
     }
 
-    const minCx = Math.min(vw / 2, 10 + bw / 2);
-    const maxCx = Math.max(vw / 2, vw - 10 - bw / 2);
+    const edgeMargin = 10 * this.viewport.zoomScale;
+    const minCx = Math.min(vw / 2, edgeMargin + bw / 2);
+    const maxCx = Math.max(vw / 2, vw - edgeMargin - bw / 2);
     const clampCx = (x: number) => Math.max(minCx, Math.min(maxCx, x));
     const maxTop = Math.max(topSafe, bottomSafe - bh);
 
