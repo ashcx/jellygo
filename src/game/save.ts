@@ -9,7 +9,7 @@ export const SAVE_KEY_V2 = 'jellygo_save_v2';
 export const LEGACY_STARS_KEY = 'jellygo_stars_v1';
 export const LEGACY_SFX_KEY = 'jg_sfx';
 export const LEGACY_MUSIC_KEY = 'jg_music';
-export const MAX_LEVEL = 75;
+export const MAX_LEVEL = 76;
 export const MAX_SKIP_TOKENS = 5;
 
 const LIFETIME_FIELDS: Array<keyof LifetimeStats> = [
@@ -408,7 +408,7 @@ export class SaveStore {
 
   public canSkip(levelId: string): boolean {
     if (this.state.skipped.length >= MAX_SKIP_TOKENS) return false;
-    if (levelId === 'story' || levelId === 'b1' || levelId === 'l45' || levelId === 'l75') return false;
+    if (levelId === 'story' || levelId === 'b1' || levelId === 'l45' || levelId === 'l75' || levelId === 'l76') return false;
     if (!/^l\d+$/.test(levelId) || levelNumber(levelId) > MAX_LEVEL) return false;
     return !this.completed(levelId);
   }
