@@ -49,7 +49,19 @@ async function isValidCachedResponse(res, pathname) {
     if (pathname.endsWith('/core-atlas.json')) {
       if (!parsed || !Array.isArray(parsed.pages) || parsed.pages.length === 0) return false;
       if (!parsed.frames || typeof parsed.frames !== 'object' || Array.isArray(parsed.frames) || Object.keys(parsed.frames).length === 0) return false;
+      if (!parsed.pages.every((p) => p && typeof p === 'object' && typeof p.file === 'string' && p.file.length > 0)) return false;
+      const frameFields = ['page', 'x', 'y', 'w', 'h', 'trimX', 'trimY', 'origW', 'origH'];
+      for (const frame of Object.values(parsed.frames)) {
+        if (!frame || typeof frame !== 'object') return false;
+        if (!frameFields.every((k) => typeof frame[k] === 'number' && Number.isFinite(frame[k]))) return false;
+      }
     }
+  }
+  if (/\.mp3$/i.test(pathname)) {
+    const bytes = new Uint8Array(buf, 0, Math.min(3, buf.byteLength));
+    const isId3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33;
+    const isFrameSync = bytes[0] === 0xff && bytes.length > 1 && (bytes[1] & 0xe0) === 0xe0;
+    if (!isId3 && !isFrameSync) return false;
   }
   if (!isHtmlAsset) {
     const head = new TextDecoder().decode(buf.slice(0, 64)).trimStart().toLowerCase();

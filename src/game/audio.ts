@@ -483,7 +483,16 @@ export class SoundManager {
         }),
       ]);
       if (!raw || raw.byteLength === 0) return null;
-      return await ctx.decodeAudioData(raw.slice(0));
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      return await Promise.race([
+        ctx.decodeAudioData(raw.slice(0)),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), MUSIC_FETCH_TIMEOUT_MS);
+        }),
+      ]);
     } catch {
       return null;
     } finally {
@@ -607,7 +616,7 @@ export class SoundManager {
   }
 
   public resumeMusicPlayback(): void {
-    if (!this.musicEnabled || !this.unlocked) return;
+    if (!this.musicEnabled || !this.unlocked || !this.musicIntended || this.musicFadingOut) return;
     this.startMusic(this.musicTrack);
   }
 
@@ -714,6 +723,7 @@ export class SoundManager {
       this.stopMusic();
       return;
     }
+    this.musicIntended = false;
     this.musicFadingOut = true;
     this.fadeMusicTo(0, seconds, () => this.stopMusic());
   }
