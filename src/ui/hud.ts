@@ -1474,15 +1474,11 @@ export class HudController {
       this.storyArtEl.src = src;
     }
     this.storyArtEl.classList.remove('hidden');
-    this.storyArtEl.addEventListener(
-      'error',
-      () => {
-        if (this.storyArtEl.getAttribute('src') === src) {
-          this.storyArtEl.classList.add('hidden');
-        }
-      },
-      { once: true },
-    );
+    this.storyArtEl.onerror = () => {
+      if (this.storyArtEl.getAttribute('src') === src) {
+        this.storyArtEl.classList.add('hidden');
+      }
+    };
     const token = ++this.storyRevealToken;
     let settled: Promise<void>;
     if (areElementImagesReady(this.storyCardEl)) {

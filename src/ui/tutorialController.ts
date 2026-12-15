@@ -182,7 +182,7 @@ export class TutorialController {
     const step = def.steps[this.stepIndex];
     if (!step) return;
     const highlight = step.highlight ? this.resolveHighlight(step.highlight) : null;
-    this.input.setTutorialLock(step.lockSelection, highlight?.id ?? null);
+    this.input.setTutorialLock(step.lockSelection, highlight?.id ?? null, step.trigger);
 
     const touch = this.input.lastInputMode === 'touch';
     const stripArr = touch ? def.stripTouch : def.stripMouse;
