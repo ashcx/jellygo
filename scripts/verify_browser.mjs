@@ -2855,10 +2855,22 @@ async function main() {
     await sleep(500);
     await client.eval(`document.querySelector('.jg-story-skip')?.click()`);
     await sleep(350);
+    await waitForEval(client, `Boolean(document.querySelector('[data-act="ls-hats"]'))`, (v) => v, {
+      timeoutMs: 10000,
+      label: 'S5-fix ls-hats button',
+    });
     await realClickCentre('[data-act="ls-hats"]');
     await sleep(400);
+    await waitForEval(client, `Boolean(document.querySelector('[data-act="hats-select"]'))`, (v) => v, {
+      timeoutMs: 10000,
+      label: 'S5-fix hats-select button',
+    });
     await realClickCentre('[data-act="hats-select"]');
     await sleep(200);
+    await waitForEval(client, `Boolean(document.querySelector('[data-act="hats-close"]'))`, (v) => v, {
+      timeoutMs: 10000,
+      label: 'S5-fix hats-close button',
+    });
     await realClickCentre('[data-act="hats-close"]');
     await sleep(300);
     const hatsPicked = await client.eval(`(() => ({
