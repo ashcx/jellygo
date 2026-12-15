@@ -2855,7 +2855,7 @@ async function main() {
     await waitForFlow(`window.__jellygo.getFlowState().screen === 'story'`, 'S5-fix story screen before skip', 30000);
     await waitForEval(
       client,
-      `Boolean(document.querySelector('.jg-story-skip') && document.querySelector('.jg-story-skip').offsetParent)`,
+      `(() => { const el = document.querySelector('.jg-story-skip'); if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; })()`,
       (v) => v,
       { timeoutMs: 30000, label: 'S5-fix story skip visible' },
     );
