@@ -28,7 +28,7 @@ const stamp = hash.digest('hex').slice(0, 8);
 const rels = files.map((f) => path.relative(dist, f).replaceAll(path.sep, '/'));
 
 const isExcludedChunk = (rel) =>
-  /^assets\/.*(WebGPURenderer|CanvasRenderer|webworkerAll)/i.test(rel);
+  /^assets\/.*(WebGPURenderer|CanvasRenderer)/i.test(rel);
 
 const isRuntimeChunk = (rel) =>
   /^assets\/[^/]+\.(js|css)$/.test(rel) && !isExcludedChunk(rel);
