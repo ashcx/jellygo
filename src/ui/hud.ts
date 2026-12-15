@@ -274,7 +274,7 @@ export class HudController {
   private upgradeAllHoldScope: UpgradeScope | null = null;
   private upgradeAllPointerIds = new Set<number>();
   private upgradeAllKeyHeld = false;
-  private upgradeAllLastPointerDownAt = 0;
+  private upgradeAllLastPointerUpAt = -Infinity;
   private powerBarEl!: HTMLElement;
   private radialContainer!: HTMLElement;
   private tooltipEl!: HTMLElement;
@@ -699,14 +699,15 @@ export class HudController {
     };
     const onPointerEnd = (e: PointerEvent) => {
       if (!this.upgradeAllPointerIds.delete(e.pointerId)) return;
+      this.upgradeAllLastPointerUpAt = performance.now();
       maybeEndHold();
     };
     this.upgradeAllBtn.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.stopPropagation();
       if (!this.canActivateUpgradeAll()) return;
+      this.upgradeAllBtn.focus({ preventScroll: true });
       e.preventDefault();
-      this.upgradeAllLastPointerDownAt = performance.now();
       const wasEmpty = this.upgradeAllPointerIds.size === 0 && !this.upgradeAllKeyHeld;
       this.upgradeAllPointerIds.add(e.pointerId);
       try {
@@ -722,7 +723,7 @@ export class HudController {
     window.addEventListener('pointerup', onPointerEnd);
     window.addEventListener('pointercancel', onPointerEnd);
     this.upgradeAllBtn.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.code !== 'Space' && e.key !== ' ') return;
+      if (e.key !== 'Enter') return;
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat || !this.canActivateUpgradeAll()) return;
@@ -732,7 +733,7 @@ export class HudController {
     });
     const onKeyRelease = (e: KeyboardEvent) => {
       if (!this.upgradeAllKeyHeld) return;
-      if (e.key !== 'Enter' && e.code !== 'Space' && e.key !== ' ') return;
+      if (e.key !== 'Enter') return;
       this.upgradeAllKeyHeld = false;
       maybeEndHold();
     };
@@ -745,7 +746,7 @@ export class HudController {
     });
     this.upgradeAllBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (performance.now() - this.upgradeAllLastPointerDownAt < 350) return;
+      if (performance.now() - this.upgradeAllLastPointerUpAt < 350) return;
       if (!this.canActivateUpgradeAll()) return;
       this.cb.onDomGesture?.();
       const scope = this.resolveUpgradeAllScope();

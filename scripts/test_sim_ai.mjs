@@ -1665,7 +1665,7 @@ function fakeStorage(initial = {}) {
   };
 }
 
-function saveProbe(G) {
+async function saveProbe(G) {
   const legacy = fakeStorage({
     jellygo_stars_v1: JSON.stringify({ l1: 3, l9: 2 }),
     jg_sfx: '0',
@@ -1800,11 +1800,37 @@ function saveProbe(G) {
   const throttledImmediate = ltStorage.map.get('jellygo_save_v2') === setBefore;
   const flushed = ltStore.flushLifetimeSave();
   const reloadedLt = new G.SaveStore({ storage: ltStorage });
+
+  const timerStorage = fakeStorage();
+  const timerStore = new G.SaveStore({ storage: timerStorage, lifetimeFlushMs: 25 });
+  timerStore.addLifetimeDelta({ upgrades: 7 });
+  await new Promise((r) => setTimeout(r, 60));
+  const timerPersisted = new G.SaveStore({ storage: timerStorage }).state.lifetime.upgrades === 7;
+
+  const failStorage = fakeStorage();
+  let failOnce = true;
+  failStorage.setItem = (k, v) => {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error('quota');
+    }
+    failStorage.map.set(k, v);
+  };
+  const failStore = new G.SaveStore({ storage: failStorage, lifetimeFlushMs: 25 });
+  failStore.addLifetimeDelta({ upgrades: 4 });
+  const firstFlush = failStore.flushLifetimeSave();
+  const retryFlush = failStore.flushLifetimeSave();
+  const retryPersisted = new G.SaveStore({ storage: failStorage }).state.lifetime.upgrades === 4;
+
   const lifetimePersisted =
     throttledImmediate &&
     flushed &&
     reloadedLt.state.lifetime.upgrades === 3 &&
-    reloadedLt.state.lifetime.upgrades_cost === 25;
+    reloadedLt.state.lifetime.upgrades_cost === 25 &&
+    timerPersisted &&
+    firstFlush === false &&
+    retryFlush === true &&
+    retryPersisted;
 
   return {
     afterMig,
@@ -1823,6 +1849,8 @@ function saveProbe(G) {
     futureRes,
     sanitizeRes,
     lifetimePersisted,
+    timerPersisted,
+    retryPersisted,
   };
 }
 
@@ -2030,22 +2058,37 @@ function upgradeAllProbe(G) {
     setupBuildings(batchSim);
     setupBuildings(manualSim);
 
+    let expectedCost = 0;
     const runManual = (sim) => {
       let c = 0;
       for (const b of sim.buildings) {
-        if (b.owner === 'blue' && b.type === scope && sim.upgradeBuilding(b)) c++;
+        if (b.owner !== 'blue' || b.type !== scope) continue;
+        const cost = sim.getConfig(b.type, b.level + 1).cost;
+        if (sim.upgradeBuilding(b)) {
+          c++;
+          expectedCost += cost;
+        }
       }
       return c;
     };
 
-    const count1 = batchSim.upgradeAllOfType(scope, 'blue');
-    const manualCount1 = runManual(manualSim);
-    for (let i = 0; i < 60; i++) {
-      batchSim.update(0.05);
-      manualSim.update(0.05);
+    const counts = [];
+    const manualCounts = [];
+    for (let round = 0; round < 4; round++) {
+      counts.push(batchSim.upgradeAllOfType(scope, 'blue'));
+      manualCounts.push(runManual(manualSim));
+      for (let i = 0; i < 60; i++) {
+        batchSim.update(0.05);
+        manualSim.update(0.05);
+      }
     }
-    const count2 = batchSim.upgradeAllOfType(scope, 'blue');
-    const manualCount2 = runManual(manualSim);
+    const totalUpgrades = counts.reduce((a, n) => a + n, 0);
+    const manualTotal = manualCounts.reduce((a, n) => a + n, 0);
+    const maxLvlNow = manualSim.buildingsConfig[scope].length - 1;
+    const expectedMaxed = manualSim.buildings.filter(
+      (b) => b.owner === 'blue' && b.type === scope && b.level === maxLvlNow && b.id !== 'u5',
+    ).length;
+    const maxedStat = scope === 'barracks' ? 'maxed_barracks' : scope === 'fort' ? 'maxed_forts' : 'maxed_labs';
 
     const buildingMatch = batchSim.buildings.every((b, idx) => {
       const m = manualSim.buildings[idx];
@@ -2063,30 +2106,33 @@ function upgradeAllProbe(G) {
     });
     const statsMatch =
       batchSim.upgrades === manualSim.upgrades &&
-      batchSim.upgrades === count1 + count2 &&
-      batchSim.upgradesCost === manualSim.upgradesCost &&
+      batchSim.upgrades === totalUpgrades &&
+      totalUpgrades === manualTotal &&
+      batchSim.upgradesCost === expectedCost &&
       batchSim.upgradesCost > 0 &&
-      batchSim.levelStats.upgrades === manualSim.levelStats.upgrades &&
-      batchSim.levelStats.upgrades_cost === manualSim.levelStats.upgrades_cost &&
-      batchSim.levelStats.maxed_barracks === manualSim.levelStats.maxed_barracks &&
-      batchSim.levelStats.maxed_forts === manualSim.levelStats.maxed_forts &&
-      batchSim.levelStats.maxed_labs === manualSim.levelStats.maxed_labs;
+      batchSim.levelStats.upgrades === totalUpgrades &&
+      batchSim.levelStats.upgrades_cost === expectedCost &&
+      batchSim.levelStats[maxedStat] === expectedMaxed &&
+      expectedMaxed >= 2;
     const guardsHold =
       batchSim.buildingMap.get('u4').level === 0 &&
       batchSim.buildingMap.get('other1').level === 0 &&
-      batchSim.buildingMap.get('enemy1').level === 0 &&
-      (scope !== 'lab' || batchSim.levelStats.maxed_labs >= 2);
+      batchSim.buildingMap.get('enemy1').level === 0;
 
     return {
       scope,
-      count1,
-      manualCount1,
-      count2,
-      manualCount2,
+      count1: counts[0],
+      manualCount1: manualCounts[0],
+      count2: counts[1],
+      manualCount2: manualCounts[1],
+      count3: counts[2],
+      count4: counts[3],
       upgrades: batchSim.upgrades,
       upgradesCost: batchSim.upgradesCost,
+      expectedCost,
+      expectedMaxed,
       maxedLabs: batchSim.levelStats.maxed_labs,
-      ok: count1 === 2 && count1 === manualCount1 && count2 >= 3 && count2 === manualCount2 && buildingMatch && statsMatch && guardsHold,
+      ok: counts[0] === 2 && counts[0] === manualCounts[0] && totalUpgrades === manualTotal && buildingMatch && statsMatch && guardsHold,
     };
   }
 
@@ -2159,7 +2205,7 @@ async function main() {
   console.log(`voronoi l21 redMatches=${voronoi.redMatches} blackMatches=${voronoi.blackMatches} blueMatches=${voronoi.blueMatches} disjoint=${voronoi.disjoint} partition=${voronoi.partitionTotal}/${voronoi.neutralTotal} frozenAfterRecolor=${voronoi.frozenAfterRecolor} matchesLevelStartAfterRecolor=${voronoi.matchesLevelStartAfterRecolor} recolorWouldChange=${voronoi.recolorWouldChange} actual=${JSON.stringify(voronoi.actual)} expected=${JSON.stringify(voronoi.expected)}`);
   const strength = buildingStrengthProbe(G);
   console.log(`buildingStrength ${JSON.stringify(strength)}`);
-  const saveStore = saveProbe(G);
+  const saveStore = await saveProbe(G);
   console.log(`saveStore ${JSON.stringify(saveStore)}`);
   const packetSplit = packetSplitAndSfxProbe(G);
   console.log(`packetSplit ${JSON.stringify(packetSplit)}`);
