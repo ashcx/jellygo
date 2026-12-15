@@ -10,12 +10,10 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  // Old caches are deleted only after this cache's warmup completes (see the
+  // message handler), so an update never leaves a half-warmed cache as the
+  // only offline copy.
+  event.waitUntil(self.clients.claim());
 });
 
 const HTML_PATH_RE = /(?:^|\/)(?:index\.html?)?$/i;
@@ -57,11 +55,10 @@ async function isValidCachedResponse(res, pathname) {
       }
     }
   }
-  if (/\.mp3$/i.test(pathname)) {
-    const bytes = new Uint8Array(buf, 0, Math.min(3, buf.byteLength));
-    const isId3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33;
-    const isFrameSync = bytes[0] === 0xff && bytes.length > 1 && (bytes[1] & 0xe0) === 0xe0;
-    if (!isId3 && !isFrameSync) return false;
+  if (/\.m4a$/i.test(pathname)) {
+    const bytes = new Uint8Array(buf, 4, Math.min(4, Math.max(0, buf.byteLength - 4)));
+    const isFtyp = bytes.length === 4 && bytes[0] === 0x66 && bytes[1] === 0x74 && bytes[2] === 0x79 && bytes[3] === 0x70;
+    if (!isFtyp) return false;
   }
   if (!isHtmlAsset) {
     const head = new TextDecoder().decode(buf.slice(0, 64)).trimStart().toLowerCase();
@@ -71,8 +68,9 @@ async function isValidCachedResponse(res, pathname) {
 }
 
 async function warmAssetList(urls) {
-  if (!Array.isArray(urls) || urls.length === 0) return;
+  if (!Array.isArray(urls) || urls.length === 0) return 0;
   const cache = await caches.open(CACHE_NAME);
+  let failures = 0;
   let idx = 0;
   const concurrency = 2;
   const workers = Array.from({ length: Math.min(concurrency, urls.length) }, async () => {
@@ -91,13 +89,16 @@ async function warmAssetList(urls) {
         const res = await fetch(url, { cache: hadCorruptHit ? 'reload' : 'force-cache' });
         if (await isValidCachedResponse(res.clone(), pathname)) {
           await cache.put(url, res.clone());
+        } else {
+          failures++;
         }
       } catch {
-        // Skip failed background item cleanly
+        failures++;
       }
     }
   });
   await Promise.all(workers);
+  return failures;
 }
 
 self.addEventListener('message', (event) => {
@@ -106,13 +107,18 @@ self.addEventListener('message', (event) => {
   const list = data.type === 'WARM_BOOT' ? BOOT_ASSETS : SHELL_ASSETS;
   const replyPort = event.ports && event.ports[0];
   event.waitUntil(
-    warmAssetList(list).finally(() => {
+    (async () => {
+      const failures = await warmAssetList(list);
+      if (failures === 0) {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+      }
       try {
-        replyPort?.postMessage({ ok: true, type: data.type });
+        replyPort?.postMessage({ ok: failures === 0, failures, type: data.type });
       } catch {
         // Ignore closed channel
       }
-    }),
+    })(),
   );
 });
 

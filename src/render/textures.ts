@@ -50,7 +50,6 @@ const ATLAS_PAGE_TIMEOUT_MS = 12000;
 const BG_FETCH_TIMEOUT_MS = 8000;
 
 const cache = new Map<string, Texture>();
-const pending = new Map<string, Promise<Texture>>();
 const bgCache = new Map<number, BackgroundBundle>();
 const bgPending = new Map<number, Promise<BackgroundBundle>>();
 
@@ -173,49 +172,6 @@ async function loadBitmap(url: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Pr
   }
 }
 
-async function svgToCanvas(url: string, scale: number, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<HTMLCanvasElement> {
-  const img = await loadImage(url, timeoutMs);
-  const w = Math.max(1, img.naturalWidth || img.width || 128);
-  const h = Math.max(1, img.naturalHeight || img.height || 128);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(w * scale);
-  canvas.height = Math.round(h * scale);
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  }
-  return canvas;
-}
-
-export async function loadSvgTexture(url: string, scale = 3): Promise<Texture> {
-  const key = `${url}@${scale}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-
-  const inflight = pending.get(key);
-  if (inflight) return inflight;
-
-  const prom = (async () => {
-    const canvas = await svgToCanvas(url, scale);
-    const tex = new Texture({
-      source: new CanvasSource({
-        resource: canvas,
-        resolution: scale,
-        autoDensity: false,
-      }),
-    });
-    cache.set(key, tex);
-    return tex;
-  })().finally(() => {
-    pending.delete(key);
-  });
-
-  pending.set(key, prom);
-  return prom;
-}
-
 export function createSoftGlowTexture(size = 64): Texture {
   const key = `__glow_${size}`;
   const hit = cache.get(key);
@@ -248,10 +204,6 @@ function resourceDimensions(res: ImageBitmap | HTMLImageElement | HTMLCanvasElem
   return { w: Math.max(1, res.width), h: Math.max(1, res.height) };
 }
 
-function yieldTick(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 export class AssetRegistry {
   public buildings = new Map<string, BuildingAssetSet>();
   public bakedFills = new Map<string, Texture>();
@@ -263,8 +215,6 @@ export class AssetRegistry {
 
   private coreLoaded = false;
   private corePromise: Promise<void> | null = null;
-  private readonly buildingScale = 2.5;
-
   private readonly buildingKeys: Array<{ type: BuildingType; level: number; hasCustomOverlays: boolean }> = [
     { type: 'house', level: 0, hasCustomOverlays: true },
     { type: 'barracks', level: 0, hasCustomOverlays: true },
@@ -358,7 +308,7 @@ export class AssetRegistry {
       this.glowTex = createSoftGlowTexture(64);
       const atlasLoaded = await this.tryPreloadAtlas(onProgress);
       if (!atlasLoaded) {
-        await this.preloadSvgFallback(onProgress);
+        throw new Error('Core assets incomplete: atlas failed to load');
       }
       if (this.buildings.size === 0) {
         throw new Error('Core assets incomplete: no building assets loaded');
@@ -477,124 +427,6 @@ export class AssetRegistry {
     }
   }
 
-  private async preloadSvgFallback(onProgress?: (done: number, total: number) => void): Promise<void> {
-    let done = 0;
-    const total =
-      this.spriteNames.length +
-      this.cueNames.length +
-      this.hatNames.length +
-      Object.keys(FACTION_CSS).length +
-      this.buildingKeys.length;
-    const report = () => {
-      done++;
-      onProgress?.(done, total);
-    };
-
-    const runBounded = async (jobs: Array<() => Promise<void>>, concurrency = 6): Promise<void> => {
-      let pendingJobs = jobs;
-      for (let attempt = 0; attempt < 3 && pendingJobs.length > 0; attempt++) {
-        const failed: Array<() => Promise<void>> = [];
-        let idx = 0;
-        const workers = Array.from({ length: Math.min(concurrency, pendingJobs.length) }, async () => {
-          while (idx < pendingJobs.length) {
-            const cur = idx++;
-            const job = pendingJobs[cur];
-            try {
-              await job();
-            } catch {
-              failed.push(job);
-            }
-            await yieldTick();
-          }
-        });
-        await Promise.all(workers);
-        pendingJobs = failed;
-      }
-      if (pendingJobs.length > 0) {
-        throw new Error(`Core assets incomplete: ${pendingJobs.length} fallback jobs failed`);
-      }
-    };
-
-    let missileSvg = '';
-    let missileError: unknown = null;
-    for (let attempt = 0; attempt < 3 && !missileSvg; attempt++) {
-      try {
-        missileSvg = await fetchWithTimeout('./assets/sprites/missile_body.svg', DEFAULT_FETCH_TIMEOUT_MS, (res) =>
-          res.text(),
-        );
-        this.missileGloss = await loadSvgTexture('./assets/sprites/missile_gloss.svg', 3);
-      } catch (err) {
-        missileError = err;
-        missileSvg = '';
-      }
-    }
-    if (!missileSvg) throw missileError instanceof Error ? missileError : new Error('Core assets incomplete: missile body');
-
-    const jobs: Array<() => Promise<void>> = [
-      ...this.spriteNames.map((s) => async () => {
-        this.sprites.set(s, await loadSvgTexture(`./assets/sprites/${s}.svg`, 3));
-        report();
-      }),
-      ...this.cueNames.map((c) => async () => {
-        this.sprites.set(`cue_${c}`, await loadSvgTexture(`./assets/cues/${c}.svg`, 3));
-        report();
-      }),
-      ...this.hatNames.map((h) => async () => {
-        this.hats.set(h, await loadSvgTexture(`./assets/hats/${h}.svg`, 3));
-        report();
-      }),
-      ...(Object.keys(FACTION_CSS) as FactionColor[]).map((owner) => async () => {
-        const svg = missileSvg.replaceAll('#b70000', FACTION_CSS[owner]);
-        const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-        try {
-          this.missiles.set(owner, await loadSvgTexture(url, 3));
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        report();
-      }),
-    ];
-
-    await runBounded(jobs, 6);
-
-    const bJobs = this.buildingKeys.map(({ type, level, hasCustomOverlays }) => async () => {
-      const key = `${type}_l${level}`;
-      const [colorCanvas, glowCanvas, shell, sleepShell, helpShell, idleShell, ice, slime] = await Promise.all([
-        svgToCanvas(`./assets/buildings/${key}_color.svg`, this.buildingScale),
-        svgToCanvas(`./assets/buildings/${key}_glow.svg`, this.buildingScale),
-        loadSvgTexture(`./assets/buildings/${key}_shell.svg`, this.buildingScale),
-        hasCustomOverlays
-          ? loadSvgTexture(`./assets/buildings/${key}_sleep_shell.svg`, this.buildingScale)
-          : Promise.resolve<Texture | null>(null),
-        hasCustomOverlays
-          ? loadSvgTexture(`./assets/buildings/${key}_help_shell.svg`, this.buildingScale)
-          : Promise.resolve<Texture | null>(null),
-        loadSvgTexture(`./assets/buildings/${key}_idle_shell.svg`, this.buildingScale),
-        hasCustomOverlays
-          ? loadSvgTexture(`./assets/buildings/${key}_ice.svg`, this.buildingScale)
-          : Promise.resolve(this.sprites.get('overlay_ice')!),
-        hasCustomOverlays
-          ? loadSvgTexture(`./assets/buildings/${key}_slime.svg`, this.buildingScale)
-          : Promise.resolve(this.sprites.get('overlay_slime')!),
-      ]);
-      this.buildings.set(key, {
-        key,
-        scale: this.buildingScale,
-        colorCanvas,
-        glowCanvas,
-        shell,
-        sleepShell: sleepShell ?? shell,
-        helpShell: helpShell ?? shell,
-        idleShell: idleShell ?? shell,
-        ice,
-        slime,
-      });
-      report();
-    });
-
-    await runBounded(bJobs, 3);
-  }
-
   public async getBackgroundBundle(bgId: number): Promise<BackgroundBundle> {
     const cached = bgCache.get(bgId);
     if (cached) return cached;
@@ -603,12 +435,7 @@ export class AssetRegistry {
     if (inflight) return inflight;
 
     const prom = (async () => {
-      let bgResource: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
-      try {
-        bgResource = await loadBitmap(`./assets/backgrounds/bg_${bgId}.webp`, BG_FETCH_TIMEOUT_MS);
-      } catch {
-        bgResource = await svgToCanvas(`./assets/backgrounds/bg_${bgId}.svg`, 2, DEFAULT_FETCH_TIMEOUT_MS);
-      }
+      const bgResource = await loadBitmap(`./assets/backgrounds/bg_${bgId}.webp`, BG_FETCH_TIMEOUT_MS);
 
       const { w: pixW, h: pixH } = resourceDimensions(bgResource);
       const scale = pixW / 800;

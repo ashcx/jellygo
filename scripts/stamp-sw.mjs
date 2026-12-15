@@ -50,30 +50,9 @@ const bootSet = new Set([
     .map((r) => `./${r}`),
 ]);
 
-// Prewarm story (bg_1389) + L1 (bg_559) + HUD dock/radial SVGs alongside core atlas & UI.
-// Non-559/1389 level backgrounds (~3.2MB across 44 files) are intentionally excluded from eager
-// SHELL_ASSETS warmup and cached on demand via the SW fetch handler when those levels are loaded.
-const shellSet = new Set([
-  ...bootSet,
-  ...rels
-    .filter(
-      (r) =>
-        r.startsWith('assets/atlas/') ||
-        r === 'assets/backgrounds/bg_559.webp' ||
-        r === 'assets/backgrounds/bg_1389.webp' ||
-        r.startsWith('assets/previews/') ||
-        [
-          'assets/tutorial/strip-blueprint.png',
-          'assets/tutorial/professor-1.png',
-          'assets/tutorial/good_badge.svg',
-        ].includes(r) ||
-        /^assets\/sprites\/(icon_|bonus_icon_).+\.svg$/i.test(r) ||
-        (r.startsWith('assets/ui/') &&
-          !/^assets\/ui\/(menu_bg|level_screen_bg)\.svg$/i.test(r) &&
-          /\.(webp|svg|png)$/i.test(r)),
-    )
-    .map((r) => `./${r}`),
-]);
+// Offline-complete: the shell warmup precaches every shipped file, so after a
+// cold first visit reaches idle the whole game works with the network disabled.
+const shellSet = new Set([...bootSet, ...rels.map((r) => `./${r}`)]);
 
 const sw = await fs.readFile(swPath, 'utf8');
 const kind = sw.includes('__BUILD_HASH__') ? '__BUILD_HASH__' : null;
