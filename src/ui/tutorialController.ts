@@ -182,7 +182,7 @@ export class TutorialController {
     const step = def.steps[this.stepIndex];
     if (!step) return;
     const highlight = step.highlight ? this.resolveHighlight(step.highlight) : null;
-    this.input.setTutorialLock(step.lockSelection, highlight?.id ?? null);
+    this.input.setTutorialLock(step.lockSelection, highlight?.id ?? null, step.trigger);
 
     const touch = this.input.lastInputMode === 'touch';
     const stripArr = touch ? def.stripTouch : def.stripMouse;
@@ -439,7 +439,7 @@ export class TutorialController {
       }
       case 'lab-loaded':
         return Boolean(hl?.labState === 'loaded' && (!arg2 || hl.labWeapon === arg2));
-      case 'lab-jellies-at-least':
+      case 'jellies-at-least':
         return Boolean(hl && hl.n >= Number(arg2));
       case 'lab-level-at-least':
         return Boolean(hl && hl.level >= Number(arg2));
