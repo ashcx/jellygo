@@ -285,6 +285,7 @@ export class HudController {
   private tutorialStripEl!: HTMLElement;
   private tutorialPhotoEl!: HTMLElement;
   private tutorialTextEl!: HTMLElement;
+  private tutorialStrengthPillsEl!: HTMLElement;
   private tutorialWeaponsEl!: HTMLElement;
   private tutorialProfEl!: HTMLImageElement;
   private tutorialBubbleEl!: HTMLElement;
@@ -463,6 +464,7 @@ export class HudController {
         <div class="jg-tut-photo hidden" aria-hidden="true"></div>
         <div class="jg-tutorial-body">
           <span class="jg-tutorial-text"></span>
+          <div class="jg-tut-strength-pills hidden"></div>
           <div class="jg-tut-weapons-row hidden" aria-hidden="true"></div>
         </div>
         <img class="jg-tutorial-professor" src="./assets/tutorial/professor-1.png" alt="" />
@@ -487,13 +489,12 @@ export class HudController {
           </div>
         </div>
         <div class="jg-credits-panel hidden">
-          <span class="jg-sr-only">Game was developed by Avox Games</span>
           <div class="jg-flash-card jg-credits-frame">
-            <img class="jg-panel-bg" src="./assets/ui/credits_panel.svg" alt="" />
+            <img class="jg-panel-bg" src="./assets/ui/credits_panel.svg" alt="Credits" />
             <div class="jg-credits-body">
-              <div class="jg-credits-dev">Avox Games</div>
-              <div class="jg-credits-port-label">Web Port &amp; Polish</div>
-              <a class="jg-credits-link" href="https://ashcx.github.io" target="_blank" rel="noopener noreferrer">https://ashcx.github.io</a>
+              <div class="jg-credits-dev">Ash</div>
+              <div class="jg-credits-port-label">Ported over to PixiJS by Ash</div>
+              <a class="jg-credits-link" href="https://github.com/ashcx" target="_blank" rel="noopener noreferrer">https://github.com/ashcx</a>
             </div>
             <button class="jg-swf-btn jg-credits-close" aria-label="Close credits">
               <img src="./assets/ui/btn_close.svg" alt="Close" />
@@ -545,6 +546,7 @@ export class HudController {
     this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.png')";
     this.tutorialPhotoEl = this.root.querySelector('.jg-tut-photo')!;
     this.tutorialTextEl = this.root.querySelector('.jg-tutorial-text')!;
+    this.tutorialStrengthPillsEl = this.root.querySelector('.jg-tut-strength-pills')!;
     this.tutorialWeaponsEl = this.root.querySelector('.jg-tut-weapons-row')!;
     this.tutorialProfEl = this.root.querySelector('.jg-tutorial-professor') as HTMLImageElement;
     this.tutorialBubbleEl = this.root.querySelector('.jg-tutorial-bubble')!;
@@ -715,17 +717,27 @@ export class HudController {
     );
   }
 
+  private makePickerSubBg(): HTMLImageElement {
+    const bg = document.createElement('img');
+    bg.className = 'jg-picker-sub-bg';
+    bg.src = './assets/ui/level_screen_bg.webp';
+    bg.alt = '';
+    return bg;
+  }
+
   private revealBackdrop(contentEl: HTMLElement, expectedModal: HudModal, onRevealed?: () => void): void {
     const token = ++this.modalRevealToken;
-    if (areElementImagesReady(contentEl)) {
-      this.modalBackdrop.replaceChildren(contentEl);
+    const usePickerSubBg = this.isPickerBackdrop(expectedModal) && expectedModal !== 'levels';
+    const nodes: HTMLElement[] = usePickerSubBg ? [this.makePickerSubBg(), contentEl] : [contentEl];
+    if (nodes.every((n) => areElementImagesReady(n))) {
+      this.modalBackdrop.replaceChildren(...nodes);
       this.modalBackdrop.classList.remove('hidden');
       onRevealed?.();
       return;
     }
     this.modalBackdrop.classList.add('hidden');
-    this.modalBackdrop.replaceChildren(contentEl);
-    void ensureElementImagesReady(contentEl).then(() => {
+    this.modalBackdrop.replaceChildren(...nodes);
+    void ensureElementImagesReady(this.modalBackdrop).then(() => {
       if (token !== this.modalRevealToken || this.modalOpen !== expectedModal) return;
       this.modalBackdrop.classList.remove('hidden');
       onRevealed?.();
@@ -1109,6 +1121,14 @@ export class HudController {
     }
   }
 
+  private isPickerBackdrop(modal: HudModal): boolean {
+    return (
+      modal === 'levels' ||
+      (modal === 'achievements' && this.achievementsReturn === 'levels') ||
+      (modal === 'hats' && this.hatsReturnToLevels && !this.hatsReturnToVictory)
+    );
+  }
+
   private setModalState(modal: HudModal): void {
     if (this.modalOpen !== modal) this.clearModalTimers();
     this.modalOpen = modal;
@@ -1119,7 +1139,7 @@ export class HudController {
     this.root.classList.toggle('achievements-active', modal === 'achievements');
     this.root.classList.toggle('hats-active', modal === 'hats');
     this.root.classList.toggle('modal-active', modal !== 'none');
-    this.modalBackdrop.classList.toggle('jg-backdrop-levels', modal === 'levels');
+    this.modalBackdrop.classList.toggle('jg-backdrop-levels', this.isPickerBackdrop(modal));
     this.modalBackdrop.classList.toggle('jg-backdrop-ending', modal === 'ending');
     if (hideHud) {
       this.tooltipEl.classList.add('hidden');
@@ -1135,6 +1155,7 @@ export class HudController {
     this.sim = sim;
     this.modalRevealToken++;
     this.storyRevealToken++;
+    this.attachLevelResetOrigins();
     this.setModalState('none');
     this.restartPopEl.classList.add('hidden');
     document.removeEventListener('pointerdown', this.onRestartOutside);
@@ -1305,6 +1326,11 @@ export class HudController {
     if (this.sim && this.sim.status !== 'playing') {
       this.openResultModal(this.sim.status === 'victory', this.sim.getSnapshot());
     }
+  }
+
+  private attachLevelResetOrigins(): void {
+    this.achievementsReturn = 'pause';
+    this.hatsReturnToLevels = false;
   }
 
   private finishHats(): void {
@@ -1494,6 +1520,27 @@ export class HudController {
     }
   }
 
+  private renderTutorialStrengthPills(levelId: string): void {
+    if (levelId !== 'l1') {
+      this.tutorialStrengthPillsEl.classList.add('hidden');
+      this.tutorialStrengthPillsEl.replaceChildren();
+      return;
+    }
+    const isTouch =
+      this.input.lastInputMode === 'touch' ||
+      (typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 0));
+    const halfText = isTouch ? '50% Drag / Tap' : '50% Click / Drag';
+    const fullText = isTouch ? '100% Double-Tap' : '100% Double-Click';
+    if (this.tutorialStrengthPillsEl.dataset.mode !== `${isTouch ? 't' : 'm'}`) {
+      this.tutorialStrengthPillsEl.dataset.mode = isTouch ? 't' : 'm';
+      this.tutorialStrengthPillsEl.innerHTML =
+        `<span class="jg-tut-strength-pill jg-tut-pill">${halfText}</span>` +
+        `<span class="jg-tut-strength-pill jg-tut-pill jg-tut-strength-full">${fullText}</span>`;
+    }
+    this.tutorialStrengthPillsEl.classList.remove('hidden');
+  }
+
   public showTutorialStrip(text: string | null, hideSkip = false): void {
     this.root.classList.add('tutorial-active');
     this.tutorialSkipEl.classList.toggle('hidden', hideSkip);
@@ -1501,6 +1548,7 @@ export class HudController {
       this.root.classList.remove('tutorial-strip-active');
       this.tutorialStripEl.classList.add('hidden');
       this.tutorialPhotoEl.classList.add('hidden');
+      this.tutorialStrengthPillsEl.classList.add('hidden');
       this.tutorialWeaponsEl.classList.add('hidden');
       this.syncTutorialStripHeight();
       this.stopProfSwap();
@@ -1508,7 +1556,9 @@ export class HudController {
     }
     this.root.classList.add('tutorial-strip-active');
     this.tutorialStripEl.classList.remove('hidden');
-    this.renderTutorialPhoto(this.sim?.level.id ?? '');
+    const levelId = this.sim?.level.id ?? '';
+    this.renderTutorialPhoto(levelId);
+    this.renderTutorialStrengthPills(levelId);
     if (this.tutorialTextEl.textContent !== text) this.tutorialTextEl.textContent = text;
     this.syncTutorialStripHeight();
     this.startProfSwap();
@@ -1604,6 +1654,9 @@ export class HudController {
     this.root.classList.remove('tutorial-active', 'tutorial-strip-active');
     this.tutorialStripEl.classList.add('hidden');
     this.tutorialPhotoEl.classList.add('hidden');
+    this.tutorialStrengthPillsEl.classList.add('hidden');
+    this.tutorialStrengthPillsEl.replaceChildren();
+    delete this.tutorialStrengthPillsEl.dataset.mode;
     this.tutorialWeaponsEl.classList.add('hidden');
     this.tutorialWeaponsEl.innerHTML = '';
     this.lastTutPhotoLevel = '';
@@ -2983,6 +3036,7 @@ export class HudController {
   public closeModal(): void {
     this.modalRevealToken++;
     this.setModalState('none');
+    this.attachLevelResetOrigins();
     this.modalBackdrop.classList.add('hidden');
     this.modalBackdrop.replaceChildren();
     if (this.paused) {
