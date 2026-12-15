@@ -2861,21 +2861,23 @@ async function main() {
     );
     await client.eval(`document.querySelector('.jg-story-skip')?.click()`);
     await waitForFlow(`window.__jellygo.getFlowState().screen === 'levels'`, 'S5-fix levels after story skip', 30000);
-    await waitForEval(client, `Boolean(document.querySelector('[data-act="ls-hats"]'))`, (v) => v, {
-      timeoutMs: 10000,
-      label: 'S5-fix ls-hats button',
+    const hitReady = (sel) =>
+      `(() => { const el = document.querySelector('${sel}'); if (!el) return false; const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return false; const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return Boolean(t && t.closest && t.closest('${sel}')); })()`;
+    await waitForEval(client, hitReady('[data-act="ls-hats"]'), (v) => v, {
+      timeoutMs: 30000,
+      label: 'S5-fix ls-hats button hittable',
     });
     await realClickCentre('[data-act="ls-hats"]');
     await sleep(400);
-    await waitForEval(client, `Boolean(document.querySelector('[data-act="hats-select"]'))`, (v) => v, {
-      timeoutMs: 10000,
-      label: 'S5-fix hats-select button',
+    await waitForEval(client, hitReady('[data-act="hats-select"]'), (v) => v, {
+      timeoutMs: 30000,
+      label: 'S5-fix hats-select button hittable',
     });
     await realClickCentre('[data-act="hats-select"]');
     await sleep(200);
-    await waitForEval(client, `Boolean(document.querySelector('[data-act="hats-close"]'))`, (v) => v, {
-      timeoutMs: 10000,
-      label: 'S5-fix hats-close button',
+    await waitForEval(client, hitReady('[data-act="hats-close"]'), (v) => v, {
+      timeoutMs: 30000,
+      label: 'S5-fix hats-close button hittable',
     });
     await realClickCentre('[data-act="hats-close"]');
     await sleep(300);
