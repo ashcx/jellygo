@@ -18,6 +18,58 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const HTML_PATH_RE = /(?:^|\/)(?:index\.html?)?$/i;
+
+async function isValidCachedResponse(res, pathname) {
+  if (!res || res.status !== 200 || res.type !== 'basic') return false;
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  const isHtmlAsset = pathname === '/' || pathname.endsWith('/') || HTML_PATH_RE.test(pathname);
+  if (!isHtmlAsset && ct.includes('text/html')) return false;
+  let buf;
+  try {
+    buf = await res.arrayBuffer();
+  } catch {
+    return false;
+  }
+  if (!buf || buf.byteLength === 0) return false;
+  const clHeader = res.headers.get('content-length');
+  if (clHeader !== null) {
+    const expected = Number(clHeader);
+    if (Number.isFinite(expected) && expected > 0 && buf.byteLength < expected) {
+      return false;
+    }
+  }
+  if (/\.json$/i.test(pathname)) {
+    let parsed;
+    try {
+      parsed = JSON.parse(new TextDecoder().decode(buf));
+    } catch {
+      return false;
+    }
+    if (pathname.endsWith('/core-atlas.json')) {
+      if (!parsed || !Array.isArray(parsed.pages) || parsed.pages.length === 0) return false;
+      if (!parsed.frames || typeof parsed.frames !== 'object' || Array.isArray(parsed.frames) || Object.keys(parsed.frames).length === 0) return false;
+      if (!parsed.pages.every((p) => p && typeof p === 'object' && typeof p.file === 'string' && p.file.length > 0)) return false;
+      const frameFields = ['page', 'x', 'y', 'w', 'h', 'trimX', 'trimY', 'origW', 'origH'];
+      for (const frame of Object.values(parsed.frames)) {
+        if (!frame || typeof frame !== 'object') return false;
+        if (!frameFields.every((k) => typeof frame[k] === 'number' && Number.isFinite(frame[k]))) return false;
+      }
+    }
+  }
+  if (/\.mp3$/i.test(pathname)) {
+    const bytes = new Uint8Array(buf, 0, Math.min(3, buf.byteLength));
+    const isId3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33;
+    const isFrameSync = bytes[0] === 0xff && bytes.length > 1 && (bytes[1] & 0xe0) === 0xe0;
+    if (!isId3 && !isFrameSync) return false;
+  }
+  if (!isHtmlAsset) {
+    const head = new TextDecoder().decode(buf.slice(0, 64)).trimStart().toLowerCase();
+    if (head.startsWith('<!doctype') || head.startsWith('<html')) return false;
+  }
+  return true;
+}
+
 async function warmAssetList(urls) {
   if (!Array.isArray(urls) || urls.length === 0) return;
   const cache = await caches.open(CACHE_NAME);
@@ -27,10 +79,17 @@ async function warmAssetList(urls) {
     while (idx < urls.length) {
       const url = urls[idx++];
       try {
-        const hit = await cache.match(url, url === './' ? { ignoreSearch: true } : undefined);
-        if (hit) continue;
-        const res = await fetch(url, { cache: 'force-cache' });
-        if (res.ok && res.type === 'basic') {
+        const pathname = new URL(url, self.location.href).pathname;
+        const matchOpts = url === './' ? { ignoreSearch: true, ignoreVary: true } : { ignoreVary: true };
+        const hit = await cache.match(url, matchOpts);
+        let hadCorruptHit = false;
+        if (hit) {
+          if (await isValidCachedResponse(hit.clone(), pathname)) continue;
+          hadCorruptHit = true;
+          await cache.delete(url, matchOpts).catch(() => {});
+        }
+        const res = await fetch(url, { cache: hadCorruptHit ? 'reload' : 'force-cache' });
+        if (await isValidCachedResponse(res.clone(), pathname)) {
           await cache.put(url, res.clone());
         }
       } catch {
@@ -66,17 +125,26 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      const matchOpts = req.mode === 'navigate' ? { ignoreSearch: true } : undefined;
+      const matchOpts = req.mode === 'navigate' ? { ignoreSearch: true, ignoreVary: true } : { ignoreVary: true };
       const cached = await cache.match(req, matchOpts);
-      if (cached) return cached;
+      let hadCorruptHit = false;
+      if (cached) {
+        if (await isValidCachedResponse(cached.clone(), url.pathname)) {
+          return cached;
+        }
+        hadCorruptHit = true;
+        await cache.delete(req, matchOpts).catch(() => {});
+      }
       try {
-        const res = await fetch(req);
-        if (res.ok && res.type === 'basic') {
+        const res = hadCorruptHit && req.mode !== 'navigate'
+          ? await fetch(req.url, { cache: 'reload', credentials: 'same-origin' })
+          : await fetch(req);
+        if (await isValidCachedResponse(res.clone(), url.pathname)) {
           await cache.put(req, res.clone()).catch(() => {});
         }
         return res;
       } catch (err) {
-        const fallback = await cache.match('./');
+        const fallback = await cache.match('./', { ignoreSearch: true, ignoreVary: true });
         if (req.mode === 'navigate' && fallback) return fallback;
         throw err;
       }
