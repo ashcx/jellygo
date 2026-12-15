@@ -66,11 +66,14 @@ async function boot(): Promise<void> {
   };
   setBootProgress(10);
 
-  const fontsPromise = Promise.allSettled([
-    document.fonts.load('700 22px "JellyCalibriBold"'),
-    document.fonts.load('400 11px "JellyCalibriReg"'),
-    document.fonts.load('400 24px "KomikaDisplay"'),
-    document.fonts.load('400 18px "KomikaDisplayTutorial"'),
+  const fontsPromise = Promise.race([
+    Promise.allSettled([
+      document.fonts.load('700 22px "JellyCalibriBold"'),
+      document.fonts.load('400 11px "JellyCalibriReg"'),
+      document.fonts.load('400 24px "KomikaDisplay"'),
+      document.fonts.load('400 18px "KomikaDisplayTutorial"'),
+    ]),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
   ]);
 
   const app = new Application();
@@ -172,6 +175,7 @@ async function boot(): Promise<void> {
   let storyTimer: number | null = null;
   let loadSeq = 0;
   let activeLoadSeq = 0;
+  let titlePlayStarting = false;
   const STORY_CARD_MS = 2600;
   const STORY_DEMO_SECONDS = 12.3;
   const unlockAudioFromGesture = (): void => {
@@ -206,6 +210,8 @@ async function boot(): Promise<void> {
     onUpgradeSelected: () => {
       if (input.selectedIds.length === 1) {
         const b = sim.buildingMap.get(input.selectedIds[0]);
+        const lock = input.getTutorialLock();
+        if (lock.active && b?.id !== lock.buildingId) return;
         if (b) handleUpgrade(b);
       }
     },
@@ -329,7 +335,16 @@ async function boot(): Promise<void> {
   }
 
   function handleUpgradeAllDown(scope: 'barracks' | 'fort' | 'lab'): void {
-    if (paused || loading || !sim || sim.status !== 'playing' || hud.getModalOpen() !== 'none') return;
+    if (
+      paused ||
+      loading ||
+      !sim ||
+      sim.status !== 'playing' ||
+      hud.getModalOpen() !== 'none' ||
+      input.getTutorialLock().active
+    ) {
+      return;
+    }
     upgradeAllHoldScope = scope;
     sim.upgradeAllOfType(scope, 'blue');
     flushInstantSimEvents();
@@ -470,43 +485,56 @@ async function boot(): Promise<void> {
   }
 
   async function startStory(): Promise<void> {
-    save.setStorySeen(true);
+    if (titlePlayStarting || loading) return;
+    titlePlayStarting = true;
+    hud.setTitlePlayBusy(true);
     const token = ++loadSeq;
-    flowScreen = 'story';
-    storyPhase = 'cards';
-    const ok = await loadLevel('story', { token, forStory: true });
-    if (!ok || token !== loadSeq || flowScreen !== 'story') return;
-    sim.storyDemo = true;
-    input.setStoryDemoGate(true);
-    paused = true;
-    storyCardIndex = 0;
-    hud.showStoryCard(0);
-    scheduleStoryCard();
+    try {
+      const ok = await loadLevel('story', { token, forStory: true });
+      if (!ok || token !== loadSeq) return;
+      save.setStorySeen(true);
+      flowScreen = 'story';
+      storyPhase = 'cards';
+      sim.storyDemo = true;
+      input.setStoryDemoGate(true);
+      paused = true;
+      storyCardIndex = 0;
+      hud.showStoryCard(0);
+      scheduleStoryCard();
+    } finally {
+      if (token === loadSeq || !loading) {
+        titlePlayStarting = false;
+        hud.setTitlePlayBusy(false);
+      }
+    }
   }
 
   function titlePlay(): void {
-    if (flowScreen !== 'title') return;
-    hud.hideTitle();
+    if (flowScreen !== 'title' || loading || titlePlayStarting) return;
     if (!save.state.storySeen) {
       void startStory();
-    } else {
-      ++loadSeq;
-      renderer.cancelPendingAttach();
-      flowScreen = 'levels';
-      paused = true;
-      hud.openLevelsFromTitle();
+      return;
     }
+    ++loadSeq;
+    renderer.cancelPendingAttach();
+    flowScreen = 'levels';
+    paused = true;
+    hud.hideTitle();
+    hud.openLevelsFromTitle();
   }
 
   function returnToTitle(): void {
     save.flushLifetimeSave();
     ++loadSeq;
     loading = false;
+    titlePlayStarting = false;
     restartConfirmOpen = false;
     upgradeAllHoldScope = null;
     renderer.cancelPendingAttach();
     clearStoryTimer();
     input.setStoryDemoGate(false);
+    hud.hideTransitionVeil();
+    hud.setTitlePlayBusy(false);
     hud.hideStory();
     flowScreen = 'title';
     storyPhase = 'none';
@@ -524,28 +552,30 @@ async function boot(): Promise<void> {
     const myToken = opts?.token ?? ++loadSeq;
     activeLoadSeq = myToken;
     loading = true;
+    const keepTitle = Boolean(opts?.keepTitleBackdrop && flowScreen === 'title');
+    const forStory = Boolean(opts?.forStory);
+    if (!forStory && !keepTitle && flowScreen !== 'title') {
+      hud.showTransitionVeil();
+    }
     try {
-      const keepTitle = Boolean(opts?.keepTitleBackdrop && flowScreen === 'title');
-      const forStory = Boolean(opts?.forStory);
+      const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
+      const nextSim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
+      const nextAi = new AIManager(nextSim);
+      const [prepared] = await Promise.all([
+        renderer.prepareSimulation(nextSim),
+        hud.preloadTutorialAssetsForLevel(lvl.id),
+        hud.preloadGameplayHudAssets(lvl.id),
+      ]);
+      if (myToken !== loadSeq || !prepared) {
+        return false;
+      }
+      if (!renderer.commitSimulation(nextSim, prepared)) {
+        return false;
+      }
       if (!forStory) {
         clearStoryTimer();
         storyPhase = 'none';
         input.setStoryDemoGate(false);
-        hud.hideStory();
-        if (!keepTitle) {
-          hud.hideTitle();
-        }
-      }
-      const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
-      const nextSim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
-      const nextAi = new AIManager(nextSim);
-      const [attached] = await Promise.all([
-        renderer.attachSimulation(nextSim),
-        hud.preloadTutorialAssetsForLevel(lvl.id),
-        hud.preloadGameplayHudAssets(lvl.id),
-      ]);
-      if (myToken !== loadSeq || !attached) {
-        return false;
       }
       restartConfirmOpen = false;
       upgradeAllHoldScope = null;
@@ -555,10 +585,7 @@ async function boot(): Promise<void> {
       prevLevelStats = { ...nextSim.levelStats };
       ai = nextAi;
       if (forStory) {
-        if (flowScreen !== 'story') {
-          paused = true;
-          return false;
-        }
+        flowScreen = 'story';
       } else {
         flowScreen = keepTitle && flowScreen === 'title' ? 'title' : 'game';
       }
@@ -576,13 +603,16 @@ async function boot(): Promise<void> {
       hud.setPaused(false);
       hud.setSpeed(speed);
       renderer.update(0.016, input.getPreviewState());
+      hud.updateFrame(sim.getSnapshot());
       if (!isPreviewMode && flowScreen !== 'title') {
         audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
       }
+      hud.hideTransitionVeil();
       return true;
     } finally {
       if (activeLoadSeq === myToken) {
         loading = false;
+        hud.hideTransitionVeil();
       }
     }
   }
@@ -708,12 +738,14 @@ async function boot(): Promise<void> {
     lastRafNow = tStart;
 
     const rawDt = Math.min(ticker.deltaMS / 1000, 0.05);
-    if (!paused && sim.status === 'playing' && hud.getModalOpen() !== 'levels') {
+    if (!paused && !loading && sim.status === 'playing' && hud.getModalOpen() !== 'levels') {
       const steps = speed;
       for (let s = 0; s < steps; s++) {
         sim.update(rawDt);
-        if (upgradeAllHoldScope && hud.getModalOpen() === 'none') {
+        if (upgradeAllHoldScope && hud.getModalOpen() === 'none' && !input.getTutorialLock().active) {
           sim.upgradeAllOfType(upgradeAllHoldScope, 'blue');
+        } else if (upgradeAllHoldScope) {
+          upgradeAllHoldScope = null;
         }
         ai.update(rawDt);
       }
@@ -721,7 +753,7 @@ async function boot(): Promise<void> {
     } else if (upgradeAllHoldScope) {
       upgradeAllHoldScope = null;
     }
-    if (!paused && hud.getModalOpen() !== 'levels') {
+    if (!paused && !loading && hud.getModalOpen() !== 'levels') {
       processAchievements();
       processLevelEnd();
       if (sim.events.length > 0) {
@@ -794,8 +826,10 @@ async function boot(): Promise<void> {
       let renderAccum = 0;
       for (let i = 0; i < n; i++) {
         sim.update(dt);
-        if (upgradeAllHoldScope && sim.status === 'playing' && hud.getModalOpen() === 'none') {
+        if (upgradeAllHoldScope && sim.status === 'playing' && hud.getModalOpen() === 'none' && !input.getTutorialLock().active) {
           sim.upgradeAllOfType(upgradeAllHoldScope, 'blue');
+        } else if (upgradeAllHoldScope) {
+          upgradeAllHoldScope = null;
         }
         ai.update(dt);
         input.pruneStaleSelection(sim.events);
@@ -841,13 +875,18 @@ async function boot(): Promise<void> {
     };
     try {
       await assets.preloadCore();
+      const prewarmToken = loadSeq;
       if (!hasDeepLink && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
-        const attached = await renderer.attachSimulation(sim);
-        if (attached && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
-          renderer.resize(viewport.width, viewport.height);
-          renderer.update(0.016, input.getPreviewState());
+        const prepared = await renderer.prepareSimulation(sim);
+        if (prepared && prewarmToken === loadSeq && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
+          if (renderer.commitSimulation(sim, prepared)) {
+            renderer.resize(viewport.width, viewport.height);
+            renderer.update(0.016, input.getPreviewState());
+          }
         }
-        await hud.preloadTutorialAssetsForLevel(bootLevel);
+        if (prewarmToken === loadSeq && flowScreen === 'title') {
+          await hud.preloadTutorialAssetsForLevel(bootLevel);
+        }
       }
       await waitForIdleLoad(200);
       await warmServiceWorkerShell('boot');

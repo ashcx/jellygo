@@ -18,6 +18,41 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const HTML_PATH_RE = /(?:^|\/)(?:index\.html?)?$/i;
+
+async function isValidCachedResponse(res, pathname) {
+  if (!res || res.status !== 200 || res.type !== 'basic') return false;
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  const isHtmlAsset = pathname === '/' || pathname.endsWith('/') || HTML_PATH_RE.test(pathname);
+  if (!isHtmlAsset && ct.includes('text/html')) return false;
+  let buf;
+  try {
+    buf = await res.arrayBuffer();
+  } catch {
+    return false;
+  }
+  if (!buf || buf.byteLength === 0) return false;
+  const clHeader = res.headers.get('content-length');
+  if (clHeader !== null) {
+    const expected = Number(clHeader);
+    if (Number.isFinite(expected) && expected > 0 && buf.byteLength < expected) {
+      return false;
+    }
+  }
+  if (/\.json$/i.test(pathname)) {
+    try {
+      JSON.parse(new TextDecoder().decode(buf));
+    } catch {
+      return false;
+    }
+  }
+  if (!isHtmlAsset) {
+    const head = new TextDecoder().decode(buf.slice(0, 64)).trimStart().toLowerCase();
+    if (head.startsWith('<!doctype') || head.startsWith('<html')) return false;
+  }
+  return true;
+}
+
 async function warmAssetList(urls) {
   if (!Array.isArray(urls) || urls.length === 0) return;
   const cache = await caches.open(CACHE_NAME);
@@ -27,10 +62,17 @@ async function warmAssetList(urls) {
     while (idx < urls.length) {
       const url = urls[idx++];
       try {
-        const hit = await cache.match(url, url === './' ? { ignoreSearch: true } : undefined);
-        if (hit) continue;
-        const res = await fetch(url, { cache: 'force-cache' });
-        if (res.ok && res.type === 'basic') {
+        const pathname = new URL(url, self.location.href).pathname;
+        const matchOpts = url === './' ? { ignoreSearch: true, ignoreVary: true } : { ignoreVary: true };
+        const hit = await cache.match(url, matchOpts);
+        let hadCorruptHit = false;
+        if (hit) {
+          if (await isValidCachedResponse(hit.clone(), pathname)) continue;
+          hadCorruptHit = true;
+          await cache.delete(url, matchOpts).catch(() => {});
+        }
+        const res = await fetch(url, { cache: hadCorruptHit ? 'reload' : 'force-cache' });
+        if (await isValidCachedResponse(res.clone(), pathname)) {
           await cache.put(url, res.clone());
         }
       } catch {
@@ -66,17 +108,26 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      const matchOpts = req.mode === 'navigate' ? { ignoreSearch: true } : undefined;
+      const matchOpts = req.mode === 'navigate' ? { ignoreSearch: true, ignoreVary: true } : { ignoreVary: true };
       const cached = await cache.match(req, matchOpts);
-      if (cached) return cached;
+      let hadCorruptHit = false;
+      if (cached) {
+        if (await isValidCachedResponse(cached.clone(), url.pathname)) {
+          return cached;
+        }
+        hadCorruptHit = true;
+        await cache.delete(req, matchOpts).catch(() => {});
+      }
       try {
-        const res = await fetch(req);
-        if (res.ok && res.type === 'basic') {
+        const res = hadCorruptHit && req.mode !== 'navigate'
+          ? await fetch(req.url, { cache: 'reload', credentials: 'same-origin' })
+          : await fetch(req);
+        if (await isValidCachedResponse(res.clone(), url.pathname)) {
           await cache.put(req, res.clone()).catch(() => {});
         }
         return res;
       } catch (err) {
-        const fallback = await cache.match('./');
+        const fallback = await cache.match('./', { ignoreSearch: true, ignoreVary: true });
         if (req.mode === 'navigate' && fallback) return fallback;
         throw err;
       }
