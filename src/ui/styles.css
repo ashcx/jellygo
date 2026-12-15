@@ -2544,6 +2544,7 @@ html.jg-narrow-540 .jg-hud.tutorial-strip-active .jg-right-thumb {
   top: 82.61%;
   width: 25.39%;
   height: 13.49%;
+  min-height: 44px;
 }
 
 .jg-title-play:hover,
@@ -2565,11 +2566,15 @@ html.jg-narrow-540 .jg-hud.tutorial-strip-active .jg-right-thumb {
   top: 72.14%;
   width: 14.38%;
   height: 10.71%;
+  min-height: 44px;
 }
 
-html.jg-narrow-540 .jg-title-play,
+html.jg-narrow-540 .jg-title-play {
+  z-index: 2;
+}
+
 html.jg-narrow-540 .jg-title-credits-btn {
-  min-height: 44px;
+  z-index: 1;
 }
 
 .jg-title-audio-group {
