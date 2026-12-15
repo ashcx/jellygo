@@ -45,42 +45,136 @@ export interface BackgroundBundle {
   readonly bottomWing: Texture;
 }
 
+const DEFAULT_FETCH_TIMEOUT_MS = 6000;
+const ATLAS_PAGE_TIMEOUT_MS = 12000;
+const BG_FETCH_TIMEOUT_MS = 8000;
+
 const cache = new Map<string, Texture>();
 const pending = new Map<string, Promise<Texture>>();
 const bgCache = new Map<number, BackgroundBundle>();
 const bgPending = new Map<number, Promise<BackgroundBundle>>();
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+async function fetchWithTimeout<T>(url: string, timeoutMs: number, parse: (res: Response) => Promise<T>): Promise<T> {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  if (!controller) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    return parse(res);
+  }
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  let capTimer: ReturnType<typeof setTimeout> | null = null;
+  const armStall = () => {
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => controller.abort(new Error(`Stalled after ${timeoutMs}ms loading ${url}`)), timeoutMs);
+  };
+  capTimer = setTimeout(() => controller.abort(new Error(`Timeout after ${timeoutMs * 5}ms loading ${url}`)), timeoutMs * 5);
+  const aborted = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener(
+      'abort',
+      () => reject(controller.signal.reason instanceof Error ? controller.signal.reason : new Error(`Aborted loading ${url}`)),
+      { once: true },
+    );
+  });
+  void aborted.catch(() => {});
+  try {
+    armStall();
+    const res = await Promise.race([fetch(url, { signal: controller.signal }), aborted]);
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    if (!res.body?.getReader) {
+      return await Promise.race([parse(res), aborted]);
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), aborted]);
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        armStall();
+      }
+    }
+    const total = chunks.reduce((n, c) => n + c.byteLength, 0);
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      bytes.set(c, offset);
+      offset += c.byteLength;
+    }
+    const headers = new Headers();
+    const contentType = res.headers.get('content-type');
+    if (contentType) headers.set('content-type', contentType);
+    return await parse(new Response(bytes, { status: res.status, headers }));
+  } finally {
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    if (capTimer !== null) clearTimeout(capTimer);
+  }
+}
+
+function loadImage(url: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Failed to load SVG/image: ${url}`));
+    let settled = false;
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
+      clearTimeout(timer);
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      img.src = '';
+      reject(new Error(`Timeout after ${timeoutMs}ms loading SVG/image: ${url}`));
+    }, timeoutMs);
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(img);
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(`Failed to load SVG/image: ${url}`));
+    };
     img.src = url;
   });
 }
 
-async function loadBitmap(url: string): Promise<ImageBitmap | HTMLImageElement> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-  const blob = await res.blob();
+async function loadBitmap(url: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<ImageBitmap | HTMLImageElement> {
+  const blob = await fetchWithTimeout(url, timeoutMs, (res) => res.blob());
   if (typeof createImageBitmap === 'function') {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let timedOut = false;
     try {
-      return await createImageBitmap(blob);
+      return await Promise.race([
+        createImageBitmap(blob),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            reject(new Error(`Decode timeout loading ${url}`));
+          }, timeoutMs);
+        }),
+      ]);
     } catch {
+      if (timedOut) throw new Error(`Decode timeout loading ${url}`);
       // Fallback to <img> decode
+    } finally {
+      if (timer !== null) clearTimeout(timer);
     }
   }
   const objUrl = URL.createObjectURL(blob);
   try {
-    return await loadImage(objUrl);
+    return await loadImage(objUrl, timeoutMs);
   } finally {
     URL.revokeObjectURL(objUrl);
   }
 }
 
-async function svgToCanvas(url: string, scale: number): Promise<HTMLCanvasElement> {
-  const img = await loadImage(url);
+async function svgToCanvas(url: string, scale: number, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<HTMLCanvasElement> {
+  const img = await loadImage(url, timeoutMs);
   const w = Math.max(1, img.naturalWidth || img.width || 128);
   const h = Math.max(1, img.naturalHeight || img.height || 128);
   const canvas = document.createElement('canvas');
@@ -113,9 +207,10 @@ export async function loadSvgTexture(url: string, scale = 3): Promise<Texture> {
       }),
     });
     cache.set(key, tex);
-    pending.delete(key);
     return tex;
-  })();
+  })().finally(() => {
+    pending.delete(key);
+  });
 
   pending.set(key, prom);
   return prom;
@@ -248,8 +343,12 @@ export class AssetRegistry {
     'idle_pupil',
   ];
 
+  public isCoreReady(): boolean {
+    return this.coreLoaded && this.buildings.size > 0;
+  }
+
   public preloadCore(onProgress?: (done: number, total: number) => void): Promise<void> {
-    if (this.coreLoaded) {
+    if (this.coreLoaded && this.buildings.size > 0) {
       onProgress?.(1, 1);
       return Promise.resolve();
     }
@@ -261,8 +360,12 @@ export class AssetRegistry {
       if (!atlasLoaded) {
         await this.preloadSvgFallback(onProgress);
       }
+      if (this.buildings.size === 0) {
+        throw new Error('Core assets incomplete: no building assets loaded');
+      }
       this.coreLoaded = true;
     })().catch((err) => {
+      this.coreLoaded = false;
       this.corePromise = null;
       throw err;
     });
@@ -272,9 +375,11 @@ export class AssetRegistry {
 
   private async tryPreloadAtlas(onProgress?: (done: number, total: number) => void): Promise<boolean> {
     try {
-      const res = await fetch('./assets/atlas/core-atlas.json');
-      if (!res.ok) return false;
-      const manifest = (await res.json()) as AtlasManifest;
+      const manifest = await fetchWithTimeout(
+        './assets/atlas/core-atlas.json',
+        DEFAULT_FETCH_TIMEOUT_MS,
+        (res) => res.json() as Promise<AtlasManifest>,
+      );
       if (!manifest?.pages?.length || !manifest.frames) return false;
 
       const total = manifest.pages.length + 1;
@@ -283,7 +388,7 @@ export class AssetRegistry {
 
       const pageBitmaps = await Promise.all(
         manifest.pages.map(async (pg) => {
-          const bmp = await loadBitmap(`./assets/atlas/${pg.file}`);
+          const bmp = await loadBitmap(`./assets/atlas/${pg.file}`, ATLAS_PAGE_TIMEOUT_MS);
           done++;
           onProgress?.(done, total);
           return bmp;
@@ -386,19 +491,44 @@ export class AssetRegistry {
     };
 
     const runBounded = async (jobs: Array<() => Promise<void>>, concurrency = 6): Promise<void> => {
-      let idx = 0;
-      const workers = Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
-        while (idx < jobs.length) {
-          const cur = idx++;
-          await jobs[cur]();
-          await yieldTick();
-        }
-      });
-      await Promise.all(workers);
+      let pendingJobs = jobs;
+      for (let attempt = 0; attempt < 3 && pendingJobs.length > 0; attempt++) {
+        const failed: Array<() => Promise<void>> = [];
+        let idx = 0;
+        const workers = Array.from({ length: Math.min(concurrency, pendingJobs.length) }, async () => {
+          while (idx < pendingJobs.length) {
+            const cur = idx++;
+            const job = pendingJobs[cur];
+            try {
+              await job();
+            } catch {
+              failed.push(job);
+            }
+            await yieldTick();
+          }
+        });
+        await Promise.all(workers);
+        pendingJobs = failed;
+      }
+      if (pendingJobs.length > 0) {
+        throw new Error(`Core assets incomplete: ${pendingJobs.length} fallback jobs failed`);
+      }
     };
 
-    const missileSvg = await (await fetch('./assets/sprites/missile_body.svg')).text();
-    this.missileGloss = await loadSvgTexture('./assets/sprites/missile_gloss.svg', 3);
+    let missileSvg = '';
+    let missileError: unknown = null;
+    for (let attempt = 0; attempt < 3 && !missileSvg; attempt++) {
+      try {
+        missileSvg = await fetchWithTimeout('./assets/sprites/missile_body.svg', DEFAULT_FETCH_TIMEOUT_MS, (res) =>
+          res.text(),
+        );
+        this.missileGloss = await loadSvgTexture('./assets/sprites/missile_gloss.svg', 3);
+      } catch (err) {
+        missileError = err;
+        missileSvg = '';
+      }
+    }
+    if (!missileSvg) throw missileError instanceof Error ? missileError : new Error('Core assets incomplete: missile body');
 
     const jobs: Array<() => Promise<void>> = [
       ...this.spriteNames.map((s) => async () => {
@@ -475,9 +605,9 @@ export class AssetRegistry {
     const prom = (async () => {
       let bgResource: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
       try {
-        bgResource = await loadBitmap(`./assets/backgrounds/bg_${bgId}.webp`);
+        bgResource = await loadBitmap(`./assets/backgrounds/bg_${bgId}.webp`, BG_FETCH_TIMEOUT_MS);
       } catch {
-        bgResource = await svgToCanvas(`./assets/backgrounds/bg_${bgId}.svg`, 2);
+        bgResource = await svgToCanvas(`./assets/backgrounds/bg_${bgId}.svg`, 2, DEFAULT_FETCH_TIMEOUT_MS);
       }
 
       const { w: pixW, h: pixH } = resourceDimensions(bgResource);
@@ -609,9 +739,10 @@ export class AssetRegistry {
         },
       };
       bgCache.set(bgId, bundle);
-      bgPending.delete(bgId);
       return bundle;
-    })();
+    })().finally(() => {
+      bgPending.delete(bgId);
+    });
 
     bgPending.set(bgId, prom);
     return prom;
