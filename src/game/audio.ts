@@ -91,9 +91,12 @@ export class SoundManager {
   private musicSource: AudioBufferSourceNode | null = null;
   private musicBuffer: AudioBuffer | null = null;
   private musicBufferTrack: MusicTrack | null = null;
-  private musicTrack: MusicTrack = 1;
+  private musicTrack: MusicTrack = 'menu';
   private musicActiveTrack: MusicTrack | null = null;
   private musicLoadToken = 0;
+  private musicHidden = typeof document !== 'undefined' ? document.hidden : false;
+  private musicIntended = false;
+  private musicLoads = new Map<MusicTrack, Promise<AudioBuffer | null>>();
   private musicDucked = false;
   private musicFadingOut = false;
   private musicPausedOffset = 0;
@@ -131,6 +134,7 @@ export class SoundManager {
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
+        this.musicHidden = document.hidden;
         if (document.hidden) {
           if (this.musicPlayingState) {
             this.pausedByVisibility = true;
@@ -230,7 +234,12 @@ export class SoundManager {
       void this.prefetchRaw();
     }
     void this.decodeAll();
-    if (firstUnlock && this.musicEnabled) {
+    if (
+      this.musicEnabled &&
+      (firstUnlock || this.musicIntended) &&
+      !this.musicPlayingState &&
+      !this.musicLoads.has(this.musicTrack)
+    ) {
       this.startMusic(this.musicTrack);
     }
   }
@@ -482,6 +491,22 @@ export class SoundManager {
     }
   }
 
+  private loadMusic(track: MusicTrack, ctx: AudioContext): Promise<AudioBuffer | null> {
+    const existing = this.musicLoads.get(track);
+    if (existing) return existing;
+    const req = this.fetchAndDecodeMusic(track, ctx);
+    this.musicLoads.set(track, req);
+    void req.then(
+      () => {
+        if (this.musicLoads.get(track) === req) this.musicLoads.delete(track);
+      },
+      () => {
+        if (this.musicLoads.get(track) === req) this.musicLoads.delete(track);
+      },
+    );
+    return req;
+  }
+
   private getLiveMusicOffset(): number {
     if (!this.musicBuffer || this.musicBuffer.duration <= 0) return 0;
     if (!this.musicPlayingState || !this.musicSource || !this.ctx) {
@@ -534,6 +559,10 @@ export class SoundManager {
   private beginMusicPlayback(track: MusicTrack, buf: AudioBuffer, fadeSeconds: number): void {
     const ctx = this.ensureAudioGraph();
     if (!ctx || !this.musicEnabled || !this.unlocked || this.musicTrack !== track) return;
+    if (this.musicHidden) {
+      this.pausedByVisibility = true;
+      return;
+    }
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => {});
     }
@@ -584,6 +613,7 @@ export class SoundManager {
 
   public startMusic(track: MusicTrack): void {
     this.musicTrack = track;
+    this.musicIntended = true;
     this.musicFadingOut = false;
     this.pausedByVisibility = false;
     if (!this.musicEnabled || !this.unlocked) return;
@@ -607,12 +637,12 @@ export class SoundManager {
     this.musicBufferTrack = null;
     this.musicActiveTrack = track;
 
-    void this.fetchAndDecodeMusic(track, ctx).then((decoded) => {
+    void this.loadMusic(track, ctx).then((decoded) => {
       if (token !== this.musicLoadToken || !this.musicEnabled || !this.unlocked || this.musicTrack !== track) {
         return;
       }
       if (!decoded) {
-        this.stopMusic();
+        if (this.musicActiveTrack === track) this.musicActiveTrack = null;
         return;
       }
       this.musicBuffer = decoded;
@@ -626,6 +656,7 @@ export class SoundManager {
     this.musicLoadToken++;
     this.musicFadeToken++;
     this.musicFadingOut = false;
+    this.musicIntended = false;
     this.pausedByVisibility = false;
     this.stopMusicNode(!clearBuffer);
     if (clearBuffer) {
