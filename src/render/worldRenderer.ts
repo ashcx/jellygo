@@ -15,6 +15,11 @@ import {
 } from '../game/types';
 import { AssetRegistry, type BackgroundBundle } from './textures';
 
+export interface PreparedSimAssets {
+  readonly seq: number;
+  readonly bgBundle: BackgroundBundle | null;
+}
+
 interface BuildingVisualSpec {
   fillTopY: number;
   fillBottomY: number;
@@ -458,16 +463,30 @@ export class WorldRenderer {
     }
   }
 
-  public async attachSimulation(sim: GameSimulation): Promise<boolean> {
-    const seq = ++this.attachSeq;
+  public async prepareSimulation(
+    sim: GameSimulation,
+    opts?: { warmup?: boolean },
+  ): Promise<PreparedSimAssets | null> {
+    const seq = opts?.warmup ? this.attachSeq : ++this.attachSeq;
     const bgId = sim.level.backgroundId ?? 559;
-    const [, bgRes] = await Promise.allSettled([
+    const [coreRes, bgRes] = await Promise.allSettled([
       this.assets.preloadCore(),
       this.assets.getBackgroundBundle(bgId),
     ]);
-    const nextBg = bgRes.status === 'fulfilled' ? bgRes.value : null;
-    if (seq !== this.attachSeq) return false;
+    if (seq !== this.attachSeq) return null;
+    if (coreRes.status === 'rejected' || !this.assets.isCoreReady()) {
+      return null;
+    }
+    return {
+      seq,
+      bgBundle: bgRes.status === 'fulfilled' ? bgRes.value : null,
+    };
+  }
 
+  public commitSimulation(sim: GameSimulation, prepared: PreparedSimAssets): boolean {
+    if (prepared.seq !== this.attachSeq || !this.assets.isCoreReady()) return false;
+
+    const nextBg = prepared.bgBundle;
     this.sim = sim;
     this.bgBundle = nextBg;
 
@@ -495,9 +514,19 @@ export class WorldRenderer {
     this.bonusPickupAnim = null;
 
     if (nextBg) {
+      this.bgSprite.visible = true;
       this.bgSprite.width = 800;
       this.bgSprite.height = 600;
       this.layoutWidescreenMargins();
+    } else {
+      this.bgSprite.texture = Texture.EMPTY;
+      this.bgSprite.visible = false;
+      this.leftMarginSprite.texture = Texture.EMPTY;
+      this.rightMarginSprite.texture = Texture.EMPTY;
+      this.topMarginSprite.texture = Texture.EMPTY;
+      this.bottomMarginSprite.texture = Texture.EMPTY;
+      this.layoutWidescreenMargins();
+      this.retryBackground(prepared.seq, sim, sim.level.backgroundId ?? 559);
     }
 
     // Dark dripping ooze walls are already baked directly into the SWF background vector art
@@ -729,6 +758,32 @@ export class WorldRenderer {
     return true;
   }
 
+  private retryBackground(seq: number, sim: GameSimulation, bgId: number): void {
+    void (async () => {
+      let delayMs = 750;
+      const deadline = performance.now() + 60000;
+      while (seq === this.attachSeq && this.sim === sim && !this.bgBundle && performance.now() < deadline) {
+        try {
+          const bundle = await this.assets.getBackgroundBundle(bgId);
+          if (seq !== this.attachSeq || this.sim !== sim) return;
+          this.bgBundle = bundle;
+          this.layoutWidescreenMargins();
+          return;
+        } catch {
+          if (performance.now() >= deadline) break;
+          await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+          delayMs = Math.min(delayMs * 2, 8000);
+        }
+      }
+    })();
+  }
+
+  public async attachSimulation(sim: GameSimulation): Promise<boolean> {
+    const prepared = await this.prepareSimulation(sim);
+    if (!prepared) return false;
+    return this.commitSimulation(sim, prepared);
+  }
+
   private setBuildingCue(view: BuildingNodeView, b: BuildingEntity, next: CueState, forced = false): void {
     if (b.frozen && !forced) return;
     if (forced || CUE_PRIORITY.indexOf(next) > CUE_PRIORITY.indexOf(view.cueState)) {
@@ -829,19 +884,28 @@ export class WorldRenderer {
     const bottomY = this.worldY + worldH - overlap;
     const bottomH = isTall ? Math.max(0, this.vh - bottomY) : 0;
 
-    if (this.bgBundle) {
-      this.bgSprite.texture = isWide
-        ? this.bgBundle.centerFeathered
-        : isTall
-          ? this.bgBundle.centerFeatheredVert
-          : this.bgBundle.center;
-      this.bgSprite.width = 800;
-      this.bgSprite.height = 600;
-      if (isWide && leftW > 2) this.leftMarginSprite.texture = this.bgBundle.leftWing;
-      if (isWide && rightW > 2) this.rightMarginSprite.texture = this.bgBundle.rightWing;
-      if (isTall && topH > 2) this.topMarginSprite.texture = this.bgBundle.topWing;
-      if (isTall && bottomH > 2) this.bottomMarginSprite.texture = this.bgBundle.bottomWing;
+    if (!this.bgBundle) {
+      this.bgSprite.visible = false;
+      this.leftMarginSprite.visible = false;
+      this.rightMarginSprite.visible = false;
+      this.topMarginSprite.visible = false;
+      this.bottomMarginSprite.visible = false;
+      this.atmoRays.clear();
+      return;
     }
+
+    this.bgSprite.visible = true;
+    this.bgSprite.texture = isWide
+      ? this.bgBundle.centerFeathered
+      : isTall
+        ? this.bgBundle.centerFeatheredVert
+        : this.bgBundle.center;
+    this.bgSprite.width = 800;
+    this.bgSprite.height = 600;
+    if (isWide && leftW > 2) this.leftMarginSprite.texture = this.bgBundle.leftWing;
+    if (isWide && rightW > 2) this.rightMarginSprite.texture = this.bgBundle.rightWing;
+    if (isTall && topH > 2) this.topMarginSprite.texture = this.bgBundle.topWing;
+    if (isTall && bottomH > 2) this.bottomMarginSprite.texture = this.bgBundle.bottomWing;
 
     this.leftMarginSprite.visible = isWide && leftW > 2;
     this.leftMarginSprite.x = 0;

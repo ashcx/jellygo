@@ -12,7 +12,9 @@ import {
 } from '../game/types';
 import type { WorldRenderer } from '../render/worldRenderer';
 import {
+  DEFAULT_IMG_TIMEOUT_MS,
   areElementImagesReady,
+  awaitImgElement,
   ensureElementImagesReady,
   preloadImage,
   preloadImages,
@@ -90,7 +92,21 @@ const MIN_PANEL_SCALE = 0.95;
 /** Info_mc spans y 24.85..58.8 below the building origin. */
 const INFO_CARD_TOP_UNITS = 34;
 
+function attachImgFallback(img: HTMLImageElement, fallbackUrl: string): void {
+  img.dataset.fallbackSrc = fallbackUrl;
+  img.addEventListener(
+    'error',
+    () => {
+      if (img.dataset.fallbackTried === '1') return;
+      img.dataset.fallbackTried = '1';
+      img.src = fallbackUrl;
+    },
+    { once: true },
+  );
+}
+
 const VICTORY_BEAT_MS = 700;
+const STORY_ART_DEADLINE_MS = DEFAULT_IMG_TIMEOUT_MS * 2;
 
 const LEVELS_PER_PAGE = 15;
 const LEVEL_PAGES = 5;
@@ -318,6 +334,7 @@ export class HudController {
   private goodAnchorCx = 0;
   private goodAnchorBottom = 0;
   private titleEl!: HTMLElement;
+  private titlePlayBtn!: HTMLButtonElement;
   private creditsEl!: HTMLElement;
   private titleSfxBtn!: HTMLButtonElement;
   private titleMusicBtn!: HTMLButtonElement;
@@ -325,6 +342,7 @@ export class HudController {
   private storyStageEl!: HTMLElement;
   private storyCardEl!: HTMLElement;
   private storyArtEl!: HTMLImageElement;
+  private transitionVeilEl!: HTMLElement;
 
   private lastRadialKey = '';
   private lastPowerKey = '';
@@ -539,6 +557,7 @@ export class HudController {
         <button class="jg-story-skip">Skip</button>
       </div>
       <div class="jg-modal-backdrop hidden"></div>
+      <div class="jg-transition-veil hidden" aria-hidden="true"></div>
       <div class="jg-portrait-guard">
         <div class="jg-pg-card">
           <svg class="jg-pg-icon" viewBox="0 0 80 80" aria-hidden="true">
@@ -589,6 +608,8 @@ export class HudController {
       this.cb.onSkipTutorial?.();
     });
     this.titleEl = this.root.querySelector('.jg-title-screen')!;
+    this.titlePlayBtn = this.root.querySelector('.jg-title-play') as HTMLButtonElement;
+    attachImgFallback(this.root.querySelector<HTMLImageElement>('.jg-title-bg')!, './assets/ui/menu_bg.svg');
     this.creditsEl = this.root.querySelector('.jg-credits-panel')!;
     this.titleSfxBtn = this.root.querySelector('.jg-title-audio[data-k="sfx"]') as HTMLButtonElement;
     this.titleMusicBtn = this.root.querySelector('.jg-title-audio[data-k="music"]') as HTMLButtonElement;
@@ -596,7 +617,8 @@ export class HudController {
     this.storyStageEl = this.root.querySelector('.jg-story-stage')!;
     this.storyCardEl = this.root.querySelector('.jg-story-card')!;
     this.storyArtEl = this.root.querySelector<HTMLImageElement>('.jg-story-art')!;
-    this.root.querySelector('.jg-title-play')!.addEventListener('click', (e) => {
+    this.transitionVeilEl = this.root.querySelector('.jg-transition-veil')!;
+    this.titlePlayBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.cb.onDomGesture?.();
       this.cb.onButtonSound();
@@ -787,7 +809,7 @@ export class HudController {
         ],
         2,
       );
-      await Promise.all([preloadImage(firstCard), ensureElementImagesReady(this.storyCardEl)]);
+      void preloadImage(firstCard);
       return;
     }
     const tutUrls = TUTORIAL_ASSETS_BY_LEVEL[levelId];
@@ -834,6 +856,7 @@ export class HudController {
   private makePickerBackdropLayers(): HTMLElement[] {
     const bg = document.createElement('img');
     bg.className = 'jg-picker-sub-bg';
+    attachImgFallback(bg, './assets/ui/menu_bg.svg');
     bg.src = './assets/ui/menu_bg.webp';
     bg.alt = '';
     const scrim = document.createElement('div');
@@ -1045,6 +1068,7 @@ export class HudController {
     `;
 
     this.levelsViewEl = card;
+    attachImgFallback(card.querySelector<HTMLImageElement>('.jg-ls-bg')!, './assets/ui/level_screen_bg.svg');
     this.lsMobileScoreEl = card.querySelector('.jg-ls-mobile-score')!;
     this.lsTotalScoreEl = card.querySelector('.jg-total-score')!;
     this.lsSfxBtn = card.querySelector('[data-act="ls-sfx"]')!;
@@ -1207,6 +1231,9 @@ export class HudController {
   public closeRestartConfirm(confirmed: boolean): void {
     if (this.modalOpen !== 'restart') return;
     this.modalOpen = 'none';
+    if (confirmed) {
+      this.showTransitionVeil();
+    }
     this.restartPopEl.classList.add('hidden');
     document.removeEventListener('pointerdown', this.onRestartOutside);
     if (confirmed) {
@@ -1262,6 +1289,7 @@ export class HudController {
       Boolean(this.sim) &&
       this.sim.status === 'playing' &&
       !this.paused &&
+      !this.input.getTutorialLock().active &&
       !this.upgradeAllBtn.classList.contains('disabled')
     );
   }
@@ -1279,14 +1307,19 @@ export class HudController {
 
   private syncUpgradeAllButton(): void {
     if (!this.sim) return;
+    const tutorialLocked = this.input.getTutorialLock().active;
+    if (tutorialLocked && this.upgradeAllHoldScope !== null) {
+      this.stopUpgradeAllHold();
+    }
     const scope = this.upgradeAllHoldScope ?? this.resolveUpgradeAllScope();
-    const anyReady = this.sim.buildings.some((b) => b.owner === 'blue' && b.type === scope && this.sim.canUpgrade(b));
-    const anyEligible = this.sim.buildings.some(
-      (b) => b.owner === 'blue' && b.type === scope && this.sim.isUpgradeAllowed(b),
-    );
-    const holding = this.upgradeAllHoldScope !== null;
-    const disabled = !anyReady && !anyEligible && !holding;
-    const rightKey = `${scope}:${anyReady}:${anyEligible}:${holding}:${disabled}`;
+    const anyReady =
+      !tutorialLocked && this.sim.buildings.some((b) => b.owner === 'blue' && b.type === scope && this.sim.canUpgrade(b));
+    const anyEligible =
+      !tutorialLocked &&
+      this.sim.buildings.some((b) => b.owner === 'blue' && b.type === scope && this.sim.isUpgradeAllowed(b));
+    const holding = !tutorialLocked && this.upgradeAllHoldScope !== null;
+    const disabled = tutorialLocked || (!anyReady && !anyEligible && !holding);
+    const rightKey = `${scope}:${tutorialLocked}:${anyReady}:${anyEligible}:${holding}:${disabled}`;
     if (rightKey === this.lastRightKey) return;
     this.lastRightKey = rightKey;
 
@@ -1382,7 +1415,23 @@ export class HudController {
     this.titleMusicBtn?.classList.toggle('off', !music);
   }
 
+  public showTransitionVeil(): void {
+    this.transitionVeilEl.classList.remove('hidden');
+  }
+
+  public hideTransitionVeil(): void {
+    this.transitionVeilEl.classList.add('hidden');
+  }
+
+  public setTitlePlayBusy(busy: boolean): void {
+    this.titlePlayBtn.classList.toggle('busy', busy);
+    this.titlePlayBtn.disabled = busy;
+    this.titlePlayBtn.setAttribute('aria-busy', String(busy));
+  }
+
   public showTitle(): void {
+    this.hideTransitionVeil();
+    this.setTitlePlayBusy(false);
     this.setModalState('title');
     this.modalBackdrop.classList.add('hidden');
     this.creditsEl.classList.add('hidden');
@@ -1401,7 +1450,7 @@ export class HudController {
     this.openLevelsModal();
   }
 
-  public showStoryCard(kind: 0 | 1 | 2 | 3 | 4 | 'after'): void {
+  public showStoryCard(kind: 0 | 1 | 2 | 3 | 4 | 'after'): Promise<void> {
     this.setModalState('story');
     this.root.classList.add('story-active');
     this.storyScreenEl.classList.remove('hidden');
@@ -1412,14 +1461,27 @@ export class HudController {
       this.storyArtEl.src = src;
     }
     const token = ++this.storyRevealToken;
+    let settled: Promise<void>;
     if (areElementImagesReady(this.storyCardEl)) {
       this.storyCardEl.classList.remove('hidden');
+      settled = Promise.resolve();
     } else {
       this.storyCardEl.classList.add('hidden');
-      void ensureElementImagesReady(this.storyCardEl).then(() => {
+      settled = (async () => {
+        const deadline = performance.now() + STORY_ART_DEADLINE_MS;
+        await ensureElementImagesReady(this.storyCardEl);
+        while (
+          token === this.storyRevealToken &&
+          this.modalOpen === 'story' &&
+          !(this.storyArtEl.complete && this.storyArtEl.naturalWidth > 0) &&
+          !(this.storyArtEl.complete && this.storyArtEl.naturalWidth === 0) &&
+          performance.now() < deadline
+        ) {
+          await awaitImgElement(this.storyArtEl, Math.max(0, deadline - performance.now()));
+        }
         if (token !== this.storyRevealToken || this.modalOpen !== 'story') return;
         this.storyCardEl.classList.remove('hidden');
-      });
+      })();
     }
     if (kind === 0) {
       void preloadImages(
@@ -1433,6 +1495,7 @@ export class HudController {
         2,
       );
     }
+    return settled;
   }
 
   public showStoryDemo(): void {
@@ -2090,8 +2153,9 @@ export class HudController {
       }
     }
 
-    const minCx = Math.min(vw / 2, 10 + bw / 2);
-    const maxCx = Math.max(vw / 2, vw - 10 - bw / 2);
+    const edgeMargin = 10 * this.viewport.zoomScale;
+    const minCx = Math.min(vw / 2, edgeMargin + bw / 2);
+    const maxCx = Math.max(vw / 2, vw - edgeMargin - bw / 2);
     const clampCx = (x: number) => Math.max(minCx, Math.min(maxCx, x));
     const maxTop = Math.max(topSafe, bottomSafe - bh);
 
