@@ -25,6 +25,55 @@ for (const file of files) {
 }
 const stamp = hash.digest('hex').slice(0, 8);
 
+const rels = files.map((f) => path.relative(dist, f).replaceAll(path.sep, '/'));
+
+const isExcludedChunk = (rel) =>
+  /^assets\/.*(WebGPURenderer|CanvasRenderer|webworkerAll)/i.test(rel);
+
+const isRuntimeChunk = (rel) =>
+  /^assets\/[^/]+\.(js|css)$/.test(rel) && !isExcludedChunk(rel);
+
+const bootSet = new Set([
+  './',
+  './manifest.webmanifest',
+  ...rels
+    .filter(
+      (r) =>
+        isRuntimeChunk(r) ||
+        r.startsWith('assets/fonts/') ||
+        [
+          'assets/ui/menu_bg.webp',
+          'assets/ui/btn_menu_start.svg',
+          'assets/ui/btn_menu_credits.svg',
+          'assets/ui/btn_audio_sound.svg',
+          'assets/ui/btn_audio_music.svg',
+          'assets/icons/icon.svg',
+          'assets/icons/icon-192.png',
+        ].includes(r),
+    )
+    .map((r) => `./${r}`),
+]);
+
+const shellSet = new Set([
+  ...bootSet,
+  ...rels
+    .filter(
+      (r) =>
+        r.startsWith('assets/atlas/') ||
+        r === 'assets/backgrounds/bg_559.webp' ||
+        r.startsWith('assets/previews/') ||
+        [
+          'assets/tutorial/strip-blueprint.png',
+          'assets/tutorial/professor-1.png',
+          'assets/tutorial/good_badge.svg',
+        ].includes(r) ||
+        (r.startsWith('assets/ui/') &&
+          !/^assets\/ui\/(menu_bg|level_screen_bg)\.svg$/i.test(r) &&
+          /\.(webp|svg|png)$/i.test(r)),
+    )
+    .map((r) => `./${r}`),
+]);
+
 const sw = await fs.readFile(swPath, 'utf8');
 const kind = sw.includes('__BUILD_HASH__') ? '__BUILD_HASH__' : null;
 let next;
@@ -35,5 +84,11 @@ if (kind) {
 } else {
   throw new Error('stamp-sw: no cache-name placeholder found in dist/sw.js');
 }
+next = next
+  .replace('__BOOT_ASSETS__', JSON.stringify([...bootSet]))
+  .replace('__SHELL_ASSETS__', JSON.stringify([...shellSet]));
+
 await fs.writeFile(swPath, next);
-console.log(`stamp-sw: CACHE_NAME=jellygo-${stamp} (${files.length} files hashed)`);
+console.log(
+  `stamp-sw: CACHE_NAME=jellygo-${stamp} (${files.length} hashed, boot=${bootSet.size}, shell=${shellSet.size})`,
+);
