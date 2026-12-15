@@ -439,7 +439,7 @@ export class TutorialController {
       }
       case 'lab-loaded':
         return Boolean(hl?.labState === 'loaded' && (!arg2 || hl.labWeapon === arg2));
-      case 'lab-jellies-at-least':
+      case 'jellies-at-least':
         return Boolean(hl && hl.n >= Number(arg2));
       case 'lab-level-at-least':
         return Boolean(hl && hl.level >= Number(arg2));
