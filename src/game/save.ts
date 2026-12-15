@@ -301,8 +301,14 @@ export class SaveStore {
     this.clearLifetimeSaveTimer();
     if (this.futureVersionBlocked) return false;
     if (this.saveTokenUnsynced) {
+      if (this.safeGet(SAVE_KEY_V2) !== null) {
+        this.load();
+        this.lastWrittenSave = this.safeGet(SAVE_KEY_V2) ?? JSON.stringify(this.state);
+        this.lifetimeDirty = false;
+      } else {
+        this.lastWrittenSave = null;
+      }
       this.saveTokenUnsynced = false;
-      this.lastWrittenSave = this.safeGet(SAVE_KEY_V2);
       return false;
     }
     const current = this.safeGet(SAVE_KEY_V2);
@@ -377,8 +383,7 @@ export class SaveStore {
     if (this.hasAchievement(name)) return false;
     this.state.achievements.push(name);
     if (opts.mappedHat) this.state.newHats = true;
-    this.save();
-    return true;
+    return this.save();
   }
 
   public addLifetimeDelta(delta: Partial<LifetimeStats>): void {
@@ -445,8 +450,7 @@ export class SaveStore {
   public skipLevel(levelId: string): boolean {
     if (!this.canSkip(levelId)) return false;
     this.state.skipped.push(levelId);
-    this.save();
-    return true;
+    return this.save();
   }
 
   public isSandboxActive(): boolean {

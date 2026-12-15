@@ -29,7 +29,7 @@ const rels = files.map((f) => path.relative(dist, f).replaceAll(path.sep, '/'));
 
 const assetSizes = {};
 for (const [i, rel] of rels.entries()) {
-  if (/\.(js|mp3)$/i.test(rel)) {
+  if (/\.(js|mp3)$/i.test(rel) || rel === 'index.html') {
     assetSizes[`/${rel}`] = (await fs.stat(files[i])).size;
   }
 }
