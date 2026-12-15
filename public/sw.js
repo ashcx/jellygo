@@ -34,16 +34,18 @@ self.addEventListener('activate', (event) => {
 
 const HTML_PATH_RE = /(?:^|\/)(?:index\.html?)?$/i;
 
-function decodePathnameOrRaw(pathname) {
+function decodePathname(pathname) {
   try {
     return decodeURIComponent(pathname);
   } catch {
-    return pathname;
+    return null;
   }
 }
 
 async function isValidCachedResponse(res, pathname) {
-  pathname = decodePathnameOrRaw(pathname);
+  const decoded = decodePathname(pathname);
+  if (decoded === null && /\.(js|mp3)$/i.test(pathname)) return false;
+  pathname = decoded ?? pathname;
   pathname = pathname.replace(/\/{2,}/g, '/');
   if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '');
   if (!res || res.status !== 200 || res.type !== 'basic') return false;
@@ -68,7 +70,7 @@ async function isValidCachedResponse(res, pathname) {
     const expectedSize =
       ASSET_SIZES[pathname] ??
       (pathname === '/' ? ASSET_SIZES['/index.html'] : undefined) ??
-      Object.entries(ASSET_SIZES).find(([key]) => pathname.endsWith(key))?.[1];
+      Object.entries(ASSET_SIZES).find(([key]) => pathname.toLowerCase().endsWith(key.toLowerCase()))?.[1];
     if (expectedSize !== undefined && buf.byteLength !== expectedSize) return false;
   }
   if (/\.json$/i.test(pathname)) {
