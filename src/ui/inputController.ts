@@ -59,8 +59,7 @@ export class InputController {
   private readonly callbacks: InputCallbacks;
   private sim!: GameSimulation;
 
-  public lastInputMode: InputMode =
-    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches ? 'touch' : 'mouse';
+  public lastInputMode: InputMode = 'mouse';
   public selectedIds: string[] = [];
   public radialTargetId: string | null = null;
   public peekTargetId: string | null = null;
@@ -87,6 +86,8 @@ export class InputController {
   } | null = null;
 
   constructor(canvas: HTMLElement, renderer: WorldRenderer, callbacks: InputCallbacks) {
+    this.lastInputMode =
+      typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches ? 'touch' : 'mouse';
     this.canvas = canvas;
     this.renderer = renderer;
     this.callbacks = callbacks;
@@ -195,13 +196,18 @@ export class InputController {
    */
   public selectAllProducers(): void {
     if (!this.sim || this.tutorialLockActive) return;
-    const blue = this.sim.buildings.filter((b) => b.owner === 'blue' && !this.sim.isBusy(b));
-    const producers = blue.filter((b) => b.type === 'house' || b.type === 'barracks');
-    const chosen = producers.length > 0 ? producers : blue;
-    this.selectedIds = chosen.map((b) => b.id);
+    this.selectedIds = this.readyProducerIds();
     this.radialTargetId = null;
     this.peekTargetId = null;
     this.callbacks.onSelectionChanged([...this.selectedIds], null, null);
+  }
+
+  private readyProducerIds(): string[] {
+    if (!this.sim) return [];
+    const blue = this.sim.buildings.filter((b) => b.owner === 'blue' && !this.sim.isBusy(b));
+    const producers = blue.filter((b) => b.type === 'house' || b.type === 'barracks');
+    const chosen = producers.length > 0 ? producers : blue;
+    return chosen.map((b) => b.id);
   }
 
   public getPreviewState(): AimPreviewState {
@@ -291,6 +297,7 @@ export class InputController {
 
   private onPointerDown = (e: PointerEvent): void => {
     if (!this.sim || this.sim.status !== 'playing' || e.button > 0) return;
+    if (this.activePointerId !== null) return;
     this.callbacks.onUserGesture();
     this.detectInputMode(e);
     if (this.callbacks.isModalOpen()) return;
@@ -345,6 +352,11 @@ export class InputController {
       if (this.lastAttack && this.lastAttack.targetId === hit.id && now - this.lastAttack.time < 650) {
         this.followUpDump(this.lastAttack.sourceIds, hit);
         this.lastAttack = null;
+        this.dragKind = 'none';
+        return;
+      }
+      if (!this.tutorialLockActive && this.tutorialLockId === hit.id) {
+        this.dispatchFromIds(this.readyProducerIds(), hit);
         this.dragKind = 'none';
         return;
       }
