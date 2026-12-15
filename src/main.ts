@@ -33,7 +33,7 @@ async function warmServiceWorkerShell(mode: 'boot' | 'shell'): Promise<void> {
     const msgType = mode === 'boot' ? 'WARM_BOOT' : 'WARM_SHELL';
     await new Promise<void>((resolve) => {
       const channel = new MessageChannel();
-      const timeout = window.setTimeout(resolve, mode === 'boot' ? 4000 : 12000);
+      const timeout = window.setTimeout(resolve, mode === 'boot' ? 4000 : 600000);
       channel.port1.onmessage = () => {
         window.clearTimeout(timeout);
         resolve();
@@ -67,10 +67,10 @@ async function boot(): Promise<void> {
   setBootProgress(10);
 
   const fontSpecs = [
-    ['700 22px "JellyCalibriBold"', 'JellyCalibriBold', './assets/fonts/JellyCalibriBold.ttf', '700'],
-    ['400 11px "JellyCalibriReg"', 'JellyCalibriReg', './assets/fonts/JellyCalibriReg.ttf', '400'],
-    ['400 24px "KomikaDisplay"', 'KomikaDisplay', './assets/fonts/KomikaDisplay.ttf', '400'],
-    ['400 18px "KomikaDisplayTutorial"', 'KomikaDisplayTutorial', './assets/fonts/KomikaDisplayTutorial.ttf', '400'],
+    ['700 22px "JellyCalibriBold"', 'JellyCalibriBold', './assets/fonts/JellyCalibriBold.woff2', '700'],
+    ['400 11px "JellyCalibriReg"', 'JellyCalibriReg', './assets/fonts/JellyCalibriReg.woff2', '400'],
+    ['400 24px "KomikaDisplay"', 'KomikaDisplay', './assets/fonts/KomikaDisplay.woff2', '400'],
+    ['400 18px "KomikaDisplayTutorial"', 'KomikaDisplayTutorial', './assets/fonts/KomikaDisplay.woff2', '400'],
   ] as const;
   const loadFont = async ([spec, family, url, weight]: (typeof fontSpecs)[number]): Promise<void> => {
     try {
