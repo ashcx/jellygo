@@ -1,6 +1,7 @@
 const CACHE_NAME = 'jellygo-__BUILD_HASH__';
 const BOOT_ASSETS = __BOOT_ASSETS__;
 const SHELL_ASSETS = __SHELL_ASSETS__;
+const ASSET_SIZES = __ASSET_SIZES__;
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -38,6 +39,10 @@ async function isValidCachedResponse(res, pathname) {
     if (Number.isFinite(expected) && expected > 0 && buf.byteLength < expected) {
       return false;
     }
+  }
+  if (/\.(js|mp3)$/i.test(pathname)) {
+    const expectedSize = ASSET_SIZES[pathname] ?? Object.entries(ASSET_SIZES).find(([key]) => pathname.endsWith(key))?.[1];
+    if (expectedSize !== undefined && buf.byteLength !== expectedSize) return false;
   }
   if (/\.json$/i.test(pathname)) {
     let parsed;
