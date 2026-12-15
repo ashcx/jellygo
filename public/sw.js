@@ -6,7 +6,24 @@ const ASSET_SIZES = __ASSET_SIZES__;
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './manifest.webmanifest']).catch(() => {})),
+    (async () => {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        for (const url of ['./', './manifest.webmanifest']) {
+          try {
+            const res = await fetch(url);
+            const pathname = new URL(url, self.location.href).pathname;
+            if (await isValidCachedResponse(res.clone(), pathname)) {
+              await cache.put(url, res.clone());
+            }
+          } catch {
+            // Skip failed or invalid precache item; install still succeeds.
+          }
+        }
+      } catch {
+        // Install still succeeds even if precaching fails.
+      }
+    })(),
   );
 });
 
@@ -22,6 +39,13 @@ self.addEventListener('activate', (event) => {
 const HTML_PATH_RE = /(?:^|\/)(?:index\.html?)?$/i;
 
 async function isValidCachedResponse(res, pathname) {
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    // Keep raw pathname when it is not valid percent-encoding.
+  }
+  pathname = pathname.replace(/\/{2,}/g, '/');
+  if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '');
   if (!res || res.status !== 200 || res.type !== 'basic') return false;
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   const isHtmlAsset = pathname === '/' || pathname.endsWith('/') || HTML_PATH_RE.test(pathname);
@@ -40,8 +64,11 @@ async function isValidCachedResponse(res, pathname) {
       return false;
     }
   }
-  if (/\.(js|mp3)$/i.test(pathname)) {
-    const expectedSize = ASSET_SIZES[pathname] ?? Object.entries(ASSET_SIZES).find(([key]) => pathname.endsWith(key))?.[1];
+  if (/\.(js|mp3)$/i.test(pathname) || pathname === '/' || pathname === '/index.html') {
+    const expectedSize =
+      ASSET_SIZES[pathname] ??
+      (pathname === '/' ? ASSET_SIZES['/index.html'] : undefined) ??
+      Object.entries(ASSET_SIZES).find(([key]) => pathname.endsWith(key))?.[1];
     if (expectedSize !== undefined && buf.byteLength !== expectedSize) return false;
   }
   if (/\.json$/i.test(pathname)) {
@@ -93,8 +120,13 @@ async function warmAssetList(urls) {
           hadCorruptHit = true;
           await cache.delete(url, matchOpts).catch(() => {});
         }
-        const res = await fetch(url, { cache: hadCorruptHit ? 'reload' : 'force-cache' });
-        if (await isValidCachedResponse(res.clone(), pathname)) {
+        let res = await fetch(url, { cache: hadCorruptHit ? 'reload' : 'force-cache' });
+        let valid = await isValidCachedResponse(res.clone(), pathname);
+        if (!valid && !hadCorruptHit) {
+          res = await fetch(url, { cache: 'reload' });
+          valid = await isValidCachedResponse(res.clone(), pathname);
+        }
+        if (valid) {
           await cache.put(url, res.clone());
         }
       } catch {
