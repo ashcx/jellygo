@@ -514,14 +514,31 @@ async function boot(): Promise<void> {
     });
   }
 
+  function showBootLoadFailed(): void {
+    if (!bootEl) return;
+    const bootTitle = bootEl.querySelector('.jg-boot-title');
+    if (bootTitle) bootTitle.textContent = 'Failed to load Jelly Go!';
+    if (bootPct) bootPct.textContent = 'Load failed — please reload';
+    bootEl.style.pointerEvents = 'none';
+    document.body.appendChild(bootEl);
+  }
+
+  function hideBootLoadFailed(): void {
+    bootEl?.remove();
+  }
+
   async function startStory(): Promise<void> {
     if (titlePlayStarting || loading) return;
     titlePlayStarting = true;
     hud.setTitlePlayBusy(true);
+    hideBootLoadFailed();
     const token = ++loadSeq;
     try {
       const ok = await loadLevel('story', { token, forStory: true });
-      if (!ok || token !== loadSeq) return;
+      if (!ok || token !== loadSeq) {
+        if (token === loadSeq) showBootLoadFailed();
+        return;
+      }
       save.setStorySeen(true);
       flowScreen = 'story';
       storyPhase = 'cards';
@@ -590,14 +607,16 @@ async function boot(): Promise<void> {
       const lvl = levels.find((l) => l.id === levelId) ?? levels.find((l) => l.id === 'l1')!;
       const nextSim = new GameSimulation(lvl, buildingsConfig, isPreviewMode || lvl.id === 'story' ? '' : playerHat);
       const nextAi = new AIManager(nextSim);
+      const hudAssets = Promise.all([
+        hud.preloadTutorialAssetsForLevel(lvl.id),
+        hud.preloadGameplayHudAssets(lvl.id),
+      ]);
+      void hudAssets.catch(() => {});
       const prepared = await renderer.prepareSimulation(nextSim);
       if (myToken !== loadSeq || !prepared) {
         return false;
       }
-      await Promise.all([
-        hud.preloadTutorialAssetsForLevel(lvl.id),
-        hud.preloadGameplayHudAssets(lvl.id),
-      ]);
+      await hudAssets;
       if (myToken !== loadSeq) {
         return false;
       }
@@ -700,15 +719,12 @@ async function boot(): Promise<void> {
     hud.showTitle();
   } else {
     flowScreen = 'game';
-    await Promise.all([
-      fontsPromise,
-      assets.preloadCore((done, total) => {
-        const pct = total > 0 ? 25 + Math.round((done / total) * 60) : 50;
-        setBootProgress(pct);
-      }),
-    ]);
-    await hud.preloadGameplayHudAssets(bootLevel);
-    await loadLevel(bootLevel);
+    const corePromise = assets.preloadCore((done, total) => {
+      const pct = total > 0 ? 25 + Math.round((done / total) * 60) : 50;
+      setBootProgress(pct);
+    });
+    const levelPromise = loadLevel(bootLevel);
+    await Promise.all([fontsPromise, corePromise, levelPromise]);
     setBootProgress(95);
   }
 
