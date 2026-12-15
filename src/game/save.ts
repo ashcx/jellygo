@@ -159,12 +159,16 @@ export class SaveStore {
   private lifetimeDirty = false;
   private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWrittenSave: string | null = null;
+  private saveTokenUnsynced = false;
 
   constructor(options: SaveStoreOptions = {}) {
     this.storage = options.storage ?? browserStorage;
     this.onError = options.onError;
     this.lifetimeFlushMs = Math.max(0, options.lifetimeFlushMs ?? 1500);
     this.load();
+    if (!this.futureVersionBlocked && this.safeGet(SAVE_KEY_V2) === null) {
+      this.persistBootSave();
+    }
     if (!options.storage && typeof window !== 'undefined') {
       const flush = () => {
         this.flushLifetimeSave();
@@ -216,6 +220,17 @@ export class SaveStore {
     }
     this.state = defaultSaveState();
     this.migrateLegacy();
+  }
+
+  private persistBootSave(): void {
+    try {
+      const serialized = JSON.stringify(this.state);
+      this.storage.setItem(SAVE_KEY_V2, serialized);
+      this.lastWrittenSave = serialized;
+    } catch (error) {
+      this.reportError(error);
+      this.saveTokenUnsynced = true;
+    }
   }
 
   private sanitize(parsed: Record<string, unknown>): SaveStateV2 {
@@ -279,16 +294,24 @@ export class SaveStore {
   public flushLifetimeSave(): boolean {
     this.clearLifetimeSaveTimer();
     if (!this.lifetimeDirty) return false;
-    if (this.safeGet(SAVE_KEY_V2) !== this.lastWrittenSave) {
-      this.lifetimeDirty = false;
-      return false;
-    }
     return this.save();
   }
 
   public save(): boolean {
     this.clearLifetimeSaveTimer();
     if (this.futureVersionBlocked) return false;
+    if (this.saveTokenUnsynced) {
+      this.saveTokenUnsynced = false;
+      this.lastWrittenSave = this.safeGet(SAVE_KEY_V2);
+      return false;
+    }
+    const current = this.safeGet(SAVE_KEY_V2);
+    if (current !== this.lastWrittenSave) {
+      this.load();
+      this.lastWrittenSave = current ?? JSON.stringify(this.state);
+      this.lifetimeDirty = false;
+      return false;
+    }
     try {
       const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
@@ -310,6 +333,8 @@ export class SaveStore {
     this.state.sfx = sfx;
     this.state.music = music;
     this.state.quality = quality;
+    this.lastWrittenSave = this.safeGet(SAVE_KEY_V2);
+    this.saveTokenUnsynced = false;
     this.save();
   }
 
