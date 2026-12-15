@@ -40,10 +40,15 @@ async function isValidCachedResponse(res, pathname) {
     }
   }
   if (/\.json$/i.test(pathname)) {
+    let parsed;
     try {
-      JSON.parse(new TextDecoder().decode(buf));
+      parsed = JSON.parse(new TextDecoder().decode(buf));
     } catch {
       return false;
+    }
+    if (pathname.endsWith('/core-atlas.json')) {
+      if (!parsed || !Array.isArray(parsed.pages) || parsed.pages.length === 0) return false;
+      if (!parsed.frames || typeof parsed.frames !== 'object' || Array.isArray(parsed.frames) || Object.keys(parsed.frames).length === 0) return false;
     }
   }
   if (!isHtmlAsset) {
