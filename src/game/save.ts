@@ -279,19 +279,21 @@ export class SaveStore {
   public flushLifetimeSave(): boolean {
     this.clearLifetimeSaveTimer();
     if (!this.lifetimeDirty) return false;
-    this.lifetimeDirty = false;
-    if (this.safeGet(SAVE_KEY_V2) !== this.lastWrittenSave) return false;
+    if (this.safeGet(SAVE_KEY_V2) !== this.lastWrittenSave) {
+      this.lifetimeDirty = false;
+      return false;
+    }
     return this.save();
   }
 
   public save(): boolean {
     this.clearLifetimeSaveTimer();
-    this.lifetimeDirty = false;
     if (this.futureVersionBlocked) return false;
     try {
       const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
       this.lastWrittenSave = serialized;
+      this.lifetimeDirty = false;
       return true;
     } catch (error) {
       this.reportError(error);
