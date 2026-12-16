@@ -33,6 +33,13 @@ const stamp = hash.digest('hex').slice(0, 8);
 
 const rels = files.map((f) => path.relative(dist, f).replaceAll(path.sep, '/'));
 
+const assetSizes = {};
+for (const [i, rel] of rels.entries()) {
+  if (/\.(js|mp3)$/i.test(rel) || rel === 'index.html') {
+    assetSizes[`/${rel}`] = (await fs.stat(files[i])).size;
+  }
+}
+
 const isRuntimeChunk = (rel) => /^assets\/[^/]+\.(js|css)$/.test(rel);
 
 // Boot set: fetched/cached individually before the tail bundle. Includes the
@@ -124,9 +131,10 @@ next = next
   .replace('__BOOT_ASSETS__', JSON.stringify([...bootSet]))
   .replace('__SHELL_ASSETS__', JSON.stringify([...shellSet]))
   .replace('__BUNDLE_URL__', JSON.stringify(`./${bundleName}`))
-  .replace('__TAIL_COUNT__', String(tailRel.length));
+  .replace('__TAIL_COUNT__', String(tailRel.length))
+  .replace('__ASSET_SIZES__', JSON.stringify(assetSizes));
 
 await fs.writeFile(swPath, next);
 console.log(
-  `stamp-sw: CACHE_NAME=jellygo-${stamp} (${files.length} hashed, boot=${bootSet.size}, shell=${shellSet.size}, bundle=${bundleName} ${bundleBuf.length}B, tail=${tailRel.length})`,
+  `stamp-sw: CACHE_NAME=jellygo-${stamp} (${files.length} hashed, boot=${bootSet.size}, shell=${shellSet.size}, sizes=${Object.keys(assetSizes).length}, bundle=${bundleName} ${bundleBuf.length}B, tail=${tailRel.length})`,
 );

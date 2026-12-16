@@ -59,8 +59,7 @@ export class InputController {
   private readonly callbacks: InputCallbacks;
   private sim!: GameSimulation;
 
-  public lastInputMode: InputMode =
-    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches ? 'touch' : 'mouse';
+  public lastInputMode: InputMode = 'mouse';
   public selectedIds: string[] = [];
   public radialTargetId: string | null = null;
   public peekTargetId: string | null = null;
@@ -68,6 +67,7 @@ export class InputController {
   public momentaryFull = false;
   private tutorialLockActive = false;
   private tutorialLockId: string | null = null;
+  private tutorialLockTrigger: string | null = null;
 
   private activePointerId: number | null = null;
   private dragKind: 'none' | 'chain' | 'marquee' = 'none';
@@ -87,6 +87,8 @@ export class InputController {
   } | null = null;
 
   constructor(canvas: HTMLElement, renderer: WorldRenderer, callbacks: InputCallbacks) {
+    this.lastInputMode =
+      typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches ? 'touch' : 'mouse';
     this.canvas = canvas;
     this.renderer = renderer;
     this.callbacks = callbacks;
@@ -104,13 +106,14 @@ export class InputController {
     this.resetState();
   }
 
-  public setTutorialLock(active: boolean, buildingId: string | null): void {
+  public setTutorialLock(active: boolean, buildingId: string | null, trigger?: string | null): void {
     this.tutorialLockActive = active;
     this.tutorialLockId = buildingId;
+    this.tutorialLockTrigger = trigger ?? null;
   }
 
-  public getTutorialLock(): { active: boolean; buildingId: string | null } {
-    return { active: this.tutorialLockActive, buildingId: this.tutorialLockId };
+  public getTutorialLock(): { active: boolean; buildingId: string | null; trigger: string | null } {
+    return { active: this.tutorialLockActive, buildingId: this.tutorialLockId, trigger: this.tutorialLockTrigger };
   }
 
   public getHoveredBuilding(): BuildingEntity | null {
@@ -195,13 +198,18 @@ export class InputController {
    */
   public selectAllProducers(): void {
     if (!this.sim || this.tutorialLockActive) return;
-    const blue = this.sim.buildings.filter((b) => b.owner === 'blue' && !this.sim.isBusy(b));
-    const producers = blue.filter((b) => b.type === 'house' || b.type === 'barracks');
-    const chosen = producers.length > 0 ? producers : blue;
-    this.selectedIds = chosen.map((b) => b.id);
+    this.selectedIds = this.readyProducerIds();
     this.radialTargetId = null;
     this.peekTargetId = null;
     this.callbacks.onSelectionChanged([...this.selectedIds], null, null);
+  }
+
+  private readyProducerIds(): string[] {
+    if (!this.sim) return [];
+    const blue = this.sim.buildings.filter((b) => b.owner === 'blue' && !this.sim.isBusy(b));
+    const producers = blue.filter((b) => b.type === 'house' || b.type === 'barracks');
+    const chosen = producers.length > 0 ? producers : blue;
+    return chosen.map((b) => b.id);
   }
 
   public getPreviewState(): AimPreviewState {
@@ -291,12 +299,18 @@ export class InputController {
 
   private onPointerDown = (e: PointerEvent): void => {
     if (!this.sim || this.sim.status !== 'playing' || e.button > 0) return;
+    if (this.activePointerId !== null) return;
     this.callbacks.onUserGesture();
     this.detectInputMode(e);
     if (this.callbacks.isModalOpen()) return;
     if (this.storyGate) return;
 
     this.activePointerId = e.pointerId;
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic/non-active pointers in tests */
+    }
     const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
     this.pointerWorld = pt;
     this.prevPointerWorld = pt;
@@ -345,6 +359,15 @@ export class InputController {
       if (this.lastAttack && this.lastAttack.targetId === hit.id && now - this.lastAttack.time < 650) {
         this.followUpDump(this.lastAttack.sourceIds, hit);
         this.lastAttack = null;
+        this.dragKind = 'none';
+        return;
+      }
+      if (
+        !this.tutorialLockActive &&
+        this.tutorialLockId === hit.id &&
+        this.tutorialLockTrigger?.startsWith('sent-')
+      ) {
+        this.dispatchFromIds(this.readyProducerIds(), hit);
         this.dragKind = 'none';
         return;
       }
@@ -433,6 +456,8 @@ export class InputController {
     if (this.activePointerId === e.pointerId) {
       this.activePointerId = null;
       this.prevPointerWorld = null;
+      this.pointerWorld = null;
+      this.hoveredBuilding = null;
       this.dragKind = 'none';
       this.chainIds = [];
     }
@@ -482,7 +507,10 @@ export class InputController {
       // Subcase A2: Dragged from A->T OR chained A->B->C->T (including A->B->C->back to B!)
       // Every building in chain EXCEPT T sends to T immediately (0 ms delay)
       const senders = chain.filter((id) => id !== target.id);
-      if (senders.length > 0) {
+      if (
+        senders.length > 0 &&
+        (!this.tutorialLockActive || this.tutorialLockTrigger?.startsWith('selected-or-chained'))
+      ) {
         this.dispatchFromIds(senders, target);
       }
       return;
