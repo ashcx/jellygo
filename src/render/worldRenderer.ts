@@ -775,6 +775,16 @@ export class WorldRenderer {
           delayMs = Math.min(delayMs * 2, 8000);
         }
       }
+      // Safety net: the level's own background never arrived within a minute.
+      // Fall back to the level-1 background rather than a blank backdrop.
+      if (seq === this.attachSeq && this.sim === sim && !this.bgBundle) {
+        try {
+          this.bgBundle = await this.assets.getBackgroundBundle(559);
+          this.layoutWidescreenMargins();
+        } catch {
+          // Default background also unavailable; stay blank and keep playing.
+        }
+      }
     })();
   }
 
