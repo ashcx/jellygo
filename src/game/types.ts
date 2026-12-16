@@ -3,7 +3,7 @@ export type BuildingType = 'house' | 'barracks' | 'fort' | 'lab' | 'boss';
 export type WeaponType = 'freeze' | 'infect' | 'capture';
 export type LabState = 'idle' | 'charging' | 'loaded';
 export type BonusStat = 'production' | 'defense' | 'speed';
-export type BotType = 'easy' | 'expand' | 'defense' | 'lab' | 'smart' | 'boss' | 'story';
+export type BotType = 'easy' | 'expand' | 'defense' | 'lab' | 'smart' | 'boss' | 'story' | 'hybrid';
 export type QualityLevel = 'low' | 'med' | 'high';
 export type Rng = () => number;
 
