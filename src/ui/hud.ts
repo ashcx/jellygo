@@ -92,19 +92,6 @@ const MIN_PANEL_SCALE = 0.95;
 /** Info_mc spans y 24.85..58.8 below the building origin. */
 const INFO_CARD_TOP_UNITS = 34;
 
-function attachImgFallback(img: HTMLImageElement, fallbackUrl: string): void {
-  img.dataset.fallbackSrc = fallbackUrl;
-  img.addEventListener(
-    'error',
-    () => {
-      if (img.dataset.fallbackTried === '1') return;
-      img.dataset.fallbackTried = '1';
-      img.src = fallbackUrl;
-    },
-    { once: true },
-  );
-}
-
 const VICTORY_BEAT_MS = 700;
 const STORY_ART_DEADLINE_MS = DEFAULT_IMG_TIMEOUT_MS * 2;
 
@@ -199,11 +186,11 @@ const RESULT_HATS_CHROME_ASSETS = [
 ] as const;
 
 const TUTORIAL_ASSETS_BY_LEVEL: Record<string, readonly string[]> = {
-  l1: ['./assets/tutorial/strip-blueprint.png', './assets/tutorial/professor-1.png', './assets/tutorial/good_badge.svg'],
-  l2: ['./assets/tutorial/strip-blueprint.png', './assets/tutorial/professor-1.png', './assets/tutorial/good_badge.svg'],
+  l1: ['./assets/tutorial/strip-blueprint.webp', './assets/tutorial/professor-1.webp', './assets/tutorial/good_badge.svg'],
+  l2: ['./assets/tutorial/strip-blueprint.webp', './assets/tutorial/professor-1.webp', './assets/tutorial/good_badge.svg'],
   l3: [
-    './assets/tutorial/strip-blueprint.png',
-    './assets/tutorial/professor-1.png',
+    './assets/tutorial/strip-blueprint.webp',
+    './assets/tutorial/professor-1.webp',
     './assets/tutorial/good_badge.svg',
     './assets/tutorial/l3_polaroids.svg',
     './assets/tutorial/l3_price_pill.svg',
@@ -211,8 +198,8 @@ const TUTORIAL_ASSETS_BY_LEVEL: Record<string, readonly string[]> = {
     './assets/tutorial/l3_upgrades_banner.svg',
   ],
   l5: [
-    './assets/tutorial/strip-blueprint.png',
-    './assets/tutorial/professor-1.png',
+    './assets/tutorial/strip-blueprint.webp',
+    './assets/tutorial/professor-1.webp',
     './assets/tutorial/good_badge.svg',
     './assets/tutorial/l5_polaroids.svg',
     './assets/tutorial/l5_range_pill.svg',
@@ -220,16 +207,16 @@ const TUTORIAL_ASSETS_BY_LEVEL: Record<string, readonly string[]> = {
     './assets/tutorial/l5_fort_pills.svg',
   ],
   l8: [
-    './assets/tutorial/strip-blueprint.png',
-    './assets/tutorial/professor-1.png',
+    './assets/tutorial/strip-blueprint.webp',
+    './assets/tutorial/professor-1.webp',
     './assets/tutorial/good_badge.svg',
     './assets/tutorial/l8_polaroids.svg',
     './assets/tutorial/l8_weapons.svg',
   ],
   l9: ['./assets/tutorial/good_badge.svg'],
   l10: [
-    './assets/tutorial/strip-blueprint.png',
-    './assets/tutorial/professor-1.png',
+    './assets/tutorial/strip-blueprint.webp',
+    './assets/tutorial/professor-1.webp',
     './assets/tutorial/good_badge.svg',
     './assets/tutorial/l10_polaroids.svg',
   ],
@@ -513,7 +500,7 @@ export class HudController {
           <div class="jg-tut-strength-pills hidden"></div>
           <div class="jg-tut-weapons-row hidden" aria-hidden="true"></div>
         </div>
-        <img class="jg-tutorial-professor" src="./assets/tutorial/professor-1.png" alt="" />
+        <img class="jg-tutorial-professor" src="./assets/tutorial/professor-1.webp" alt="" />
       </div>
       <button class="jg-tutorial-skip hidden">Skip Tutorial</button>
       <div class="jg-title-screen hidden">
@@ -591,7 +578,7 @@ export class HudController {
     this.restartPopEl = this.root.querySelector('.jg-restart-pop')!;
     this.achToastEl = this.root.querySelector('.jg-ach-toast')!;
     this.tutorialStripEl = this.root.querySelector('.jg-tutorial-strip')!;
-    this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.png')";
+    this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.webp')";
     this.tutorialPhotoEl = this.root.querySelector('.jg-tut-photo')!;
     this.tutorialTextEl = this.root.querySelector('.jg-tutorial-text')!;
     this.tutorialStrengthPillsEl = this.root.querySelector('.jg-tut-strength-pills')!;
@@ -609,7 +596,6 @@ export class HudController {
     });
     this.titleEl = this.root.querySelector('.jg-title-screen')!;
     this.titlePlayBtn = this.root.querySelector('.jg-title-play') as HTMLButtonElement;
-    attachImgFallback(this.root.querySelector<HTMLImageElement>('.jg-title-bg')!, './assets/ui/menu_bg.svg');
     this.creditsEl = this.root.querySelector('.jg-credits-panel')!;
     this.titleSfxBtn = this.root.querySelector('.jg-title-audio[data-k="sfx"]') as HTMLButtonElement;
     this.titleMusicBtn = this.root.querySelector('.jg-title-audio[data-k="music"]') as HTMLButtonElement;
@@ -836,8 +822,8 @@ export class HudController {
     const tutUrls = Object.values(TUTORIAL_ASSETS_BY_LEVEL).flat();
     await preloadImages(
       [
-        './assets/tutorial/professor-2.png',
-        './assets/tutorial/professor-3.png',
+        './assets/tutorial/professor-2.webp',
+        './assets/tutorial/professor-3.webp',
         ...tutUrls,
         ...achUrls,
         ...hatUrls,
@@ -847,7 +833,7 @@ export class HudController {
         './assets/ui/story_3.svg',
         './assets/ui/story_4.svg',
         './assets/ui/story_after.svg',
-        './assets/ui/end_splash.svg',
+        './assets/ui/end_splash.webp',
         './assets/ui/end_stats_panel.svg',
       ],
       2,
@@ -857,7 +843,6 @@ export class HudController {
   private makePickerBackdropLayers(): HTMLElement[] {
     const bg = document.createElement('img');
     bg.className = 'jg-picker-sub-bg';
-    attachImgFallback(bg, './assets/ui/menu_bg.svg');
     bg.src = './assets/ui/menu_bg.webp';
     bg.alt = '';
     const scrim = document.createElement('div');
@@ -1077,7 +1062,6 @@ export class HudController {
     `;
 
     this.levelsViewEl = card;
-    attachImgFallback(card.querySelector<HTMLImageElement>('.jg-ls-bg')!, './assets/ui/level_screen_bg.svg');
     this.lsMobileScoreEl = card.querySelector('.jg-ls-mobile-score')!;
     this.lsTotalScoreEl = card.querySelector('.jg-total-score')!;
     this.lsSfxBtn = card.querySelector('[data-act="ls-sfx"]')!;
@@ -2269,9 +2253,9 @@ export class HudController {
     if (this.profSwapTimer !== null) return;
     this.profSwapTimer = window.setInterval(() => {
       if (this.tutorialStripEl.classList.contains('hidden')) return;
-      this.tutorialProfEl.src = Math.random() < 0.5 ? './assets/tutorial/professor-2.png' : './assets/tutorial/professor-3.png';
+      this.tutorialProfEl.src = Math.random() < 0.5 ? './assets/tutorial/professor-2.webp' : './assets/tutorial/professor-3.webp';
       this.profRestoreTimer = window.setTimeout(() => {
-        this.tutorialProfEl.src = './assets/tutorial/professor-1.png';
+        this.tutorialProfEl.src = './assets/tutorial/professor-1.webp';
       }, 1400);
     }, 6500);
   }
@@ -2285,7 +2269,7 @@ export class HudController {
       window.clearTimeout(this.profRestoreTimer);
       this.profRestoreTimer = null;
     }
-    this.tutorialProfEl.src = './assets/tutorial/professor-1.png';
+    this.tutorialProfEl.src = './assets/tutorial/professor-1.webp';
   }
 
   /** Screen pixels per building-local unit for the action panel and info card. */
@@ -3084,7 +3068,7 @@ export class HudController {
     wrap.innerHTML = `
       <div class="jg-ending-modal">
         <div class="jg-ending-stage">
-          <img class="jg-end-splash" src="./assets/ui/end_splash.svg" alt="Victory!" />
+          <img class="jg-end-splash" src="./assets/ui/end_splash.webp" alt="Victory!" />
           <span class="jg-end-continue-hint">Click to continue</span>
           <div class="jg-end-stats-wrap">
             <div class="jg-flash-card jg-end-stats-card">
