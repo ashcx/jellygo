@@ -1497,7 +1497,8 @@
   color: #7dff70;
 }
 
-.jg-ls-difficulty.diff-normal {
+.jg-ls-difficulty.diff-normal,
+.jg-ls-difficulty.diff-medium {
   color: #ffd200;
 }
 

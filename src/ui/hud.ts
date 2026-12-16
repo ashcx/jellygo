@@ -132,7 +132,7 @@ const ACHIEVEMENT_DISPLAY_ORDER = [
   'Hero',
 ] as const;
 
-const LEVEL_DIFFICULTY_BY_PAGE = ['Easy', 'Easy', 'Normal', 'Normal', 'Hard'] as const;
+const LEVEL_DIFFICULTY_BY_PAGE = ['Easy', 'Easy', 'Medium', 'Medium', 'Hard'] as const;
 
 const TITLE_ASSETS = [
   './assets/ui/menu_bg.webp',
