@@ -161,7 +161,13 @@ export class SaveStore {
   private readonly onError?: (error: unknown) => void;
   private readonly lifetimeFlushMs: number;
   private futureVersionBlocked = false;
+  private legacyReadFailed = false;
+  private sfxChoice: boolean | null = null;
+  private musicChoice: boolean | null = null;
+  private adoptedRaw: string | null = null;
   private lifetimeDirty = false;
+  private lifetimeRetryCount = 0;
+  private pendingLifetime: LifetimeStats = defaultLifetime();
   private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWrittenSave: string | null = null;
   private saveTokenUnsynced = false;
@@ -170,8 +176,9 @@ export class SaveStore {
     this.storage = options.storage ?? browserStorage;
     this.onError = options.onError;
     this.lifetimeFlushMs = Math.max(0, options.lifetimeFlushMs ?? 1500);
-    this.load();
-    if (!this.futureVersionBlocked && this.safeGet(SAVE_KEY_V2) === null) {
+    const legacyReadFailed = this.load();
+    const v2Raw = this.safeGet(SAVE_KEY_V2);
+    if (!this.futureVersionBlocked && !legacyReadFailed && v2Raw === null) {
       this.persistBootSave();
     }
     if (!options.storage && typeof window !== 'undefined') {
@@ -203,23 +210,32 @@ export class SaveStore {
     }
   }
 
-  private load(): void {
-    const raw = this.safeGet(SAVE_KEY_V2);
+  private load(prefetched?: string | null): boolean {
+    this.adoptedRaw = null;
+    const raw = prefetched !== undefined ? prefetched : this.safeGet(SAVE_KEY_V2);
     if (raw !== undefined) this.futureVersionBlocked = false;
     if (typeof raw === 'string') {
+      this.adoptedRaw = raw;
       try {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         if (parsed && typeof parsed === 'object' && parsed.version === 2) {
           this.state = this.sanitize(parsed);
           this.lastWrittenSave = raw;
-          return;
+          this.legacyReadFailed = false;
+          this.sfxChoice = null;
+          this.musicChoice = null;
+          this.lifetimeRetryCount = 0;
+          return false;
         }
         if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > 2) {
           this.futureVersionBlocked = true;
+          this.legacyReadFailed = false;
+          this.sfxChoice = null;
+          this.musicChoice = null;
           this.lastWrittenSave = raw;
           this.state = defaultSaveState();
           this.reportError(new Error('unsupported save version'));
-          return;
+          return false;
         }
         this.reportError(new Error('unsupported save version'));
       } catch (error) {
@@ -227,18 +243,25 @@ export class SaveStore {
       }
     }
     this.state = defaultSaveState();
-    this.migrateLegacy();
+    if (this.sfxChoice !== null) this.state.sfx = this.sfxChoice;
+    if (this.musicChoice !== null) this.state.music = this.musicChoice;
+    const legacyFailed = this.migrateLegacy();
+    this.legacyReadFailed = legacyFailed;
+    return legacyFailed;
   }
 
   private persistBootSave(): void {
+    const serialized = JSON.stringify(this.state);
     try {
-      const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
-      this.lastWrittenSave = serialized;
     } catch (error) {
       this.reportError(error);
-      this.saveTokenUnsynced = true;
+      if (this.safeGet(SAVE_KEY_V2) !== serialized) {
+        this.saveTokenUnsynced = true;
+        return;
+      }
     }
+    this.lastWrittenSave = serialized;
   }
 
   private sanitize(parsed: Record<string, unknown>): SaveStateV2 {
@@ -265,19 +288,28 @@ export class SaveStore {
     };
   }
 
-  private migrateLegacy(): void {
+  private migrateLegacy(): boolean {
+    let failed = false;
     const starsRaw = this.safeGet(LEGACY_STARS_KEY);
+    if (starsRaw === undefined) failed = true;
     if (typeof starsRaw === 'string') {
       try {
-        this.state.bestStars = sanitizeStars(JSON.parse(starsRaw) as unknown);
+        const legacyStars = sanitizeStars(JSON.parse(starsRaw) as unknown);
+        for (const [lvl, stars] of Object.entries(legacyStars)) {
+          const cur = this.state.bestStars[lvl];
+          if (cur === undefined || stars > cur) this.state.bestStars[lvl] = stars;
+        }
       } catch (error) {
         this.reportError(error);
       }
     }
     const sfxRaw = this.safeGet(LEGACY_SFX_KEY);
-    if (typeof sfxRaw === 'string') this.state.sfx = sfxRaw !== '0';
+    if (sfxRaw === undefined) failed = true;
+    if (typeof sfxRaw === 'string' && this.sfxChoice === null) this.state.sfx = sfxRaw !== '0';
     const musicRaw = this.safeGet(LEGACY_MUSIC_KEY);
-    if (typeof musicRaw === 'string') this.state.music = musicRaw !== '0';
+    if (musicRaw === undefined) failed = true;
+    if (typeof musicRaw === 'string' && this.musicChoice === null) this.state.music = musicRaw !== '0';
+    return failed;
   }
 
   private clearLifetimeSaveTimer(): void {
@@ -299,56 +331,83 @@ export class SaveStore {
     }
   }
 
+  private failSave(): boolean {
+    if (this.lifetimeDirty && !this.futureVersionBlocked && this.lifetimeRetryCount < 5) {
+      this.lifetimeRetryCount += 1;
+      this.scheduleLifetimeSave();
+    }
+    return false;
+  }
+
   public flushLifetimeSave(): boolean {
     this.clearLifetimeSaveTimer();
     if (!this.lifetimeDirty) return false;
     return this.save();
   }
 
+  private adoptBlob(raw: string | null): boolean {
+    this.load(raw);
+    this.lastWrittenSave = this.adoptedRaw ?? raw;
+    if (this.lifetimeDirty) {
+      for (const field of LIFETIME_FIELDS) this.state.lifetime[field] += this.pendingLifetime[field];
+      this.lifetimeRetryCount = 0;
+      return this.failSave();
+    }
+    this.lifetimeRetryCount = 0;
+    return false;
+  }
+
   public save(): boolean {
     this.clearLifetimeSaveTimer();
     if (this.saveTokenUnsynced) {
-      const unsyncedRaw = this.safeGet(SAVE_KEY_V2);
-      if (typeof unsyncedRaw === 'string') {
-        this.load();
-        this.lastWrittenSave = this.safeGet(SAVE_KEY_V2) ?? null;
-        this.lifetimeDirty = false;
-      } else if (unsyncedRaw === null) {
-        this.lastWrittenSave = null;
-      }
       this.saveTokenUnsynced = false;
-      return false;
+      const unsyncedRaw = this.safeGet(SAVE_KEY_V2);
+      if (unsyncedRaw === undefined) {
+        this.saveTokenUnsynced = true;
+        return this.failSave();
+      }
+      if (typeof unsyncedRaw === 'string') return this.adoptBlob(unsyncedRaw);
+      this.lastWrittenSave = null;
     }
     const current = this.safeGet(SAVE_KEY_V2);
-    if (current === undefined) return false;
-    if (current !== this.lastWrittenSave) {
-      this.load();
-      this.lastWrittenSave = current;
-      this.lifetimeDirty = false;
-      return false;
-    }
+    if (current === undefined) return this.failSave();
+    if (current !== this.lastWrittenSave) return this.adoptBlob(current);
     if (this.futureVersionBlocked) return false;
+    if (this.legacyReadFailed) {
+      if (this.migrateLegacy()) return this.failSave();
+      this.legacyReadFailed = false;
+    }
+    const confirm = this.safeGet(SAVE_KEY_V2);
+    if (confirm === undefined) return this.failSave();
+    if (confirm !== this.lastWrittenSave) return this.adoptBlob(confirm);
+    const serialized = JSON.stringify(this.state);
     try {
-      const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
-      this.lastWrittenSave = serialized;
-      this.lifetimeDirty = false;
-      return true;
     } catch (error) {
       this.reportError(error);
-      return false;
+      if (this.safeGet(SAVE_KEY_V2) !== serialized) return this.failSave();
     }
+    this.lastWrittenSave = serialized;
+    this.lifetimeDirty = false;
+    this.lifetimeRetryCount = 0;
+    this.pendingLifetime = defaultLifetime();
+    return true;
   }
 
   public resetProgress(): void {
     this.clearLifetimeSaveTimer();
     this.lifetimeDirty = false;
+    this.pendingLifetime = defaultLifetime();
     const { sfx, music, quality } = this.state;
     this.futureVersionBlocked = false;
+    this.legacyReadFailed = false;
+    this.lifetimeRetryCount = 0;
     this.state = defaultSaveState();
     this.state.sfx = sfx;
     this.state.music = music;
     this.state.quality = quality;
+    this.sfxChoice = sfx;
+    this.musicChoice = music;
     this.lastWrittenSave = this.safeGet(SAVE_KEY_V2) ?? null;
     this.saveTokenUnsynced = false;
     this.save();
@@ -370,8 +429,14 @@ export class SaveStore {
   }
 
   public setAudioPrefs(prefs: { sfx?: boolean; music?: boolean }): void {
-    if (prefs.sfx !== undefined) this.state.sfx = prefs.sfx;
-    if (prefs.music !== undefined) this.state.music = prefs.music;
+    if (prefs.sfx !== undefined) {
+      this.state.sfx = prefs.sfx;
+      this.sfxChoice = prefs.sfx;
+    }
+    if (prefs.music !== undefined) {
+      this.state.music = prefs.music;
+      this.musicChoice = prefs.music;
+    }
     this.save();
   }
 
@@ -404,12 +469,14 @@ export class SaveStore {
         const inc = Math.trunc(amount);
         if (inc !== 0) {
           this.state.lifetime[field] += inc;
+          this.pendingLifetime[field] += inc;
           changed = true;
         }
       }
     }
     if (changed) {
       this.lifetimeDirty = true;
+      this.lifetimeRetryCount = 0;
       this.scheduleLifetimeSave();
     }
   }
