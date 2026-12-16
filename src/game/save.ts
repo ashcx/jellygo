@@ -372,18 +372,18 @@ export class SaveStore {
     const confirm = this.safeGet(SAVE_KEY_V2);
     if (confirm === undefined) return this.failSave();
     if (confirm !== this.lastWrittenSave) return this.adoptBlob(confirm);
+    const serialized = JSON.stringify(this.state);
     try {
-      const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
-      this.lastWrittenSave = serialized;
-      this.lifetimeDirty = false;
-      this.lifetimeRetryCount = 0;
-      this.pendingLifetime = defaultLifetime();
-      return true;
     } catch (error) {
       this.reportError(error);
-      return this.failSave();
+      if (this.safeGet(SAVE_KEY_V2) !== serialized) return this.failSave();
     }
+    this.lastWrittenSave = serialized;
+    this.lifetimeDirty = false;
+    this.lifetimeRetryCount = 0;
+    this.pendingLifetime = defaultLifetime();
+    return true;
   }
 
   public resetProgress(): void {
