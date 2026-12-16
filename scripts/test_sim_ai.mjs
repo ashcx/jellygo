@@ -1746,7 +1746,7 @@ async function saveProbe(G) {
         version: 2,
         topScores: { l1: 0, l2: 56, l3: -5, l4: 'bad' },
         bestStars: { l1: 0, l2: 2 },
-        skipped: ['l1', 'l0', 'l76', 'l75', 'l01', 'story', 'b1'],
+        skipped: ['l1', 'l0', 'l77', 'l75', 'l01', 'story', 'b1'],
       }),
     }),
   });
@@ -2550,7 +2550,7 @@ async function main() {
         saveStore.legacyThrowBootRes.recovered.music === false
       )
     ) {
-      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only, external clear retry persists hat, v3 blob untouched until external v2 adoption retry persists, throwing getItem boot preserves seeded save, legacy-only throwing getItem boot writes no V2 default and recovery reload migrates legacy`);
+      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l76 only, external clear retry persists hat, v3 blob untouched until external v2 adoption retry persists, throwing getItem boot preserves seeded save, legacy-only throwing getItem boot writes no V2 default and recovery reload migrates legacy`);
     }
     if (
       !(

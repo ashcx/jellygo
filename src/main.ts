@@ -24,24 +24,26 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   void navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-async function warmServiceWorkerShell(mode: 'boot' | 'shell'): Promise<void> {
-  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
+async function warmServiceWorkerShell(mode: 'boot' | 'shell' | 'bundle'): Promise<{ ok: boolean }> {
+  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return { ok: false };
   try {
     const reg = await navigator.serviceWorker.ready;
     const worker = navigator.serviceWorker.controller ?? reg.active;
-    if (!worker) return;
-    const msgType = mode === 'boot' ? 'WARM_BOOT' : 'WARM_SHELL';
-    await new Promise<void>((resolve) => {
+    if (!worker) return { ok: false };
+    const msgType = mode === 'boot' ? 'WARM_BOOT' : mode === 'bundle' ? 'WARM_BUNDLE' : 'WARM_SHELL';
+    return await new Promise<{ ok: boolean }>((resolve) => {
       const channel = new MessageChannel();
-      const timeout = window.setTimeout(resolve, mode === 'boot' ? 4000 : 12000);
-      channel.port1.onmessage = () => {
+      const timeout = window.setTimeout(() => resolve({ ok: false }), mode === 'boot' ? 4000 : 600000);
+      channel.port1.onmessage = (event) => {
         window.clearTimeout(timeout);
-        resolve();
+        const data = (event.data ?? {}) as { ok?: boolean };
+        resolve({ ok: data.ok === true });
       };
       worker.postMessage({ type: msgType }, [channel.port2]);
     });
   } catch {
     // Non-fatal SW background warmup failure
+    return { ok: false };
   }
 }
 
@@ -67,10 +69,10 @@ async function boot(): Promise<void> {
   setBootProgress(10);
 
   const fontSpecs = [
-    ['700 22px "JellyCalibriBold"', 'JellyCalibriBold', './assets/fonts/JellyCalibriBold.ttf', '700'],
-    ['400 11px "JellyCalibriReg"', 'JellyCalibriReg', './assets/fonts/JellyCalibriReg.ttf', '400'],
-    ['400 24px "KomikaDisplay"', 'KomikaDisplay', './assets/fonts/KomikaDisplay.ttf', '400'],
-    ['400 18px "KomikaDisplayTutorial"', 'KomikaDisplayTutorial', './assets/fonts/KomikaDisplayTutorial.ttf', '400'],
+    ['700 22px "JellyCalibriBold"', 'JellyCalibriBold', './assets/fonts/JellyCalibriBold.woff2', '700'],
+    ['400 11px "JellyCalibriReg"', 'JellyCalibriReg', './assets/fonts/JellyCalibriReg.woff2', '400'],
+    ['400 24px "KomikaDisplay"', 'KomikaDisplay', './assets/fonts/KomikaDisplay.woff2', '400'],
+    ['400 18px "KomikaDisplayTutorial"', 'KomikaDisplayTutorial', './assets/fonts/KomikaDisplay.woff2', '400'],
   ] as const;
   const loadFont = async ([spec, family, url, weight]: (typeof fontSpecs)[number]): Promise<void> => {
     try {
@@ -939,10 +941,15 @@ async function boot(): Promise<void> {
       }
       await waitForIdleLoad(200);
       await warmServiceWorkerShell('boot');
-      await waitForIdleLoad(400);
-      await hud.preloadUiShell();
       await waitForIdleLoad(1200);
-      await warmServiceWorkerShell('shell');
+      const bundle = await warmServiceWorkerShell('bundle');
+      if (!bundle.ok) {
+        // Older browser without DecompressionStream or a failed bundle: fall
+        // back to the per-file warm to keep the package offline-complete.
+        await warmServiceWorkerShell('shell');
+      }
+      await waitForIdleLoad(200);
+      await hud.preloadUiShell();
       await waitForIdleLoad(200);
       audio.startBackgroundPrefetch();
       await waitForIdleLoad(200);
