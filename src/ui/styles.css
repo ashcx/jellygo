@@ -3082,4 +3082,19 @@ html.jg-short-480 .jg-tutorial-professor {
     padding-right: 5px;
     padding-left: 5px;
   }
+
+  html.jg-short-450 .jg-hud.tutorial-strip-active .jg-thumb-circle {
+    --jg-thumb-size: 48px;
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  html.jg-short-450 .jg-hud.tutorial-strip-active .jg-left-thumb,
+  html.jg-short-450 .jg-hud.tutorial-strip-active .jg-right-thumb,
+  html.jg-narrow-540 .jg-hud.tutorial-strip-active .jg-left-thumb,
+  html.jg-narrow-540 .jg-hud.tutorial-strip-active .jg-right-thumb {
+    bottom: calc(var(--jg-tut-bottom) + var(--jg-tut-actual-h, var(--jg-tut-h)) + 4px);
+  }
 }
