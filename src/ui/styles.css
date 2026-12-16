@@ -3091,6 +3091,11 @@ html.jg-short-480 .jg-tutorial-professor {
     min-height: 48px;
   }
 
+  html.jg-short-450 .jg-hud.tutorial-strip-active .jg-top-right {
+    flex-direction: row;
+    gap: 6px;
+  }
+
   html.jg-short-450 .jg-hud.tutorial-strip-active .jg-left-thumb,
   html.jg-short-450 .jg-hud.tutorial-strip-active .jg-right-thumb,
   html.jg-narrow-540 .jg-hud.tutorial-strip-active .jg-left-thumb,
