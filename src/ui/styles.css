@@ -972,17 +972,17 @@
 }
 
 .jg-options-drawer {
-  width: min(244px, calc(var(--jg-vw, 100vw) * 0.7), calc(var(--jg-vh, 100dvh) * 0.66 * 198.7 / 239.25 * 0.88));
+  width: calc(min(278px, calc(var(--jg-vw, 100vw) * 0.8), calc(var(--jg-vh, 100dvh) * 0.66 * 198.7 / 239.25)) * 0.76);
   display: flex;
   flex-direction: column;
   align-items: center;
   margin-top: -5px;
-  transform: translateX(-2px);
   z-index: 1;
 }
 
 .jg-options-body {
   width: 100%;
+  box-sizing: border-box;
   max-height: 0;
   overflow: hidden;
   opacity: 0;
@@ -2977,5 +2977,21 @@ html.jg-short-480 .jg-tutorial-professor {
     min-width: 44px;
     min-height: 44px;
     font-size: 13px;
+  }
+
+  .jg-options-row {
+    gap: 4px;
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .jg-opt-label {
+    font-size: 12px;
+  }
+
+  .jg-opt-pill {
+    min-width: 30px;
+    padding-right: 5px;
+    padding-left: 5px;
   }
 }
