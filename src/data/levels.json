@@ -14474,5 +14474,208 @@
         "type": "boss"
       }
     ]
+  },
+  {
+    "id": "l76",
+    "index": 76,
+    "frame": 83,
+    "backgroundId": 1384,
+    "buildings": [
+      {
+        "id": "l75_b1",
+        "type": "barracks",
+        "level": 4,
+        "count": 100,
+        "owner": "black",
+        "x": 70.25,
+        "y": 528.85,
+        "scale": 0.85,
+        "depth": 193
+      },
+      {
+        "id": "l75_b2",
+        "type": "boss",
+        "level": 0,
+        "count": 30,
+        "owner": "blue",
+        "x": 704.45,
+        "y": 100.9,
+        "scale": 1.0,
+        "depth": 197
+      },
+      {
+        "id": "l75_b3",
+        "type": "barracks",
+        "level": 4,
+        "count": 40,
+        "owner": "black",
+        "x": 231.3,
+        "y": 534.35,
+        "scale": 0.85,
+        "depth": 203
+      },
+      {
+        "id": "l75_b4",
+        "type": "barracks",
+        "level": 4,
+        "count": 40,
+        "owner": "black",
+        "x": 60.25,
+        "y": 370.85,
+        "scale": 0.85,
+        "depth": 207
+      },
+      {
+        "id": "l75_b5",
+        "type": "fort",
+        "level": 2,
+        "count": 20,
+        "owner": "black",
+        "x": 220.3,
+        "y": 400.8,
+        "scale": 0.85,
+        "depth": 211
+      },
+      {
+        "id": "l75_b6",
+        "type": "fort",
+        "level": 3,
+        "count": 50,
+        "owner": "blue",
+        "x": 282.25,
+        "y": 213.75,
+        "scale": 0.85,
+        "depth": 215
+      },
+      {
+        "id": "l75_b7",
+        "type": "fort",
+        "level": 3,
+        "count": 50,
+        "owner": "blue",
+        "x": 506.25,
+        "y": 402.8,
+        "scale": 0.85,
+        "depth": 219
+      },
+      {
+        "id": "l75_b8",
+        "type": "lab",
+        "level": 2,
+        "count": 5,
+        "owner": "blue",
+        "x": 562.25,
+        "y": 222.75,
+        "scale": 0.85,
+        "depth": 223
+      },
+      {
+        "id": "l75_b9",
+        "type": "fort",
+        "level": 4,
+        "count": 50,
+        "owner": "blue",
+        "x": 555.25,
+        "y": 81.75,
+        "scale": 0.85,
+        "depth": 227
+      },
+      {
+        "id": "l75_b10",
+        "type": "fort",
+        "level": 4,
+        "count": 50,
+        "owner": "blue",
+        "x": 734.25,
+        "y": 240.75,
+        "scale": 0.85,
+        "depth": 231
+      },
+      {
+        "id": "l75_b11",
+        "type": "lab",
+        "level": 0,
+        "count": 5,
+        "owner": "blue",
+        "x": 735.4,
+        "y": 390.8,
+        "scale": 0.85,
+        "depth": 235
+      },
+      {
+        "id": "l75_b12",
+        "type": "lab",
+        "level": 0,
+        "count": 5,
+        "owner": "blue",
+        "x": 389.3,
+        "y": 63.65,
+        "scale": 0.85,
+        "depth": 239
+      },
+      {
+        "id": "l75_b13",
+        "type": "fort",
+        "level": 4,
+        "count": 50,
+        "owner": "blue",
+        "x": 394.3,
+        "y": 311.8,
+        "scale": 0.85,
+        "depth": 243
+      },
+      {
+        "id": "l75_b14",
+        "type": "barracks",
+        "level": 3,
+        "count": 30,
+        "owner": "black",
+        "x": 420.35,
+        "y": 503.85,
+        "scale": 0.85,
+        "depth": 247
+      },
+      {
+        "id": "l75_b15",
+        "type": "barracks",
+        "level": 3,
+        "count": 30,
+        "owner": "black",
+        "x": 606.4,
+        "y": 534.35,
+        "scale": 0.85,
+        "depth": 251
+      },
+      {
+        "id": "l75_b16",
+        "type": "barracks",
+        "level": 3,
+        "count": 30,
+        "owner": "black",
+        "x": 122.3,
+        "y": 221.3,
+        "scale": 0.85,
+        "depth": 255
+      },
+      {
+        "id": "l75_b17",
+        "type": "barracks",
+        "level": 3,
+        "count": 30,
+        "owner": "black",
+        "x": 60.25,
+        "y": 71.75,
+        "scale": 0.85,
+        "depth": 259
+      }
+    ],
+    "walls": [],
+    "waypoints": [],
+    "bots": [
+      {
+        "color": "black",
+        "type": "hybrid"
+      }
+    ]
   }
 ]
