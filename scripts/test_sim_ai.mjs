@@ -1828,8 +1828,8 @@ async function saveProbe(G) {
     reloadedLt.state.lifetime.upgrades === 3 &&
     reloadedLt.state.lifetime.upgrades_cost === 25 &&
     timerPersisted &&
-    firstFlush === false &&
-    retryFlush === true &&
+    firstFlush === true &&
+    retryFlush === false &&
     retryPersisted;
 
   const clearStorage = fakeStorage();
