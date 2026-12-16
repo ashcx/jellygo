@@ -2759,6 +2759,13 @@ export class HudController {
       if (!l) {
         slotEl.classList.add('hidden');
         delete slotEl.dataset.lid;
+        slotEl.classList.remove('selected', 'current', 'locked', 'skipped');
+        slotEl.removeAttribute('aria-disabled');
+        slotEl.querySelector('.num')!.textContent = '';
+        slotEl.querySelector('.jg-lvl-flag')!.classList.add('hidden');
+        slotEl.querySelector('.jg-lvl-stars')!.classList.add('hidden');
+        slotEl.querySelector('.tag')!.classList.add('hidden');
+        slotEl.querySelector('.jg-lvl-lock')!.classList.add('hidden');
         return;
       }
       slotEl.classList.remove('hidden');
