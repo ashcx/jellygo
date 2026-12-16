@@ -1,11 +1,11 @@
 {
- "source": "bg-images lane ladder (best WebP per asset, PSNR>=43, SSIM>=0.98)",
+ "source": "bg-images lane ladder; smallest WebP with PSNR>42.3dB and SSIM>=0.98 (user floor 42dB + margin)",
  "assets": {
   "assets/backgrounds/bg_1035.webp": {
-   "quality": 10,
-   "expected_bytes": 11118,
-   "expected_psnr": 43.103039,
-   "expected_ssim": 0.982378
+   "quality": 7,
+   "expected_bytes": 10388,
+   "expected_psnr": 42.596724,
+   "expected_ssim": 0.981017
   },
   "assets/backgrounds/bg_1091.webp": {
    "quality": 45,
@@ -14,16 +14,16 @@
    "expected_ssim": 0.980042
   },
   "assets/backgrounds/bg_1105.webp": {
-   "quality": 30,
-   "expected_bytes": 23268,
-   "expected_psnr": 43.038791,
-   "expected_ssim": 0.981087
+   "quality": 28,
+   "expected_bytes": 22784,
+   "expected_psnr": 42.902079,
+   "expected_ssim": 0.980614
   },
   "assets/backgrounds/bg_1125.webp": {
-   "quality": 50,
-   "expected_bytes": 38262,
-   "expected_psnr": 43.020441,
-   "expected_ssim": 0.980656
+   "quality": 48,
+   "expected_bytes": 37464,
+   "expected_psnr": 42.908796,
+   "expected_ssim": 0.980328
   },
   "assets/backgrounds/bg_1133.webp": {
    "quality": 37,
@@ -32,34 +32,34 @@
    "expected_ssim": 0.980249
   },
   "assets/backgrounds/bg_1150.webp": {
-   "quality": 30,
-   "expected_bytes": 21764,
-   "expected_psnr": 43.029452,
-   "expected_ssim": 0.981492
+   "quality": 26,
+   "expected_bytes": 20762,
+   "expected_psnr": 42.703966,
+   "expected_ssim": 0.980548
   },
   "assets/backgrounds/bg_1161.webp": {
-   "quality": 49,
-   "expected_bytes": 40928,
-   "expected_psnr": 43.075456,
-   "expected_ssim": 0.980749
+   "quality": 48,
+   "expected_bytes": 40578,
+   "expected_psnr": 42.99751,
+   "expected_ssim": 0.980514
   },
   "assets/backgrounds/bg_1169.webp": {
-   "quality": 32,
-   "expected_bytes": 23392,
-   "expected_psnr": 43.096412,
-   "expected_ssim": 0.981065
+   "quality": 30,
+   "expected_bytes": 22672,
+   "expected_psnr": 42.883436,
+   "expected_ssim": 0.980454
   },
   "assets/backgrounds/bg_1182.webp": {
-   "quality": 36,
-   "expected_bytes": 25564,
-   "expected_psnr": 43.035316,
-   "expected_ssim": 0.981291
+   "quality": 32,
+   "expected_bytes": 24478,
+   "expected_psnr": 42.689028,
+   "expected_ssim": 0.980158
   },
   "assets/backgrounds/bg_1191.webp": {
-   "quality": 59,
-   "expected_bytes": 48978,
-   "expected_psnr": 43.082636,
-   "expected_ssim": 0.981349
+   "quality": 58,
+   "expected_bytes": 47638,
+   "expected_psnr": 42.951897,
+   "expected_ssim": 0.980928
   },
   "assets/backgrounds/bg_1197.webp": {
    "quality": 34,
@@ -74,10 +74,10 @@
    "expected_ssim": 0.980205
   },
   "assets/backgrounds/bg_1211.webp": {
-   "quality": 41,
-   "expected_bytes": 28652,
-   "expected_psnr": 43.081917,
-   "expected_ssim": 0.980369
+   "quality": 40,
+   "expected_bytes": 28396,
+   "expected_psnr": 42.996798,
+   "expected_ssim": 0.980088
   },
   "assets/backgrounds/bg_1213.webp": {
    "quality": 46,
@@ -86,10 +86,10 @@
    "expected_ssim": 0.980382
   },
   "assets/backgrounds/bg_1225.webp": {
-   "quality": 51,
-   "expected_bytes": 41146,
-   "expected_psnr": 43.007063,
-   "expected_ssim": 0.981321
+   "quality": 50,
+   "expected_bytes": 40296,
+   "expected_psnr": 42.886395,
+   "expected_ssim": 0.98086
   },
   "assets/backgrounds/bg_1227.webp": {
    "quality": 48,
@@ -98,34 +98,34 @@
    "expected_ssim": 0.980049
   },
   "assets/backgrounds/bg_1236.webp": {
-   "quality": 43,
-   "expected_bytes": 31990,
-   "expected_psnr": 43.009873,
-   "expected_ssim": 0.980901
+   "quality": 41,
+   "expected_bytes": 30984,
+   "expected_psnr": 42.803758,
+   "expected_ssim": 0.98021
   },
   "assets/backgrounds/bg_1245.webp": {
-   "quality": 51,
-   "expected_bytes": 39562,
-   "expected_psnr": 43.071456,
-   "expected_ssim": 0.983019
+   "quality": 43,
+   "expected_bytes": 35714,
+   "expected_psnr": 42.366739,
+   "expected_ssim": 0.981029
   },
   "assets/backgrounds/bg_1250.webp": {
-   "quality": 42,
-   "expected_bytes": 28570,
-   "expected_psnr": 43.063166,
-   "expected_ssim": 0.981436
+   "quality": 39,
+   "expected_bytes": 27356,
+   "expected_psnr": 42.723754,
+   "expected_ssim": 0.980563
   },
   "assets/backgrounds/bg_1257.webp": {
-   "quality": 36,
-   "expected_bytes": 26922,
-   "expected_psnr": 43.051543,
-   "expected_ssim": 0.98212
+   "quality": 32,
+   "expected_bytes": 25356,
+   "expected_psnr": 42.611303,
+   "expected_ssim": 0.980763
   },
   "assets/backgrounds/bg_1263.webp": {
-   "quality": 51,
-   "expected_bytes": 40232,
-   "expected_psnr": 43.053259,
-   "expected_ssim": 0.980487
+   "quality": 50,
+   "expected_bytes": 39314,
+   "expected_psnr": 42.920482,
+   "expected_ssim": 0.980089
   },
   "assets/backgrounds/bg_1271.webp": {
    "quality": 47,
@@ -140,10 +140,10 @@
    "expected_ssim": 0.98007
   },
   "assets/backgrounds/bg_1291.webp": {
-   "quality": 44,
-   "expected_bytes": 33286,
-   "expected_psnr": 43.046904,
-   "expected_ssim": 0.98197
+   "quality": 43,
+   "expected_bytes": 32640,
+   "expected_psnr": 42.976711,
+   "expected_ssim": 0.98173
   },
   "assets/backgrounds/bg_1300.webp": {
    "quality": 39,
@@ -152,22 +152,22 @@
    "expected_ssim": 0.980251
   },
   "assets/backgrounds/bg_1310.webp": {
-   "quality": 49,
-   "expected_bytes": 37282,
-   "expected_psnr": 43.089512,
-   "expected_ssim": 0.980552
+   "quality": 48,
+   "expected_bytes": 36782,
+   "expected_psnr": 42.986916,
+   "expected_ssim": 0.980161
   },
   "assets/backgrounds/bg_1319.webp": {
-   "quality": 51,
-   "expected_bytes": 40610,
-   "expected_psnr": 43.015353,
-   "expected_ssim": 0.981095
+   "quality": 50,
+   "expected_bytes": 40222,
+   "expected_psnr": 42.909816,
+   "expected_ssim": 0.980792
   },
   "assets/backgrounds/bg_1324.webp": {
-   "quality": 57,
-   "expected_bytes": 46906,
-   "expected_psnr": 43.010027,
-   "expected_ssim": 0.981082
+   "quality": 53,
+   "expected_bytes": 45092,
+   "expected_psnr": 42.714463,
+   "expected_ssim": 0.980209
   },
   "assets/backgrounds/bg_1331.webp": {
    "quality": 44,
@@ -176,16 +176,16 @@
    "expected_ssim": 0.980145
   },
   "assets/backgrounds/bg_1340.webp": {
-   "quality": 56,
-   "expected_bytes": 44394,
-   "expected_psnr": 43.084523,
-   "expected_ssim": 0.980501
+   "quality": 55,
+   "expected_bytes": 43618,
+   "expected_psnr": 42.985296,
+   "expected_ssim": 0.980216
   },
   "assets/backgrounds/bg_1348.webp": {
-   "quality": 49,
-   "expected_bytes": 37798,
-   "expected_psnr": 43.053172,
-   "expected_ssim": 0.981292
+   "quality": 46,
+   "expected_bytes": 36280,
+   "expected_psnr": 42.717883,
+   "expected_ssim": 0.980367
   },
   "assets/backgrounds/bg_1357.webp": {
    "quality": 47,
@@ -200,22 +200,22 @@
    "expected_ssim": 0.980044
   },
   "assets/backgrounds/bg_1367.webp": {
-   "quality": 53,
-   "expected_bytes": 41920,
-   "expected_psnr": 43.053896,
-   "expected_ssim": 0.98026
+   "quality": 52,
+   "expected_bytes": 41474,
+   "expected_psnr": 42.977557,
+   "expected_ssim": 0.980024
   },
   "assets/backgrounds/bg_1375.webp": {
-   "quality": 55,
-   "expected_bytes": 44342,
-   "expected_psnr": 43.006974,
-   "expected_ssim": 0.980398
+   "quality": 54,
+   "expected_bytes": 43586,
+   "expected_psnr": 42.900264,
+   "expected_ssim": 0.980123
   },
   "assets/backgrounds/bg_1384.webp": {
-   "quality": 48,
-   "expected_bytes": 39466,
-   "expected_psnr": 43.112257,
-   "expected_ssim": 0.982263
+   "quality": 43,
+   "expected_bytes": 36656,
+   "expected_psnr": 42.596483,
+   "expected_ssim": 0.980773
   },
   "assets/backgrounds/bg_1389.webp": {
    "quality": 52,
@@ -224,22 +224,22 @@
    "expected_ssim": 0.980141
   },
   "assets/backgrounds/bg_559.webp": {
-   "quality": 3,
-   "expected_bytes": 8730,
-   "expected_psnr": 43.208004,
-   "expected_ssim": 0.982607
+   "quality": 1,
+   "expected_bytes": 8174,
+   "expected_psnr": 42.389893,
+   "expected_ssim": 0.980585
   },
   "assets/backgrounds/bg_619.webp": {
-   "quality": 8,
-   "expected_bytes": 10566,
-   "expected_psnr": 43.127706,
-   "expected_ssim": 0.982605
+   "quality": 7,
+   "expected_bytes": 10470,
+   "expected_psnr": 42.889923,
+   "expected_ssim": 0.98183
   },
   "assets/backgrounds/bg_689.webp": {
-   "quality": 3,
-   "expected_bytes": 9104,
-   "expected_psnr": 43.051424,
-   "expected_ssim": 0.981467
+   "quality": 2,
+   "expected_bytes": 8828,
+   "expected_psnr": 42.708493,
+   "expected_ssim": 0.980203
   },
   "assets/backgrounds/bg_796.webp": {
    "quality": 29,
@@ -248,28 +248,28 @@
    "expected_ssim": 0.980152
   },
   "assets/backgrounds/bg_807.webp": {
-   "quality": 3,
-   "expected_bytes": 8488,
-   "expected_psnr": 43.143746,
-   "expected_ssim": 0.982509
+   "quality": 1,
+   "expected_bytes": 7990,
+   "expected_psnr": 42.344497,
+   "expected_ssim": 0.98094
   },
   "assets/backgrounds/bg_861.webp": {
-   "quality": 32,
-   "expected_bytes": 25384,
-   "expected_psnr": 43.080962,
-   "expected_ssim": 0.981337
+   "quality": 30,
+   "expected_bytes": 24726,
+   "expected_psnr": 42.873194,
+   "expected_ssim": 0.980617
   },
   "assets/backgrounds/bg_880.webp": {
-   "quality": 31,
-   "expected_bytes": 22642,
-   "expected_psnr": 43.026168,
-   "expected_ssim": 0.980275
+   "quality": 30,
+   "expected_bytes": 22250,
+   "expected_psnr": 42.96547,
+   "expected_ssim": 0.980017
   },
   "assets/backgrounds/bg_885.webp": {
-   "quality": 6,
-   "expected_bytes": 9632,
-   "expected_psnr": 43.093504,
-   "expected_ssim": 0.982039
+   "quality": 3,
+   "expected_bytes": 8942,
+   "expected_psnr": 42.628231,
+   "expected_ssim": 0.98036
   },
   "assets/backgrounds/bg_961.webp": {
    "quality": 43,
@@ -278,454 +278,454 @@
    "expected_ssim": 0.98015
   },
   "assets/previews/l1.webp": {
-   "quality": 38,
-   "expected_bytes": 4282,
-   "expected_psnr": 43.000097,
-   "expected_ssim": 0.98108
+   "quality": 36,
+   "expected_bytes": 4162,
+   "expected_psnr": 42.855425,
+   "expected_ssim": 0.980786
   },
   "assets/previews/l10.webp": {
-   "quality": 57,
-   "expected_bytes": 7430,
-   "expected_psnr": 43.075705,
-   "expected_ssim": 0.983766
+   "quality": 50,
+   "expected_bytes": 6544,
+   "expected_psnr": 42.415498,
+   "expected_ssim": 0.981549
   },
   "assets/previews/l11.webp": {
-   "quality": 75,
-   "expected_bytes": 16722,
-   "expected_psnr": 43.100985,
-   "expected_ssim": 0.983889
+   "quality": 71,
+   "expected_bytes": 16112,
+   "expected_psnr": 42.723789,
+   "expected_ssim": 0.983097
   },
   "assets/previews/l12.webp": {
-   "quality": 72,
-   "expected_bytes": 16078,
-   "expected_psnr": 43.167403,
-   "expected_ssim": 0.986039
+   "quality": 71,
+   "expected_bytes": 15804,
+   "expected_psnr": 42.879871,
+   "expected_ssim": 0.98537
   },
   "assets/previews/l13.webp": {
-   "quality": 78,
-   "expected_bytes": 22044,
-   "expected_psnr": 43.530404,
-   "expected_ssim": 0.986749
+   "quality": 76,
+   "expected_bytes": 20400,
+   "expected_psnr": 42.534879,
+   "expected_ssim": 0.983533
   },
   "assets/previews/l14.webp": {
-   "quality": 74,
-   "expected_bytes": 17268,
-   "expected_psnr": 43.046545,
-   "expected_ssim": 0.984963
+   "quality": 71,
+   "expected_bytes": 16912,
+   "expected_psnr": 42.640987,
+   "expected_ssim": 0.983828
   },
   "assets/previews/l15.webp": {
-   "quality": 72,
-   "expected_bytes": 15642,
-   "expected_psnr": 43.078054,
-   "expected_ssim": 0.986176
+   "quality": 71,
+   "expected_bytes": 15412,
+   "expected_psnr": 42.850445,
+   "expected_ssim": 0.985629
   },
   "assets/previews/l16.webp": {
-   "quality": 78,
-   "expected_bytes": 23788,
-   "expected_psnr": 43.321593,
-   "expected_ssim": 0.987671
+   "quality": 77,
+   "expected_bytes": 22934,
+   "expected_psnr": 42.738392,
+   "expected_ssim": 0.985854
   },
   "assets/previews/l17.webp": {
-   "quality": 75,
-   "expected_bytes": 16832,
-   "expected_psnr": 43.227941,
-   "expected_ssim": 0.9867
+   "quality": 71,
+   "expected_bytes": 16116,
+   "expected_psnr": 42.516409,
+   "expected_ssim": 0.984759
   },
   "assets/previews/l18.webp": {
-   "quality": 76,
-   "expected_bytes": 17084,
-   "expected_psnr": 43.03919,
-   "expected_ssim": 0.986327
+   "quality": 74,
+   "expected_bytes": 16278,
+   "expected_psnr": 42.46545,
+   "expected_ssim": 0.984689
   },
   "assets/previews/l19.webp": {
-   "quality": 78,
-   "expected_bytes": 26238,
-   "expected_psnr": 43.259368,
-   "expected_ssim": 0.988158
+   "quality": 77,
+   "expected_bytes": 25440,
+   "expected_psnr": 42.607654,
+   "expected_ssim": 0.986759
   },
   "assets/previews/l2.webp": {
-   "quality": 50,
-   "expected_bytes": 5708,
-   "expected_psnr": 43.030851,
-   "expected_ssim": 0.98204
+   "quality": 43,
+   "expected_bytes": 5296,
+   "expected_psnr": 42.443121,
+   "expected_ssim": 0.980419
   },
   "assets/previews/l20.webp": {
-   "quality": 71,
-   "expected_bytes": 14846,
-   "expected_psnr": 43.060043,
-   "expected_ssim": 0.983992
+   "quality": 67,
+   "expected_bytes": 14070,
+   "expected_psnr": 42.458535,
+   "expected_ssim": 0.981899
   },
   "assets/previews/l21.webp": {
-   "quality": 74,
-   "expected_bytes": 17082,
-   "expected_psnr": 43.038885,
-   "expected_ssim": 0.98565
+   "quality": 71,
+   "expected_bytes": 16596,
+   "expected_psnr": 42.573787,
+   "expected_ssim": 0.984324
   },
   "assets/previews/l22.webp": {
-   "quality": 77,
-   "expected_bytes": 19774,
-   "expected_psnr": 43.011254,
-   "expected_ssim": 0.984946
+   "quality": 76,
+   "expected_bytes": 19228,
+   "expected_psnr": 42.780343,
+   "expected_ssim": 0.986642
   },
   "assets/previews/l23.webp": {
-   "quality": 76,
-   "expected_bytes": 19448,
-   "expected_psnr": 43.163476,
-   "expected_ssim": 0.985663
+   "quality": 74,
+   "expected_bytes": 18834,
+   "expected_psnr": 42.466953,
+   "expected_ssim": 0.983739
   },
   "assets/previews/l24.webp": {
-   "quality": 78,
-   "expected_bytes": 23908,
-   "expected_psnr": 43.671132,
-   "expected_ssim": 0.988149
+   "quality": 76,
+   "expected_bytes": 22554,
+   "expected_psnr": 42.602074,
+   "expected_ssim": 0.985281
   },
   "assets/previews/l25.webp": {
-   "quality": 78,
-   "expected_bytes": 22290,
-   "expected_psnr": 43.47058,
-   "expected_ssim": 0.987162
+   "quality": 76,
+   "expected_bytes": 21146,
+   "expected_psnr": 42.324427,
+   "expected_ssim": 0.984055
   },
   "assets/previews/l26.webp": {
-   "quality": 76,
-   "expected_bytes": 20024,
-   "expected_psnr": 43.42216,
-   "expected_ssim": 0.987468
+   "quality": 74,
+   "expected_bytes": 19288,
+   "expected_psnr": 42.586867,
+   "expected_ssim": 0.985179
   },
   "assets/previews/l27.webp": {
-   "quality": 78,
-   "expected_bytes": 22782,
-   "expected_psnr": 43.100923,
-   "expected_ssim": 0.989186
+   "quality": 77,
+   "expected_bytes": 22014,
+   "expected_psnr": 42.491025,
+   "expected_ssim": 0.987924
   },
   "assets/previews/l28.webp": {
-   "quality": 76,
-   "expected_bytes": 18706,
-   "expected_psnr": 43.419896,
-   "expected_ssim": 0.987051
+   "quality": 74,
+   "expected_bytes": 17996,
+   "expected_psnr": 42.775383,
+   "expected_ssim": 0.985386
   },
   "assets/previews/l29.webp": {
-   "quality": 77,
-   "expected_bytes": 19168,
-   "expected_psnr": 43.463628,
-   "expected_ssim": 0.988108
+   "quality": 74,
+   "expected_bytes": 18044,
+   "expected_psnr": 42.319858,
+   "expected_ssim": 0.985105
   },
   "assets/previews/l3.webp": {
-   "quality": 41,
-   "expected_bytes": 4470,
-   "expected_psnr": 43.054451,
-   "expected_ssim": 0.980196
+   "quality": 40,
+   "expected_bytes": 4404,
+   "expected_psnr": 42.965693,
+   "expected_ssim": 0.98015
   },
   "assets/previews/l30.webp": {
-   "quality": 77,
-   "expected_bytes": 21488,
-   "expected_psnr": 43.149281,
-   "expected_ssim": 0.986552
+   "quality": 76,
+   "expected_bytes": 20738,
+   "expected_psnr": 42.569366,
+   "expected_ssim": 0.985018
   },
   "assets/previews/l31.webp": {
-   "quality": 77,
-   "expected_bytes": 21200,
-   "expected_psnr": 43.330049,
-   "expected_ssim": 0.987042
+   "quality": 76,
+   "expected_bytes": 20500,
+   "expected_psnr": 42.720299,
+   "expected_ssim": 0.985106
   },
   "assets/previews/l32.webp": {
-   "quality": 77,
-   "expected_bytes": 22414,
-   "expected_psnr": 43.297535,
-   "expected_ssim": 0.98691
+   "quality": 76,
+   "expected_bytes": 21964,
+   "expected_psnr": 42.986956,
+   "expected_ssim": 0.985724
   },
   "assets/previews/l33.webp": {
-   "quality": 76,
-   "expected_bytes": 21688,
-   "expected_psnr": 43.109739,
-   "expected_ssim": 0.987705
+   "quality": 74,
+   "expected_bytes": 20982,
+   "expected_psnr": 42.485502,
+   "expected_ssim": 0.985677
   },
   "assets/previews/l34.webp": {
-   "quality": 76,
-   "expected_bytes": 19332,
-   "expected_psnr": 43.047263,
-   "expected_ssim": 0.986486
+   "quality": 74,
+   "expected_bytes": 18828,
+   "expected_psnr": 42.55282,
+   "expected_ssim": 0.985176
   },
   "assets/previews/l35.webp": {
-   "quality": 77,
-   "expected_bytes": 22664,
-   "expected_psnr": 43.092333,
-   "expected_ssim": 0.986935
+   "quality": 76,
+   "expected_bytes": 21954,
+   "expected_psnr": 42.548505,
+   "expected_ssim": 0.985462
   },
   "assets/previews/l36.webp": {
-   "quality": 77,
-   "expected_bytes": 22762,
-   "expected_psnr": 43.172054,
-   "expected_ssim": 0.987071
+   "quality": 76,
+   "expected_bytes": 21810,
+   "expected_psnr": 42.534499,
+   "expected_ssim": 0.985857
   },
   "assets/previews/l37.webp": {
-   "quality": 79,
-   "expected_bytes": 25776,
-   "expected_psnr": 43.480826,
-   "expected_ssim": 0.987554
-  },
-  "assets/previews/l38.webp": {
-   "quality": 76,
-   "expected_bytes": 20816,
-   "expected_psnr": 43.039625,
-   "expected_ssim": 0.984954
-  },
-  "assets/previews/l39.webp": {
    "quality": 78,
-   "expected_bytes": 24680,
-   "expected_psnr": 43.573928,
-   "expected_ssim": 0.98863
-  },
-  "assets/previews/l4.webp": {
-   "quality": 70,
-   "expected_bytes": 13182,
-   "expected_psnr": 43.088373,
-   "expected_ssim": 0.982379
-  },
-  "assets/previews/l40.webp": {
-   "quality": 78,
-   "expected_bytes": 25856,
-   "expected_psnr": 43.44297,
-   "expected_ssim": 0.989344
-  },
-  "assets/previews/l41.webp": {
-   "quality": 78,
-   "expected_bytes": 23584,
-   "expected_psnr": 43.295424,
-   "expected_ssim": 0.988392
-  },
-  "assets/previews/l42.webp": {
-   "quality": 77,
-   "expected_bytes": 21806,
-   "expected_psnr": 43.231458,
-   "expected_ssim": 0.987304
-  },
-  "assets/previews/l43.webp": {
-   "quality": 78,
-   "expected_bytes": 25512,
-   "expected_psnr": 43.071997,
-   "expected_ssim": 0.98751
-  },
-  "assets/previews/l44.webp": {
-   "quality": 77,
-   "expected_bytes": 25530,
-   "expected_psnr": 43.175403,
-   "expected_ssim": 0.988432
-  },
-  "assets/previews/l45.webp": {
-   "quality": 78,
-   "expected_bytes": 27744,
-   "expected_psnr": 43.042233,
-   "expected_ssim": 0.987663
-  },
-  "assets/previews/l46.webp": {
-   "quality": 72,
-   "expected_bytes": 16014,
-   "expected_psnr": 43.083599,
+   "expected_bytes": 24852,
+   "expected_psnr": 42.749042,
    "expected_ssim": 0.985961
   },
-  "assets/previews/l47.webp": {
+  "assets/previews/l38.webp": {
    "quality": 75,
-   "expected_bytes": 17658,
-   "expected_psnr": 43.027725,
-   "expected_ssim": 0.985382
+   "expected_bytes": 20114,
+   "expected_psnr": 42.480314,
+   "expected_ssim": 0.983354
+  },
+  "assets/previews/l39.webp": {
+   "quality": 76,
+   "expected_bytes": 23490,
+   "expected_psnr": 42.6299,
+   "expected_ssim": 0.986442
+  },
+  "assets/previews/l4.webp": {
+   "quality": 67,
+   "expected_bytes": 12618,
+   "expected_psnr": 42.663688,
+   "expected_ssim": 0.981128
+  },
+  "assets/previews/l40.webp": {
+   "quality": 76,
+   "expected_bytes": 24490,
+   "expected_psnr": 42.38779,
+   "expected_ssim": 0.987065
+  },
+  "assets/previews/l41.webp": {
+   "quality": 76,
+   "expected_bytes": 22506,
+   "expected_psnr": 42.336403,
+   "expected_ssim": 0.985873
+  },
+  "assets/previews/l42.webp": {
+   "quality": 76,
+   "expected_bytes": 21408,
+   "expected_psnr": 42.706,
+   "expected_ssim": 0.985435
+  },
+  "assets/previews/l43.webp": {
+   "quality": 77,
+   "expected_bytes": 24946,
+   "expected_psnr": 42.739456,
+   "expected_ssim": 0.986911
+  },
+  "assets/previews/l44.webp": {
+   "quality": 76,
+   "expected_bytes": 24876,
+   "expected_psnr": 42.572257,
+   "expected_ssim": 0.987093
+  },
+  "assets/previews/l45.webp": {
+   "quality": 77,
+   "expected_bytes": 26784,
+   "expected_psnr": 42.481521,
+   "expected_ssim": 0.987268
+  },
+  "assets/previews/l46.webp": {
+   "quality": 71,
+   "expected_bytes": 15808,
+   "expected_psnr": 42.933424,
+   "expected_ssim": 0.985385
+  },
+  "assets/previews/l47.webp": {
+   "quality": 71,
+   "expected_bytes": 17040,
+   "expected_psnr": 42.350691,
+   "expected_ssim": 0.983606
   },
   "assets/previews/l48.webp": {
-   "quality": 73,
-   "expected_bytes": 16172,
-   "expected_psnr": 43.188836,
-   "expected_ssim": 0.986513
+   "quality": 71,
+   "expected_bytes": 15664,
+   "expected_psnr": 42.758515,
+   "expected_ssim": 0.984909
   },
   "assets/previews/l49.webp": {
-   "quality": 77,
-   "expected_bytes": 22588,
-   "expected_psnr": 43.011614,
-   "expected_ssim": 0.986568
+   "quality": 76,
+   "expected_bytes": 21850,
+   "expected_psnr": 42.522286,
+   "expected_ssim": 0.984848
   },
   "assets/previews/l5.webp": {
-   "quality": 39,
-   "expected_bytes": 4164,
-   "expected_psnr": 43.034565,
-   "expected_ssim": 0.980427
+   "quality": 38,
+   "expected_bytes": 4052,
+   "expected_psnr": 42.941839,
+   "expected_ssim": 0.980012
   },
   "assets/previews/l50.webp": {
-   "quality": 76,
-   "expected_bytes": 18606,
-   "expected_psnr": 43.329014,
-   "expected_ssim": 0.987213
+   "quality": 74,
+   "expected_bytes": 18024,
+   "expected_psnr": 42.76382,
+   "expected_ssim": 0.986245
   },
   "assets/previews/l51.webp": {
-   "quality": 78,
-   "expected_bytes": 26534,
-   "expected_psnr": 43.147167,
-   "expected_ssim": 0.988409
+   "quality": 77,
+   "expected_bytes": 25718,
+   "expected_psnr": 42.42283,
+   "expected_ssim": 0.986809
   },
   "assets/previews/l52.webp": {
-   "quality": 74,
-   "expected_bytes": 15844,
-   "expected_psnr": 43.087147,
-   "expected_ssim": 0.984625
+   "quality": 71,
+   "expected_bytes": 15334,
+   "expected_psnr": 42.613987,
+   "expected_ssim": 0.98342
   },
   "assets/previews/l53.webp": {
-   "quality": 76,
-   "expected_bytes": 17750,
-   "expected_psnr": 43.510858,
-   "expected_ssim": 0.987164
+   "quality": 71,
+   "expected_bytes": 16554,
+   "expected_psnr": 42.325362,
+   "expected_ssim": 0.983791
   },
   "assets/previews/l54.webp": {
-   "quality": 77,
-   "expected_bytes": 19810,
-   "expected_psnr": 43.428675,
-   "expected_ssim": 0.988016
+   "quality": 76,
+   "expected_bytes": 19374,
+   "expected_psnr": 42.933796,
+   "expected_ssim": 0.987
   },
   "assets/previews/l55.webp": {
-   "quality": 77,
-   "expected_bytes": 19862,
-   "expected_psnr": 43.420699,
-   "expected_ssim": 0.987125
+   "quality": 74,
+   "expected_bytes": 18794,
+   "expected_psnr": 42.337466,
+   "expected_ssim": 0.984322
   },
   "assets/previews/l56.webp": {
-   "quality": 78,
-   "expected_bytes": 23524,
-   "expected_psnr": 43.310803,
-   "expected_ssim": 0.987563
+   "quality": 76,
+   "expected_bytes": 22500,
+   "expected_psnr": 42.465841,
+   "expected_ssim": 0.98525
   },
   "assets/previews/l57.webp": {
-   "quality": 76,
-   "expected_bytes": 20108,
-   "expected_psnr": 43.187676,
-   "expected_ssim": 0.98709
+   "quality": 74,
+   "expected_bytes": 19496,
+   "expected_psnr": 42.509049,
+   "expected_ssim": 0.9853
   },
   "assets/previews/l58.webp": {
-   "quality": 78,
-   "expected_bytes": 22404,
-   "expected_psnr": 43.033842,
-   "expected_ssim": 0.988597
+   "quality": 77,
+   "expected_bytes": 21680,
+   "expected_psnr": 42.43277,
+   "expected_ssim": 0.987274
   },
   "assets/previews/l59.webp": {
-   "quality": 76,
-   "expected_bytes": 18618,
-   "expected_psnr": 43.379356,
-   "expected_ssim": 0.98719
+   "quality": 74,
+   "expected_bytes": 17922,
+   "expected_psnr": 42.736017,
+   "expected_ssim": 0.985533
   },
   "assets/previews/l6.webp": {
-   "quality": 70,
-   "expected_bytes": 16144,
-   "expected_psnr": 43.040421,
-   "expected_ssim": 0.984765
+   "quality": 67,
+   "expected_bytes": 15430,
+   "expected_psnr": 42.418427,
+   "expected_ssim": 0.982706
   },
   "assets/previews/l60.webp": {
-   "quality": 76,
-   "expected_bytes": 19046,
-   "expected_psnr": 43.151189,
-   "expected_ssim": 0.987488
+   "quality": 74,
+   "expected_bytes": 18234,
+   "expected_psnr": 42.343755,
+   "expected_ssim": 0.98532
   },
   "assets/previews/l61.webp": {
-   "quality": 78,
-   "expected_bytes": 22446,
-   "expected_psnr": 43.332271,
-   "expected_ssim": 0.986164
+   "quality": 76,
+   "expected_bytes": 21110,
+   "expected_psnr": 42.380274,
+   "expected_ssim": 0.983334
   },
   "assets/previews/l62.webp": {
-   "quality": 77,
-   "expected_bytes": 21304,
-   "expected_psnr": 43.038077,
-   "expected_ssim": 0.986255
+   "quality": 76,
+   "expected_bytes": 20766,
+   "expected_psnr": 42.592393,
+   "expected_ssim": 0.984973
   },
   "assets/previews/l63.webp": {
-   "quality": 76,
-   "expected_bytes": 22170,
-   "expected_psnr": 43.176253,
-   "expected_ssim": 0.985991
+   "quality": 74,
+   "expected_bytes": 21314,
+   "expected_psnr": 42.35513,
+   "expected_ssim": 0.983763
   },
   "assets/previews/l64.webp": {
-   "quality": 76,
-   "expected_bytes": 19620,
-   "expected_psnr": 43.449646,
-   "expected_ssim": 0.987126
+   "quality": 74,
+   "expected_bytes": 18976,
+   "expected_psnr": 42.773052,
+   "expected_ssim": 0.985251
   },
   "assets/previews/l65.webp": {
-   "quality": 78,
-   "expected_bytes": 23450,
-   "expected_psnr": 43.376682,
-   "expected_ssim": 0.98794
+   "quality": 76,
+   "expected_bytes": 21902,
+   "expected_psnr": 42.381722,
+   "expected_ssim": 0.98522
   },
   "assets/previews/l66.webp": {
-   "quality": 78,
-   "expected_bytes": 23470,
-   "expected_psnr": 43.174295,
-   "expected_ssim": 0.986369
+   "quality": 77,
+   "expected_bytes": 22436,
+   "expected_psnr": 42.806319,
+   "expected_ssim": 0.986562
   },
   "assets/previews/l67.webp": {
-   "quality": 79,
-   "expected_bytes": 25482,
-   "expected_psnr": 43.125682,
-   "expected_ssim": 0.985882
+   "quality": 78,
+   "expected_bytes": 24508,
+   "expected_psnr": 42.74638,
+   "expected_ssim": 0.987023
   },
   "assets/previews/l68.webp": {
-   "quality": 77,
-   "expected_bytes": 21360,
-   "expected_psnr": 43.302764,
-   "expected_ssim": 0.986056
+   "quality": 74,
+   "expected_bytes": 20276,
+   "expected_psnr": 42.318718,
+   "expected_ssim": 0.983297
   },
   "assets/previews/l69.webp": {
-   "quality": 78,
-   "expected_bytes": 24708,
-   "expected_psnr": 43.53329,
-   "expected_ssim": 0.988513
+   "quality": 76,
+   "expected_bytes": 23500,
+   "expected_psnr": 42.64347,
+   "expected_ssim": 0.986549
   },
   "assets/previews/l7.webp": {
-   "quality": 72,
-   "expected_bytes": 15886,
-   "expected_psnr": 43.096279,
-   "expected_ssim": 0.985919
+   "quality": 71,
+   "expected_bytes": 15642,
+   "expected_psnr": 42.91245,
+   "expected_ssim": 0.985326
   },
   "assets/previews/l70.webp": {
-   "quality": 78,
-   "expected_bytes": 26044,
-   "expected_psnr": 43.267712,
-   "expected_ssim": 0.989306
+   "quality": 77,
+   "expected_bytes": 25444,
+   "expected_psnr": 42.74106,
+   "expected_ssim": 0.988295
   },
   "assets/previews/l71.webp": {
-   "quality": 78,
-   "expected_bytes": 22998,
-   "expected_psnr": 43.438968,
-   "expected_ssim": 0.988243
+   "quality": 76,
+   "expected_bytes": 21934,
+   "expected_psnr": 42.53049,
+   "expected_ssim": 0.98597
   },
   "assets/previews/l72.webp": {
-   "quality": 77,
-   "expected_bytes": 21838,
-   "expected_psnr": 43.208511,
-   "expected_ssim": 0.987206
+   "quality": 76,
+   "expected_bytes": 21474,
+   "expected_psnr": 42.815761,
+   "expected_ssim": 0.985866
   },
   "assets/previews/l73.webp": {
-   "quality": 78,
-   "expected_bytes": 26074,
-   "expected_psnr": 43.229645,
-   "expected_ssim": 0.987913
+   "quality": 77,
+   "expected_bytes": 25470,
+   "expected_psnr": 42.903601,
+   "expected_ssim": 0.987684
   },
   "assets/previews/l74.webp": {
-   "quality": 78,
-   "expected_bytes": 26146,
-   "expected_psnr": 43.490677,
-   "expected_ssim": 0.988943
+   "quality": 76,
+   "expected_bytes": 24938,
+   "expected_psnr": 42.557539,
+   "expected_ssim": 0.986891
   },
   "assets/previews/l75.webp": {
-   "quality": 78,
-   "expected_bytes": 27412,
-   "expected_psnr": 43.332063,
-   "expected_ssim": 0.988691
+   "quality": 77,
+   "expected_bytes": 26694,
+   "expected_psnr": 42.488569,
+   "expected_ssim": 0.985513
   },
   "assets/previews/l8.webp": {
-   "quality": 47,
-   "expected_bytes": 5286,
-   "expected_psnr": 43.029223,
-   "expected_ssim": 0.981245
+   "quality": 43,
+   "expected_bytes": 5072,
+   "expected_psnr": 42.765548,
+   "expected_ssim": 0.980407
   },
   "assets/previews/l9.webp": {
-   "quality": 76,
-   "expected_bytes": 18286,
-   "expected_psnr": 43.059488,
-   "expected_ssim": 0.985374
+   "quality": 74,
+   "expected_bytes": 17586,
+   "expected_psnr": 42.488915,
+   "expected_ssim": 0.983446
   },
   "assets/ui/level_screen_bg.webp": {
    "quality": 63,
@@ -734,10 +734,10 @@
    "expected_ssim": 0.980281
   },
   "assets/ui/menu_bg.webp": {
-   "quality": 76,
-   "expected_bytes": 86962,
-   "expected_psnr": 43.292035,
-   "expected_ssim": 0.98574
+   "quality": 71,
+   "expected_bytes": 80270,
+   "expected_psnr": 42.669893,
+   "expected_ssim": 0.984315
   }
  }
 }
