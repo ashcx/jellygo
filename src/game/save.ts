@@ -156,6 +156,7 @@ export class SaveStore {
   private readonly onError?: (error: unknown) => void;
   private readonly lifetimeFlushMs: number;
   private futureVersionBlocked = false;
+  private legacyReadFailed = false;
   private lifetimeDirty = false;
   private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWrittenSave: string | null = null;
@@ -208,10 +209,12 @@ export class SaveStore {
         if (parsed && typeof parsed === 'object' && parsed.version === 2) {
           this.state = this.sanitize(parsed);
           this.lastWrittenSave = raw;
+          this.legacyReadFailed = false;
           return false;
         }
         if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > 2) {
           this.futureVersionBlocked = true;
+          this.legacyReadFailed = false;
           this.lastWrittenSave = raw;
           this.state = defaultSaveState();
           this.reportError(new Error('unsupported save version'));
@@ -223,7 +226,9 @@ export class SaveStore {
       }
     }
     this.state = defaultSaveState();
-    return this.migrateLegacy();
+    const legacyFailed = this.migrateLegacy();
+    this.legacyReadFailed = legacyFailed;
+    return legacyFailed;
   }
 
   private persistBootSave(): void {
@@ -329,6 +334,10 @@ export class SaveStore {
       return false;
     }
     if (this.futureVersionBlocked) return false;
+    if (this.legacyReadFailed) {
+      if (this.migrateLegacy()) return false;
+      this.legacyReadFailed = false;
+    }
     try {
       const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
@@ -346,6 +355,7 @@ export class SaveStore {
     this.lifetimeDirty = false;
     const { sfx, music, quality } = this.state;
     this.futureVersionBlocked = false;
+    this.legacyReadFailed = false;
     this.state = defaultSaveState();
     this.state.sfx = sfx;
     this.state.music = music;
