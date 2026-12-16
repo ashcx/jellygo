@@ -9,7 +9,7 @@ export const SAVE_KEY_V2 = 'jellygo_save_v2';
 export const LEGACY_STARS_KEY = 'jellygo_stars_v1';
 export const LEGACY_SFX_KEY = 'jg_sfx';
 export const LEGACY_MUSIC_KEY = 'jg_music';
-export const MAX_LEVEL = 75;
+export const MAX_LEVEL = 76;
 export const MAX_SKIP_TOKENS = 5;
 
 const LIFETIME_FIELDS: Array<keyof LifetimeStats> = [
@@ -100,10 +100,15 @@ function num(value: unknown, fallback = 0): number {
   return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : fallback;
 }
 
+function isRecordableLevelId(levelId: string): boolean {
+  return levelId === 'story' || levelId === 'b1' || (/^l[1-9]\d*$/.test(levelId) && levelNumber(levelId) <= MAX_LEVEL);
+}
+
 function sanitizeRecord(value: unknown): Record<string, number> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (!isRecordableLevelId(k)) continue;
     const n = num(v, -1);
     if (n >= 0) out[k] = n;
   }
@@ -135,7 +140,7 @@ export function levelNumber(levelId: string): number {
 }
 
 function isCampaignLevelId(levelId: string): boolean {
-  return levelId === 'l1' || levelId === 'b1' || (/^l\d+$/.test(levelId) && levelNumber(levelId) <= MAX_LEVEL);
+  return levelId === 'l1' || levelId === 'b1' || (/^l[1-9]\d*$/.test(levelId) && levelNumber(levelId) <= MAX_LEVEL);
 }
 
 export interface SaveStoreOptions {
@@ -252,7 +257,7 @@ export class SaveStore {
       hat: typeof parsed.hat === 'string' ? parsed.hat : '',
       newHats: parsed.newHats === true,
       sandboxUnlock: parsed.sandboxUnlock === true,
-      skipped: sanitizeStrings(parsed.skipped).filter((id) => /^l[1-9]\d*$/.test(id) && levelNumber(id) <= MAX_LEVEL),
+      skipped: sanitizeStrings(parsed.skipped).filter((id) => id !== 'l76' && /^l[1-9]\d*$/.test(id) && levelNumber(id) <= MAX_LEVEL),
       storySeen: parsed.storySeen === true,
       sfx: parsed.sfx !== false,
       music: parsed.music !== false,
@@ -410,7 +415,7 @@ export class SaveStore {
   }
 
   public completed(levelId: string): boolean {
-    return this.isSkipped(levelId) || levelId in this.state.topScores || (this.state.bestStars[levelId] ?? 0) > 0;
+    return this.isSkipped(levelId) || Object.prototype.hasOwnProperty.call(this.state.topScores, levelId) || (this.state.bestStars[levelId] ?? 0) > 0;
   }
 
   public isSkipped(levelId: string): boolean {
@@ -418,6 +423,7 @@ export class SaveStore {
   }
 
   public recordVictory(levelId: string, score: number, stars: number, timeSec: number, survived: number): void {
+    if (!isRecordableLevelId(levelId)) return;
     const cleanScore = num(score, 0);
     const prevTop = this.state.topScores[levelId];
     if (prevTop === undefined || cleanScore > prevTop) this.state.topScores[levelId] = cleanScore;
@@ -443,8 +449,8 @@ export class SaveStore {
 
   public canSkip(levelId: string): boolean {
     if (this.state.skipped.length >= MAX_SKIP_TOKENS) return false;
-    if (levelId === 'story' || levelId === 'b1' || levelId === 'l45' || levelId === 'l75') return false;
-    if (!/^l\d+$/.test(levelId) || levelNumber(levelId) > MAX_LEVEL) return false;
+    if (levelId === 'story' || levelId === 'b1' || levelId === 'l45' || levelId === 'l75' || levelId === 'l76') return false;
+    if (!/^l[1-9]\d*$/.test(levelId) || levelNumber(levelId) > MAX_LEVEL) return false;
     return !this.completed(levelId);
   }
 

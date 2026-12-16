@@ -1505,6 +1505,10 @@
   color: #ff6b6b;
 }
 
+.jg-ls-difficulty.diff-bonus {
+  color: #ff6b6b;
+}
+
 .jg-ls-preview {
   position: absolute;
   left: 57.6%;
