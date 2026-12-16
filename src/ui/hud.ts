@@ -2160,13 +2160,27 @@ export class HudController {
         6,
       ),
     );
+    const radialIsForTarget = this.input.radialTargetId === target.id;
     this.radialContainer.querySelectorAll('.jg-radial-btn, .jg-radial-badge').forEach((el) => {
       const r = this.viewport.toLocalRect(el);
       if (r.width > 0 && r.height > 0) {
         blockers.push(padRect(r, 6));
-        radialMinTop = Math.min(radialMinTop, r.top);
+        if (radialIsForTarget) radialMinTop = Math.min(radialMinTop, r.top);
       }
     });
+    if (this.sim) {
+      for (const b of this.sim.buildings) {
+        if (b.id === target.id) continue;
+        const pt = this.renderer.worldToScreen(b.x, b.y);
+        const size = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, b.baseScale) * 96));
+        blockers.push(
+          padRect(
+            { left: pt.x - size / 2, top: pt.y - size / 2, right: pt.x + size / 2, bottom: pt.y + size / 2 },
+            6,
+          ),
+        );
+      }
+    }
     if (!this.tooltipEl.classList.contains('hidden')) {
       const tr = this.viewport.toLocalRect(this.tooltipEl);
       if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
