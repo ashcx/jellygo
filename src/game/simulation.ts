@@ -64,14 +64,14 @@ const LEVEL_PAR_TIMES: number[] = [
   20, 30, 54, 48, 45, 66, 66, 46, 106, 70, 66, 63, 147, 140, 84, 120, 74, 130, 72, 135, 158, 139, 113, 98, 149,
   164, 119, 148, 138, 123, 133, 101, 82, 140, 278, 195, 156, 216, 188, 246, 116, 323, 310, 351, 398, 133, 178,
   112, 118, 168, 88, 171, 198, 123, 210, 264, 204, 262, 182, 162, 202, 135, 221, 172, 321, 303, 229, 259, 157,
-  288, 143, 217, 389, 214, 245,
+  288, 143, 217, 389, 214, 245, 180,
 ];
 
 const LEVEL_3STAR_SCORES: number[] = [
   5, 20, 30, 100, 30, 164, 210, 50, 372, 70, 165, 173, 398, 350, 338, 562, 329, 456, 318, 629, 818, 658, 283, 290,
   518, 805, 356, 327, 400, 353, 665, 285, 366, 773, 1486, 1273, 656, 1266, 1133, 2577, 866, 1663, 1477, 2988, 4580,
   577, 693, 469, 666, 467, 488, 548, 1005, 429, 852, 727, 687, 665, 360, 800, 902, 758, 1169, 863, 1869, 1776, 1637,
-  2029, 956, 2734, 1377, 789, 2215, 2146, 4040,
+  2029, 956, 2734, 1377, 789, 2215, 2146, 4040, 2500,
 ];
 
 export class GameSimulation {
@@ -170,6 +170,7 @@ export class GameSimulation {
       smart: 'king',
       boss: 'pirate',
       story: 'king',
+      hybrid: 'pirate',
     };
     for (const bot of level.bots) {
       this.factionHats.set(bot.color, botHatMap[bot.type] ?? '');
@@ -1251,7 +1252,7 @@ export class GameSimulation {
       activeFactions.unshift('blue');
     }
 
-    const idx = Math.max(0, Math.min(74, this.level.index - 1));
+    const idx = Math.max(0, Math.min(75, this.level.index - 1));
     const t = Math.max(1, Math.round(this.elapsedTime));
     const par = LEVEL_PAR_TIMES[idx] ?? 60;
     let mult = par / t;

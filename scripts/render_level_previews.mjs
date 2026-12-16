@@ -137,8 +137,9 @@ async function main() {
     await sleep(150);
 
     const hashes = new Set();
-    for (let i = 1; i <= 75; i++) {
-      const lid = `l${i}`;
+    const previewIds = [...Array.from({ length: 75 }, (_, i) => `l${i + 1}`), 'l76'];
+    for (let i = 0; i < previewIds.length; i++) {
+      const lid = previewIds[i];
       await client.eval(`window.__jellygo.loadLevel(${JSON.stringify(lid)})`);
       await client.eval(
         'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
@@ -151,13 +152,13 @@ async function main() {
       }
       hashes.add(createHash('sha256').update(buf).digest('hex'));
       await fs.writeFile(path.join(OUT_DIR, `${lid}.webp`), buf);
-      if (i % 15 === 0) console.log(`Rendered ${i}/75 previews`);
+      if ((i + 1) % 15 === 0) console.log(`Rendered ${i + 1}/76 previews`);
     }
 
-    if (hashes.size !== 75) {
-      throw new Error(`Expected 75 unique preview images, got ${hashes.size}`);
+    if (hashes.size !== 76) {
+      throw new Error(`Expected 76 unique preview images, got ${hashes.size}`);
     }
-    console.log('Generated 75/75 unique 560x420 WebP map previews cleanly.');
+    console.log('Generated 76/76 unique 560x420 WebP map previews cleanly.');
   } finally {
     client?.close();
     if (chrome?.pid) {
