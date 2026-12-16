@@ -1218,7 +1218,7 @@ def prepare_ui_assets() -> None:
 
 
 def prepare_building_cues() -> None:
-    cue_json_src = ROOT / "docs" / "audit-report" / "building_cue_data.json"
+    cue_json_src = ROOT / "scripts" / "asset-pipeline" / "building_cue_data.json"
     if not cue_json_src.exists():
         raise FileNotFoundError(f"Missing {cue_json_src}")
     shutil.copy2(cue_json_src, DATA_DIR / "building_cues.json")

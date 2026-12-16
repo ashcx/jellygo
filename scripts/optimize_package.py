@@ -1,24 +1,18 @@
 #!/usr/bin/env python3
-"""Size60 optimization pass. Run AFTER scripts/prepare_assets.py + bake_assets.mjs
-(restore pristine assets first), then `npm run build`.
+"""Optimize application assets after prepare_assets.py and bake_assets.mjs.
+Run `npm run build` after the optimizer finishes.
 
-Pipeline order: prepare_assets.py -> bake_assets.mjs -> optimize_package.py -> build -> gate.
+Pipeline order: prepare_assets.py -> bake_assets.mjs -> optimize_package.py -> build.
 
-Transforms (selection data in scripts/size60/*-manifest.json, derived from the
-.audit/size60 prototype ladders; see docs/size60-report.md):
-  images   per-asset WebP quality (binary-searched in the bg-images lane) from
-           lossless Chrome rasterizations of the SVG masters; previews/atlas/
-           tutorial PNGs re-encoded against decoded-pixel references (documented
-           caveat: no pristine master survives for those in the repo).
-           Gate per asset: PSNR >= 43 dB and SSIM >= 0.98 (hard floor 42 dB).
-  audio    smallest AAC rung passing the frozen SNR/LSD proxy per file
-           (audio lane GATE.md), head/tail silence trimmed, static gain matched.
-  svgo     every retained SVG optimized in place, render-verified vs original.
-  deletes  SVG fallbacks + atlas-fallback SVGs + never-referenced files
-           (bake sources remain under decompiled/; prepare_assets restores them).
+Transforms are configured by the manifests in scripts/asset-pipeline/:
+  images   encode WebP assets at the configured quality and compare them with
+           rasterized SVG masters or decoded source images.
+  audio    encode source masters as Opus and correct large loudness differences.
+  svgo     optimize retained SVGs and compare their renders with the originals.
+  deletes  remove fallbacks and replaced assets listed in the deletion manifest.
 
-Writes scripts/size60/optimize-log.json (per-asset metrics + output sha256).
-Requires: ffmpeg, google-chrome, node_modules/.bin/svgo (npm i -D svgo@4.1.0).
+The script prints warnings and keeps temporary working data under the OS temp
+folder. Requires ffmpeg, google-chrome, and the installed SVGO dependency.
 """
 import gzip
 import hashlib
@@ -32,11 +26,11 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
-M60 = ROOT / "scripts" / "size60"
+ASSET_PIPELINE = ROOT / "scripts" / "asset-pipeline"
 PSNR_MIN = 42.3
 SSIM_MIN = 0.98
 LOG = {"images": {}, "audio": {}, "svgo": {}, "deleted": [], "warnings": []}
-TMP = pathlib.Path(tempfile.mkdtemp(prefix="size60-", dir="/tmp/opencode"))
+TMP = pathlib.Path(tempfile.mkdtemp(prefix="jellygo-assets-"))
 
 
 def run(cmd, **kw):
@@ -80,7 +74,7 @@ def metrics(ref, cand, premult=False):
     return out
 
 
-RESUME_LOG = pathlib.Path("/tmp/opencode/size60-optimize.log")
+RESUME_LOG = pathlib.Path(tempfile.gettempdir()) / "jellygo-optimize-resume.log"
 
 
 def parse_resume_log():
@@ -118,7 +112,7 @@ def rasterize(jobs, out_subdir):
     outdir.mkdir(parents=True, exist_ok=True)
     jobs_path = TMP / f"jobs-{out_subdir}.json"
     jobs_path.write_text(json.dumps(jobs))
-    r = run(["node", str(M60 / "rasterize.mjs"), str(jobs_path), str(outdir)], timeout=1800)
+    r = run(["node", str(ASSET_PIPELINE / "rasterize.mjs"), str(jobs_path), str(outdir)], timeout=1800)
     if r.returncode != 0:
         raise RuntimeError(f"rasterize failed: {r.stdout[-500:]} {r.stderr[-500:]}")
     return outdir
@@ -137,8 +131,8 @@ def viewbox_size(svg_path):
 
 
 def phase_images():
-    manifest = json.loads((M60 / "image-manifest.json").read_text())["assets"]
-    deletions = json.loads((M60 / "deletion-manifest.json").read_text())
+    manifest = json.loads((ASSET_PIPELINE / "image-manifest.json").read_text())["assets"]
+    deletions = json.loads((ASSET_PIPELINE / "deletion-manifest.json").read_text())
     print(f"[images] {len(manifest)} manifest assets")
 
     # References from SVG masters at shipped size (backgrounds/menu/level 1600x1200,
@@ -258,8 +252,8 @@ def phase_audio():
     """Opus re-encode from the decompiled Flash masters. NO trimming (silence
     and padding are preserved so loops and decays keep their shape). One
     loudness-correction re-encode if |delta I| > 0.5 LU after the first pass.
-    See scripts/size60/verify_audio.py for the full verification report."""
-    manifest = json.loads((M60 / "audio-manifest.json").read_text())["files"]
+    Loudness is checked during encoding; shipping settings are in the asset manifest."""
+    manifest = json.loads((ASSET_PIPELINE / "audio-manifest.json").read_text())["files"]
     src_dir = PUBLIC / "assets/sounds"
     masters = ROOT / "decompiled/sounds"
     if not masters.exists():
@@ -313,7 +307,7 @@ def phase_audio():
 
 
 def phase_deletions_and_svgo():
-    deletions = json.loads((M60 / "deletion-manifest.json").read_text())
+    deletions = json.loads((ASSET_PIPELINE / "deletion-manifest.json").read_text())
     groups = (deletions["background_svg_fallbacks"] + deletions["ui_onerror_svg_fallbacks"] +
               deletions["atlas_fallback_svgs"] + deletions["never_referenced"] +
               deletions["replaced_by_webp"] + deletions["tutorial_png_replaced"])
@@ -369,33 +363,15 @@ def phase_deletions_and_svgo():
     print(f"[svgo] verified {len(LOG['svgo'])} files")
 
 
-def dump_log():
-    import math
-
-    def clean(o):
-        if isinstance(o, float) and math.isinf(o):
-            return None  # strict JSON (Node) has no Infinity
-        if isinstance(o, dict):
-            return {k: clean(v) for k, v in o.items()}
-        if isinstance(o, list):
-            return [clean(v) for v in o]
-        return o
-
-    (M60 / "optimize-log.json").write_text(json.dumps(clean(LOG), indent=1))
-
-
 def main():
     phases = sys.argv[1:] or ["images", "audio", "svgo"]
     if "images" in phases:
         phase_images()
-        dump_log()
     if "audio" in phases:
         phase_audio()
-        dump_log()
     if "svgo" in phases:
         phase_deletions_and_svgo()
-        dump_log()
-    print(f"[done] log -> scripts/size60/optimize-log.json, warnings={len(LOG['warnings'])}")
+    print(f"[done] warnings={len(LOG['warnings'])}")
     for w in LOG["warnings"][:20]:
         print("  WARN", w)
 

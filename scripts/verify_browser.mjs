@@ -2,12 +2,13 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EVIDENCE_DIR = process.env.JG_EVIDENCE_DIR
   ? path.resolve(process.env.JG_EVIDENCE_DIR)
-  : path.join(ROOT, 'docs/sprint-evidence/sprint-0');
+  : path.join(os.tmpdir(), 'jellygo-browser-evidence');
 const SHOT_DIR = EVIDENCE_DIR;
 const PREVIEW_PORT = Number(process.env.JG_PREVIEW_PORT || 4188);
 const CDP_PORT = Number(process.env.JG_CDP_PORT || 9229);

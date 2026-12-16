@@ -2,10 +2,8 @@
 """Extract Flash building cue (sleep / help / idle) placement and timeline data.
 
 Usage:
-  JAVA=/home/user/ffdec-tools/jdk-21.0.13.1+2-jre/bin/java
-  $JAVA -Xmx3g -jar /home/user/ffdec-tools/ffdec-cli.jar \
-      -swf2xml /home/user/jellygo/decompiled/JellyGo_renamed.swf /tmp/ffx/swf.xml
-  python3 extract_cue_data.py /tmp/ffx/swf.xml > building_cue_data.json
+  ffdec-cli -swf2xml JellyGo_renamed.swf /tmp/ffx/swf.xml
+  python3 scripts/asset-pipeline/extract_building_cue_data.py /tmp/ffx/swf.xml > scripts/asset-pipeline/building_cue_data.json
 
 Reads DefineSprite 2204 (Building_mc). For every frame label it records the clips
 placed under the instance names var_420 (sleep), var_384 (help) and var_393 (idle),

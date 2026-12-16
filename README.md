@@ -35,8 +35,8 @@ Jelly Go! is a faithful web remake of the classic Flash strategy game, rebuilt f
 ## Run it locally
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Then open the printed URL in your browser.
+Then open the printed URL in your browser. `npm run build` creates the Pages artifact in `dist/`; `npm run test:sim` runs the simulation checks.
