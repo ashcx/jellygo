@@ -989,7 +989,7 @@ export class HudController {
   }
 
   private levelPageCount(): number {
-    return Math.max(1, Math.ceil(this.lsAllLevels.length / LEVELS_PER_PAGE));
+    return Math.max(1, Math.ceil(this.levels.filter((l) => l.id !== 'story').length / LEVELS_PER_PAGE));
   }
 
   private levelTileLabel(level: LevelData): string {
@@ -2758,6 +2758,7 @@ export class HudController {
       const l = list[idx];
       if (!l) {
         slotEl.classList.add('hidden');
+        delete slotEl.dataset.lid;
         return;
       }
       slotEl.classList.remove('hidden');
