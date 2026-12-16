@@ -1,14 +1,14 @@
-# Size60 v3: 43.4% effective-wire reduction, offline-complete, Opus audio, streaming tar.gz tail bundle (≥60% proven unreachable under the binding constraints)
+# Size60 v3: 43.0% effective-wire reduction, offline-complete, Opus audio, streaming tar.gz tail bundle (≥60% proven unreachable under the binding constraints)
 
 Goal: cut Jelly Go!'s over-the-wire encoded download by ≥60% while keeping the
 game fully offline-complete after first visit, deleting the SVG background
 fallback, and holding every image above 42 dB PSNR against its lossless master.
 
-Verdict: **43.4% effective-wire reduction achieved; ≥60% is categorically
+Verdict: **43.0% effective-wire reduction achieved; ≥60% is categorically
 unreachable under those constraints** (see floor proof). The first-visit wire
-package is 7,791,073 B (boot assets gzipped individually 878,153 B + one
-streaming tail bundle 6,912,920 B) vs a 13,757,518 B baseline (target
-≤5,503,007 B; shortfall 2,288,066 B). A third revision (v3) adds a streaming
+package is 7,837,254 B after merging main's level-76 update (boot assets
+gzipped individually 892,212 B + one streaming tail bundle 6,945,042 B)
+vs a 13,757,518 B baseline (target ≤5,503,007 B; shortfall 2,334,247 B). A third revision (v3) adds a streaming
 tar.gz tail bundle for the non-boot assets; the per-file copies remain as
 on-demand/cache-miss fallback and are not fetched on a normal first visit.
 Every other hard gate passes (except the 60% size target, by the floor proof).
@@ -39,7 +39,7 @@ background fallback after the 60 s retry window).
 | assets/icons | 95,920 (3) | 95,910 (3) | ~0% |
 | JS/CSS chunks | 291,554 (10) | ~284,800 (10) | −2.3% |
 | root (html/manifest/sw) | 4,453 (3) | ~5,100 (3) | + |
-| **Effective wire** | **13,757,518 (502 files, 24,847,021 B raw)** | **7,791,073 (boot gzip 878,153 + bundle 6,912,920; 301 served files)** | **−43.4% effective, −58.2% raw** |
+| **Effective wire** | **13,757,518 (502 files, 24,847,021 B raw)** | **7,837,254 (boot gzip 892,212 + bundle 6,945,042; 302 served files)** | **−43.0% effective, −58.2% raw** |
 
 ## What changed
 
@@ -92,7 +92,7 @@ background fallback after the 60 s retry window).
   `KomikaDisplay.ttf` (duplicate dropped; both families load the one
   WOFF2). All fonts TTF → WOFF2, no glyph subsetting.
 - **Streaming tail bundle (v3).** `scripts/stamp-sw.mjs` builds
-  `dist/bundle-<stamp>.tar.gz` containing the 276 non-boot files in gameplay
+  `dist/bundle-<stamp>.tar.gz` containing the 277 non-boot files in gameplay
   priority order (backgrounds, sounds, previews, then UI/tutorial/hats/
   sprites/icons; atlas + L1 background stay in boot). `public/sw.js`
   streams the archive through native `DecompressionStream('gzip')`, parses
@@ -112,7 +112,7 @@ PASS: cache inventory covers every shipped file; offline reload boots and
 l1/l9/l45 load with zero failed requests; all 47 `.opus` decode offline;
 129 image assets verified vs log hashes + PSNR/SSIM (worst 42.32 dB);
 104 SVGO files hash+render verified; 47 audio hashes verified; optimize
-warnings = 0. PASS bundle covers exact tail set (276 entries). PASS scenario
+warnings = 0. PASS bundle covers exact tail set (277 entries). PASS scenario
 tests: normal (bundle fetched once, reload skips bundle), bundle-404 and
 corrupt-bundle both fall back to per-file warm and complete cache.
 FAIL (expected): encoded size ≤40% of baseline — see floor proof. Audio:
@@ -128,7 +128,7 @@ the game is playable long before warm completes.
 
 ## Why 60% is unreachable (floor proof)
 
-Shipped effective wire = 7,791,073 B. Target = 5,503,007 B. Shortfall = 2,288,066 B.
+Shipped effective wire = 7,837,254 B. Target = 5,503,007 B. Shortfall = 2,334,247 B.
 The shipped encodes are at (or within encoder noise of) the smallest
 passing encode per asset under the binding constraints (WebP sole-format,
 Opus music at mandated 48k, PSNR >42.3 search + SSIM ≥0.98). Exhaustiveness:
