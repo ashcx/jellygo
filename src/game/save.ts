@@ -246,14 +246,17 @@ export class SaveStore {
   }
 
   private persistBootSave(): void {
+    const serialized = JSON.stringify(this.state);
     try {
-      const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
-      this.lastWrittenSave = serialized;
     } catch (error) {
       this.reportError(error);
-      this.saveTokenUnsynced = true;
+      if (this.safeGet(SAVE_KEY_V2) !== serialized) {
+        this.saveTokenUnsynced = true;
+        return;
+      }
     }
+    this.lastWrittenSave = serialized;
   }
 
   private sanitize(parsed: Record<string, unknown>): SaveStateV2 {
