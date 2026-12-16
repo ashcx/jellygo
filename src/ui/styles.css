@@ -2810,7 +2810,7 @@ html.jg-short-480 .jg-tutorial-professor {
   .jg-levels-modal {
     aspect-ratio: auto;
     width: calc(var(--jg-vw, 100vw) * 0.94);
-    height: calc(var(--jg-vh, 100dvh) * 0.94);
+    height: auto;
     max-height: calc(var(--jg-vh, 100dvh) * 0.94);
     display: flex;
     flex-direction: column;
