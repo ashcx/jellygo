@@ -1,14 +1,17 @@
-# Size60 v2: 43.0% encoded-size reduction, offline-complete, Opus audio (≥60% proven unreachable under the binding constraints)
+# Size60 v3: 43.4% effective-wire reduction, offline-complete, Opus audio, streaming tar.gz tail bundle (≥60% proven unreachable under the binding constraints)
 
 Goal: cut Jelly Go!'s over-the-wire encoded download by ≥60% while keeping the
 game fully offline-complete after first visit, deleting the SVG background
 fallback, and holding every image above 42 dB PSNR against its lossless master.
 
-Verdict: **43.0% achieved; ≥60% is categorically unreachable under those
-constraints** (see floor proof). The shipped package is 7,839,004 B gzip vs a
-13,757,518 B baseline (target ≤5,503,007 B; shortfall 2,335,997 B). This
-revision trades ~1.09 MB of that gap for audio fidelity per owner decision
-(Opus from masters, no trims — see Audio). Every other hard gate passes.
+Verdict: **43.4% effective-wire reduction achieved; ≥60% is categorically
+unreachable under those constraints** (see floor proof). The first-visit wire
+package is 7,791,073 B (boot assets gzipped individually 878,153 B + one
+streaming tail bundle 6,912,920 B) vs a 13,757,518 B baseline (target
+≤5,503,007 B; shortfall 2,288,066 B). A third revision (v3) adds a streaming
+tar.gz tail bundle for the non-boot assets; the per-file copies remain as
+on-demand/cache-miss fallback and are not fetched on a normal first visit.
+Every other hard gate passes (except the 60% size target, by the floor proof).
 
 An earlier AAC revision reached 6,749,530 B (-50.9%) but an adversarial audit
 (proven, rerun-verified findings) showed compressed transients, shortened
@@ -36,7 +39,7 @@ background fallback after the 60 s retry window).
 | assets/icons | 95,920 (3) | 95,910 (3) | ~0% |
 | JS/CSS chunks | 291,554 (10) | ~284,800 (10) | −2.3% |
 | root (html/manifest/sw) | 4,453 (3) | ~5,100 (3) | + |
-| **Total** | **13,757,518 (502 files, 24,847,021 B raw)** | **7,839,004 (300 files, 10,396,872 B raw; brotli 7,696,183)** | **−43.0% gzip, −58.2% raw** |
+| **Effective wire** | **13,757,518 (502 files, 24,847,021 B raw)** | **7,791,073 (boot gzip 878,153 + bundle 6,912,920; 301 served files)** | **−43.4% effective, −58.2% raw** |
 
 ## What changed
 
@@ -88,11 +91,20 @@ background fallback after the 60 s retry window).
 - **Fonts.** `KomikaDisplayTutorial.ttf` was byte-identical to
   `KomikaDisplay.ttf` (duplicate dropped; both families load the one
   WOFF2). All fonts TTF → WOFF2, no glyph subsetting.
-- **Offline-complete SW.** `stamp-sw.mjs` precaches every shipped file in
-  the shell warmup (was 178 of 502). Old caches are deleted only after a
-  clean zero-failure warm (`public/sw.js`); warmup is resumable across
-  visits; `.opus` entries validated by OggS signature. `main.ts` shell
-  timeout 12 s → 600 s.
+- **Streaming tail bundle (v3).** `scripts/stamp-sw.mjs` builds
+  `dist/bundle-<stamp>.tar.gz` containing the 276 non-boot files in gameplay
+  priority order (backgrounds, sounds, previews, then UI/tutorial/hats/
+  sprites/icons; atlas + L1 background stay in boot). `public/sw.js`
+  streams the archive through native `DecompressionStream('gzip')`, parses
+  tar incrementally, and pipelines `cache.put` (concurrency 4, or 2 on
+  2-core devices) without buffering the whole asset set. Old caches are
+  deleted only after a clean complete warm; `.opus` validated by OggS
+  signature. `src/main.ts` requests `WARM_BUNDLE`, then falls back to the
+  per-file `WARM_SHELL` warm if the bundle fetch, decompression, or entry
+  count fails (or on browsers without `DecompressionStream`). A warm cache
+  skips the bundle download entirely (repeat-visit scenario test).
+  Effective wire = boot files gzipped + bundle (not double-counting the
+  per-file fallback copies served only on cache misses).
 
 ## Verification (scripts/gate_size60.mjs, one command)
 
@@ -100,10 +112,13 @@ PASS: cache inventory covers every shipped file; offline reload boots and
 l1/l9/l45 load with zero failed requests; all 47 `.opus` decode offline;
 129 image assets verified vs log hashes + PSNR/SSIM (worst 42.32 dB);
 104 SVGO files hash+render verified; 47 audio hashes verified; optimize
-warnings = 0. FAIL (expected): encoded size ≤40% of baseline — see floor
-proof. Audio: `scripts/size60/verify_audio.py` 30 PASS / 17 MARGINAL /
-0 FAIL (above). Also: `npm run build` ✓, `tsc --noEmit` ✓,
-`npm run test:sim` ✓, `scripts/verify_browser.mjs` ✓ (final build).
+warnings = 0. PASS bundle covers exact tail set (276 entries). PASS scenario
+tests: normal (bundle fetched once, reload skips bundle), bundle-404 and
+corrupt-bundle both fall back to per-file warm and complete cache.
+FAIL (expected): encoded size ≤40% of baseline — see floor proof. Audio:
+`scripts/size60/verify_audio.py` 30 PASS / 17 MARGINAL / 0 FAIL (above).
+Also: `npm run build` ✓, `tsc --noEmit` ✓, `npm run test:sim` ✓,
+`scripts/verify_browser.mjs` ✓ (final build).
 Perf: headless SwiftShader FPS is not representative of real GPUs; JS
 frame time averaged 0.94 ms in the gate run. Removing runtime SVG
 rasterization (318–1071 ms per large asset in the decode lane) is a
@@ -113,7 +128,7 @@ the game is playable long before warm completes.
 
 ## Why 60% is unreachable (floor proof)
 
-Shipped = 7,839,004 B gzip. Target = 5,503,007 B. Shortfall = 2,335,997 B.
+Shipped effective wire = 7,791,073 B. Target = 5,503,007 B. Shortfall = 2,288,066 B.
 The shipped encodes are at (or within encoder noise of) the smallest
 passing encode per asset under the binding constraints (WebP sole-format,
 Opus music at mandated 48k, PSNR >42.3 search + SSIM ≥0.98). Exhaustiveness:
@@ -124,11 +139,11 @@ laddered Opus/AAC × 6 bitrates × 47 files, and v2 re-verified every file.
 
 | Relaxation (each priced separately) | Saving vs shipped | Resulting total | Meets 5,503,007? |
 |---|---:|---:|:--|
-| PSNR ≥40 (bg lane, ladder-measured from shipped gate) | −241,026 | ~7,597,978 | No |
-| AVIF sole-format, 123 bg-lane assets (measured candidates) | −1,246,339 | ~6,592,665 | No (short 1,089,658) |
-| + AVIF atlas sheet (lane bound vs decoded sheet) | −177,581 more | ~6,415,084 | No (short 912,077) |
-| AAC-24k music instead of Opus-48k (previous revision, measured) | −1,089,474 | ~6,749,530 | No |
-| All of the above combined (estimate) | −2,754,475 | ~5,084,529 | Yes, but relaxes 3 constraints at once |
+| PSNR ≥40 (bg lane, ladder-measured from shipped gate) | −241,026 | ~7,550,047 | No |
+| AVIF sole-format, 123 bg-lane assets (measured candidates) | −1,246,339 | ~6,544,734 | No (short 1,041,727) |
+| + AVIF atlas sheet (lane bound vs decoded sheet) | −177,581 more | ~6,367,153 | No (short 864,146) |
+| AAC-24k music instead of Opus-48k (previous revision, measured) | −1,089,474 | ~6,701,599 | No |
+| All of the above combined (estimate) | −2,754,475 | ~5,036,598 | Yes, but relaxes 3 constraints at once |
 | Drop offline-complete (revert to old precache scope on final files) | cold-idle ~3.9 MB vs 5.88 MB baseline (−34%) | n/a | No |
 
 Binding constraints: (1) WebP sole-format — AVIF is the largest lever but
@@ -163,5 +178,6 @@ node scripts/bake_assets.mjs        # atlas + background bakes
 python3 scripts/optimize_package.py # size60 transforms (uses scripts/size60/*-manifest.json)
 npm run build
 node scripts/gate_size60.mjs        # sizes + fidelity logs + offline browser test
+node scripts/gate_bundle_scenarios.mjs  # normal / 404 / corrupt bundle scenarios
 python3 scripts/size60/verify_audio.py
 ```

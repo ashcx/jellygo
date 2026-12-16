@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync, brotliCompressSync } from 'node:zlib';
+import { gzipSync, brotliCompressSync, gunzipSync } from 'node:zlib';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -41,21 +41,84 @@ async function sizeGate() {
     const buf = await fs.readFile(path.join(DIST, rel));
     raw += buf.length;
     gz += gzipSync(buf, { level: 9 }).length;
-    br += brotliCompressSync(buf, { params: { [0]: 11 } }).length;
+    // Informational brotli: skip already-compressed media/bundle; fast quality
+    // on text. (gzip is the gate criterion.)
+    const compressible = /\.(js|css|html|json|webmanifest|svg)$/i.test(rel);
+    br += compressible ? brotliCompressSync(buf, { params: { [0]: 6 } }).length : buf.length;
     const top = rel.split('/').slice(0, 2).join('/');
     const d = byDir.get(top) ?? { raw: 0, gz: 0, n: 0 };
     d.raw += buf.length; d.gz += gzipSync(buf, { level: 9 }).length; d.n++;
     byDir.set(top, d);
   }
-  console.log(`dist: ${files.length} files raw=${raw} gzip=${gz} brotli=${br}`);
+  console.log(`dist (served files, incl. bundle): ${files.length} files raw=${raw} gzip=${gz} brotli=${br}`);
   console.log(`baseline: ${BASELINE.files} files raw=${BASELINE.raw} gzip=${BASELINE.gzip} brotli=${BASELINE.brotli}`);
-  const pct = (100 * (1 - gz / BASELINE.gzip)).toFixed(1);
-  console.log(`gzip reduction: ${pct}%  (target >=60%, i.e. <= ${TARGET_GZIP} B)`);
-  for (const [k, v] of [...byDir.entries()].sort((a, b) => b[1].gz - a[1].gz)) {
+
+  // Effective wire = boot assets gzipped individually + the single tail bundle
+  // (already gzip-streamed; do not recompress it). The per-file copies of tail
+  // assets remain served as on-demand/cache-miss fallbacks but are not fetched
+  // on a normal first visit.
+  const swText = await fs.readFile(path.join(DIST, 'sw.js'), 'utf8');
+  const bootAssets = JSON.parse(swText.match(/const BOOT_ASSETS = (\[.*?\]);/s)[1]);
+  const bundleFiles = files.filter((f) => /^bundle-[0-9a-f]{8}\.tar\.gz$/.test(f));
+  check(bundleFiles.length === 1, 'exactly one tail bundle present', bundleFiles.join(','));
+  const bundleRel = bundleFiles[0];
+  const bundleBuf = bundleRel ? await fs.readFile(path.join(DIST, bundleRel)) : Buffer.alloc(0);
+  const bootRels = bootAssets.filter((u) => u !== './' && u !== './manifest.webmanifest').map((u) => u.replace(/^\.\//, ''));
+  // './' maps to index.html, which is in the tail bundle (navigation loads it).
+  const bootRelSet = new Set(bootRels);
+  let bootGz = 0, bootRaw = 0;
+  for (const rel of bootRels) {
+    const buf = await fs.readFile(path.join(DIST, rel));
+    bootRaw += buf.length;
+    bootGz += gzipSync(buf, { level: 9 }).length;
+  }
+  // index.html and manifest are served as part of boot too.
+  for (const rel of ['index.html', 'manifest.webmanifest']) {
+    const buf = await fs.readFile(path.join(DIST, rel));
+    bootRaw += buf.length;
+    bootGz += gzipSync(buf, { level: 9 }).length;
+  }
+  const effectiveWire = bootGz + bundleBuf.length;
+  const pct = (100 * (1 - effectiveWire / BASELINE.gzip)).toFixed(1);
+  console.log(`effective wire (boot gzip ${bootGz} + bundle ${bundleBuf.length}) = ${effectiveWire} B`);
+  console.log(`effective reduction: ${pct}%  (target >=60%, i.e. <= ${TARGET_GZIP} B)`);
+
+  // Validate bundle contents cover the exact non-boot tail.
+  if (bundleRel) {
+    try {
+      const tar = gunzipSync(bundleBuf);
+      const names = [];
+      let off = 0;
+      while (off + 512 <= tar.length) {
+        const header = tar.subarray(off, off + 512);
+        if (header.every((b) => b === 0)) break;
+        let end = 0;
+        while (end < 100 && header[end] !== 0) end++;
+        const name = header.subarray(0, end).toString('utf8');
+        let sizeStr = '';
+        for (let i = 124; i < 136; i++) { if (header[i] === 0) break; sizeStr += String.fromCharCode(header[i]); }
+        const size = parseInt(sizeStr.trim() || '0', 8);
+        names.push(name);
+        off += 512 + size + ((512 - (size % 512)) % 512);
+      }
+      const expectedTail = files
+        .filter((f) => f !== 'sw.js' && !/^bundle-[0-9a-f]{8}\.tar\.gz$/.test(f) && !bootRelSet.has(f))
+        .sort();
+      const nameSet = new Set(names);
+      const missing = expectedTail.filter((f) => !nameSet.has(f));
+      const extra = names.filter((n) => !expectedTail.includes(n));
+      check(names.length === expectedTail.length && missing.length === 0 && extra.length === 0,
+        'bundle covers exact tail file set', `entries=${names.length} expected=${expectedTail.length} missing=${missing.length} extra=${extra.length}`);
+      console.log(`  bundle: ${names.length} entries, raw tar=${tar.length} B, streamed gzip=${bundleBuf.length} B, first=${names.slice(0, 3).join(', ')}`);
+    } catch (e) {
+      check(false, 'bundle integrity', String(e).slice(0, 200));
+    }
+  }
+  for (const [k, v] of [...byDir.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     console.log(`  ${k}: n=${v.n} raw=${v.raw} gzip=${v.gz}`);
   }
-  check(gz <= TARGET_GZIP, 'encoded size <= 40% of baseline gzip', `${gz} <= ${TARGET_GZIP}`);
-  return { files, raw, gz, br };
+  check(effectiveWire <= TARGET_GZIP, 'encoded size <= 40% of baseline gzip', `${effectiveWire} <= ${TARGET_GZIP}`);
+  return { files, raw, gz, br, bundleRel, effectiveWire };
 }
 
 async function logGate() {
@@ -164,7 +227,7 @@ async function browserGate(distFiles) {
     await waitFor(client, 'Boolean(window.__jellygo && window.__jellygo.getSim())', 120000, 'cold boot');
     console.log('cold boot ok; waiting for cache inventory to cover all shipped files…');
 
-    const expected = distFiles.filter((f) => f !== 'sw.js');
+    const expected = distFiles.filter((f) => f !== 'sw.js' && !/^bundle-[0-9a-f]{8}\.tar\.gz$/.test(f));
     const inventoryExpr = `(async () => {
       const want = ${JSON.stringify(expected)};
       const names = await caches.keys();
