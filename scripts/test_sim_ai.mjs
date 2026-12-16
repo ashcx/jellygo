@@ -1863,6 +1863,30 @@ async function saveProbe(G) {
   new G.SaveStore({ storage: seededThrowGet, onError: () => {} });
   const throwGetPreserveRes = { preserved: seededBacking.map.get('jellygo_save_v2') === seededBlob };
 
+  const legacyThrowBacking = fakeStorage({
+    jellygo_stars_v1: JSON.stringify({ l1: 3 }),
+    jg_sfx: '0',
+    jg_music: '0',
+  });
+  const legacyThrowGet = {
+    getItem: (k) => {
+      if (k !== 'jellygo_save_v2') throw new Error('legacy-read-denied');
+      return legacyThrowBacking.map.has(k) ? legacyThrowBacking.map.get(k) : null;
+    },
+    setItem: (k, v) => legacyThrowBacking.map.set(k, v),
+  };
+  new G.SaveStore({ storage: legacyThrowGet, onError: () => {} });
+  const legacyThrowBootRes = {
+    noV2: !legacyThrowBacking.map.has('jellygo_save_v2'),
+    legacyIntact: legacyThrowBacking.map.get('jellygo_stars_v1') === JSON.stringify({ l1: 3 }),
+  };
+  const legacyRecovered = new G.SaveStore({ storage: legacyThrowBacking });
+  legacyThrowBootRes.recovered = {
+    l1: legacyRecovered.state.bestStars.l1,
+    sfx: legacyRecovered.state.sfx,
+    music: legacyRecovered.state.music,
+  };
+
   return {
     afterMig,
     writtenVersion: written.version,
@@ -1885,6 +1909,7 @@ async function saveProbe(G) {
     clearRes,
     futureAdoptRes,
     throwGetPreserveRes,
+    legacyThrowBootRes,
   };
 }
 
@@ -2517,10 +2542,15 @@ async function main() {
         saveStore.futureAdoptRes.v3Untouched &&
         saveStore.futureAdoptRes.hat === 'horns' &&
         saveStore.futureAdoptRes.l2 === 555 &&
-        saveStore.throwGetPreserveRes.preserved
+        saveStore.throwGetPreserveRes.preserved &&
+        saveStore.legacyThrowBootRes.noV2 &&
+        saveStore.legacyThrowBootRes.legacyIntact &&
+        saveStore.legacyThrowBootRes.recovered.l1 === 3 &&
+        saveStore.legacyThrowBootRes.recovered.sfx === false &&
+        saveStore.legacyThrowBootRes.recovered.music === false
       )
     ) {
-      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only, external clear retry persists hat, v3 blob untouched until external v2 adoption retry persists, throwing getItem boot preserves seeded save`);
+      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only, external clear retry persists hat, v3 blob untouched until external v2 adoption retry persists, throwing getItem boot preserves seeded save, legacy-only throwing getItem boot writes no V2 default and recovery reload migrates legacy`);
     }
     if (
       !(

@@ -165,8 +165,9 @@ export class SaveStore {
     this.storage = options.storage ?? browserStorage;
     this.onError = options.onError;
     this.lifetimeFlushMs = Math.max(0, options.lifetimeFlushMs ?? 1500);
-    this.load();
-    if (!this.futureVersionBlocked && this.safeGet(SAVE_KEY_V2) === null) {
+    const legacyReadFailed = this.load();
+    const v2Raw = this.safeGet(SAVE_KEY_V2);
+    if (!this.futureVersionBlocked && !legacyReadFailed && v2Raw === null) {
       this.persistBootSave();
     }
     if (!options.storage && typeof window !== 'undefined') {
@@ -198,7 +199,7 @@ export class SaveStore {
     }
   }
 
-  private load(): void {
+  private load(): boolean {
     const raw = this.safeGet(SAVE_KEY_V2);
     if (raw !== undefined) this.futureVersionBlocked = false;
     if (typeof raw === 'string') {
@@ -207,14 +208,14 @@ export class SaveStore {
         if (parsed && typeof parsed === 'object' && parsed.version === 2) {
           this.state = this.sanitize(parsed);
           this.lastWrittenSave = raw;
-          return;
+          return false;
         }
         if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > 2) {
           this.futureVersionBlocked = true;
           this.lastWrittenSave = raw;
           this.state = defaultSaveState();
           this.reportError(new Error('unsupported save version'));
-          return;
+          return false;
         }
         this.reportError(new Error('unsupported save version'));
       } catch (error) {
@@ -222,7 +223,7 @@ export class SaveStore {
       }
     }
     this.state = defaultSaveState();
-    this.migrateLegacy();
+    return this.migrateLegacy();
   }
 
   private persistBootSave(): void {
@@ -260,8 +261,10 @@ export class SaveStore {
     };
   }
 
-  private migrateLegacy(): void {
+  private migrateLegacy(): boolean {
+    let failed = false;
     const starsRaw = this.safeGet(LEGACY_STARS_KEY);
+    if (starsRaw === undefined) failed = true;
     if (typeof starsRaw === 'string') {
       try {
         this.state.bestStars = sanitizeStars(JSON.parse(starsRaw) as unknown);
@@ -270,9 +273,12 @@ export class SaveStore {
       }
     }
     const sfxRaw = this.safeGet(LEGACY_SFX_KEY);
+    if (sfxRaw === undefined) failed = true;
     if (typeof sfxRaw === 'string') this.state.sfx = sfxRaw !== '0';
     const musicRaw = this.safeGet(LEGACY_MUSIC_KEY);
+    if (musicRaw === undefined) failed = true;
     if (typeof musicRaw === 'string') this.state.music = musicRaw !== '0';
+    return failed;
   }
 
   private clearLifetimeSaveTimer(): void {
