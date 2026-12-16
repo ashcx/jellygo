@@ -109,7 +109,6 @@ const VICTORY_BEAT_MS = 700;
 const STORY_ART_DEADLINE_MS = DEFAULT_IMG_TIMEOUT_MS * 2;
 
 const LEVELS_PER_PAGE = 15;
-const LEVEL_PAGES = 5;
 
 const ACHIEVEMENT_DISPLAY_ORDER = [
   'Student',
@@ -132,7 +131,7 @@ const ACHIEVEMENT_DISPLAY_ORDER = [
   'Hero',
 ] as const;
 
-const LEVEL_DIFFICULTY_BY_PAGE = ['Easy', 'Easy', 'Normal', 'Normal', 'Hard'] as const;
+const LEVEL_DIFFICULTY_BY_PAGE = ['Easy', 'Easy', 'Normal', 'Normal', 'Hard', 'Bonus'] as const;
 
 const TITLE_ASSETS = [
   './assets/ui/menu_bg.webp',
@@ -989,6 +988,14 @@ export class HudController {
     });
   }
 
+  private levelPageCount(): number {
+    return Math.max(1, Math.ceil(this.lsAllLevels.length / LEVELS_PER_PAGE));
+  }
+
+  private levelTileLabel(level: LevelData): string {
+    return level.id === 'l76' ? 'A' : String(level.index);
+  }
+
   private buildLevelsView(): void {
     this.lsAllLevels = this.levels.filter((l) => l.id !== 'story').sort((a, b) => a.index - b.index);
     const card = document.createElement('div');
@@ -1027,7 +1034,7 @@ export class HudController {
             <img src="./assets/ui/btn_scroll_left.svg" alt="Previous" />
           </button>
           <div class="jg-ls-dots">
-            ${Array.from({ length: LEVEL_PAGES }, (_, i) => `<button class="jg-ach-dot" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
+            ${Array.from({ length: this.levelPageCount() }, (_, i) => `<button class="jg-ach-dot" data-act="ls-page" data-page="${i}" aria-label="Page ${i + 1}"></button>`).join('')}
           </div>
           <span class="jg-ls-difficulty diff-easy">Easy</span>
           <button class="jg-swf-btn jg-ls-arrow" data-act="ls-next" aria-label="Next page">
@@ -1105,7 +1112,7 @@ export class HudController {
     };
 
     const go = (page: number, dir: 'left' | 'right') => {
-      this.levelsPage = Math.max(0, Math.min(LEVEL_PAGES - 1, page));
+      this.levelsPage = Math.max(0, Math.min(this.levelPageCount() - 1, page));
       this.cb.onScrollSound?.(dir);
       this.renderLevelsView();
     };
@@ -1143,7 +1150,7 @@ export class HudController {
       if (this.levelsPage > 0) go(this.levelsPage - 1, 'left');
     });
     this.lsNextBtn.addEventListener('click', () => {
-      if (this.levelsPage < LEVEL_PAGES - 1) go(this.levelsPage + 1, 'right');
+      if (this.levelsPage < this.levelPageCount() - 1) go(this.levelsPage + 1, 'right');
     });
     this.lsPageDots.forEach((el) => {
       el.addEventListener('click', () => {
@@ -1399,7 +1406,7 @@ export class HudController {
     this.hideTitle();
     this.hideStory();
 
-    const label = sim.level.id === 'story' ? 'STORY' : `LVL ${sim.level.index}`;
+    const label = sim.level.id === 'story' ? 'STORY' : sim.level.id === 'l76' ? 'LVL A' : `LVL ${sim.level.index}`;
     this.levelBtn.querySelector('.jg-level-label')!.textContent = label;
   }
 
@@ -2697,11 +2704,11 @@ export class HudController {
     if (!level) return;
 
     const locked = this.save ? !this.save.isUnlocked(levelId) : false;
-    const diffIdx = Math.max(0, Math.min(LEVEL_PAGES - 1, Math.floor((level.index - 1) / LEVELS_PER_PAGE)));
+    const diffIdx = Math.max(0, Math.min(LEVEL_DIFFICULTY_BY_PAGE.length - 1, Math.floor((level.index - 1) / LEVELS_PER_PAGE)));
     const diffLabel = LEVEL_DIFFICULTY_BY_PAGE[diffIdx];
     const stars = this.bestStarsFor(levelId);
     const best = this.save?.state.topScores[levelId];
-    const statsParts: string[] = [`Level ${level.index}`, diffLabel];
+    const statsParts: string[] = [`Level ${this.levelTileLabel(level)}`, diffLabel];
     if (stars > 0) statsParts.push(`${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`);
     if (best !== undefined) statsParts.push(`Best ${best}`);
     else if (locked) statsParts.push('Locked');
@@ -2714,13 +2721,13 @@ export class HudController {
     this.lsPreviewHintEl.textContent = opts?.armedTouch ? 'Tap again or Play' : '';
     this.lsPreviewHintEl.classList.toggle('hidden', !opts?.armedTouch);
 
-    const ctaText = locked ? `Level ${level.index} Locked` : `Play Lvl ${level.index}`;
+    const ctaText = locked ? `Level ${this.levelTileLabel(level)} Locked` : `Play Lvl ${this.levelTileLabel(level)}`;
     this.lsPlayBtn.setAttribute('data-play-id', levelId);
     this.lsPlayBtn.setAttribute('aria-label', ctaText);
     this.lsPlayBtn.setAttribute('aria-disabled', String(locked));
     this.lsPlayBtn.disabled = locked;
     this.lsPlayBtn.classList.toggle('disabled', locked);
-    this.lsPlayTagEl.textContent = locked ? `Lvl ${level.index} Locked` : `Play Lvl ${level.index}`;
+    this.lsPlayTagEl.textContent = locked ? `Lvl ${this.levelTileLabel(level)} Locked` : `Play Lvl ${this.levelTileLabel(level)}`;
   }
 
   private renderLevelsView(): void {
@@ -2736,13 +2743,13 @@ export class HudController {
     }
     const total = this.save?.totalScore() ?? 0;
     const newHats = this.save?.state.newHats ?? false;
-    const diff = LEVEL_DIFFICULTY_BY_PAGE[this.levelsPage];
+    const diff = LEVEL_DIFFICULTY_BY_PAGE[Math.min(this.levelsPage, LEVEL_DIFFICULTY_BY_PAGE.length - 1)];
 
     this.lsMobileScoreEl.textContent = `Score: ${total}`;
     this.lsTotalScoreEl.textContent = String(total);
     this.lsNewBadgeEl.classList.toggle('hidden', !newHats);
     this.lsPrevBtn.disabled = this.levelsPage === 0;
-    this.lsNextBtn.disabled = this.levelsPage === LEVEL_PAGES - 1;
+    this.lsNextBtn.disabled = this.levelsPage === this.levelPageCount() - 1;
     this.lsPageDots.forEach((dot, idx) => dot.classList.toggle('active', idx === this.levelsPage));
     this.lsDifficultyEl.className = `jg-ls-difficulty diff-${diff.toLowerCase()}`;
     this.lsDifficultyEl.textContent = diff;
@@ -2769,7 +2776,7 @@ export class HudController {
       else slotEl.removeAttribute('aria-disabled');
 
       slotEl.querySelector('.jg-lvl-flag')!.classList.toggle('hidden', !isCur);
-      slotEl.querySelector('.num')!.textContent = String(l.index);
+      slotEl.querySelector('.num')!.textContent = this.levelTileLabel(l);
 
       const starsEl = slotEl.querySelector('.jg-lvl-stars')!;
       const tagEl = slotEl.querySelector('.tag')!;
@@ -2814,7 +2821,7 @@ export class HudController {
     this.lsMarkerLevelId = marker;
     const markerNum = Number.parseInt(marker.slice(1), 10);
     this.levelsPage = Number.isFinite(markerNum)
-      ? Math.max(0, Math.min(LEVEL_PAGES - 1, Math.floor((markerNum - 1) / LEVELS_PER_PAGE)))
+      ? Math.max(0, Math.min(this.levelPageCount() - 1, Math.floor((markerNum - 1) / LEVELS_PER_PAGE)))
       : 0;
     this.lsSelectedLevelId = !this.save || this.save.isUnlocked(marker) ? marker : 'l1';
     this.lsTouchArmed = false;
