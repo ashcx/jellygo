@@ -2840,7 +2840,7 @@ html.jg-short-480 .jg-tutorial-professor {
     justify-content: space-between;
     gap: 8px;
     min-height: 28px;
-    padding-right: 92px;
+    margin-bottom: 48px;
   }
 
   .jg-ls-mobile-head h2 {
@@ -2867,17 +2867,17 @@ html.jg-short-480 .jg-tutorial-professor {
 
   .jg-ls-sfx {
     left: auto;
-    right: 58px;
-    top: 10px;
-    width: 44px;
+    right: 118px;
+    top: 46px;
+    width: 100px;
     height: 44px;
   }
 
   .jg-ls-music {
     left: auto;
-    right: 12px;
-    top: 10px;
-    width: 44px;
+    right: 10px;
+    top: 46px;
+    width: 100px;
     height: 44px;
   }
 
@@ -2961,6 +2961,94 @@ html.jg-short-480 .jg-tutorial-professor {
     top: auto;
     width: 128px;
     height: 48px;
+  }
+}
+
+/* Narrow + short: reclaim the picker pill row height (preview/gaps/buttons) so the modal still fits without scrolling at e.g. 320x568. */
+@media (max-width: 540px) and (max-height: 620px) {
+  .jg-levels-modal {
+    gap: 6px;
+  }
+
+  .jg-ls-mobile-head {
+    margin-bottom: 40px;
+  }
+
+  .jg-ls-sfx,
+  .jg-ls-music {
+    top: 44px;
+  }
+
+  .jg-ls-left-panel {
+    padding: 6px;
+  }
+
+  .jg-ls-preview {
+    width: min(118px, 38vw);
+  }
+
+  .jg-ls-menu-btn,
+  .jg-ls-play-btn {
+    height: 44px;
+  }
+}
+
+/* Narrow portrait: reflow the 4:3 title frame into a centred column using the full viewport height (the fixed-aspect frame lefts thin letterbox bands at ≤540px portrait). Landscape and ≥541px keep the desktop frame untouched. */
+@media (max-width: 540px) and (orientation: portrait) {
+  .jg-title-frame {
+    width: min(var(--jg-vw, 100vw), 540px);
+    height: var(--jg-vh, 100dvh);
+    aspect-ratio: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(10px, 2.2vh, 18px);
+    padding: max(12px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    overflow-y: auto;
+  }
+
+  .jg-title-bg {
+    width: 100%;
+    height: auto;
+    max-height: 52%;
+    object-fit: contain;
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-top: auto;
+  }
+
+  .jg-title-play {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: min(280px, 88vw);
+    height: clamp(52px, 10vh, 72px);
+    min-height: 48px;
+    flex: none;
+  }
+
+  .jg-title-credits-btn {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: min(220px, 68vw);
+    height: clamp(48px, 8vh, 56px);
+    min-height: 48px;
+    flex: none;
+  }
+
+  .jg-title-audio-group {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    flex: none;
+    margin-bottom: auto;
+  }
+
+  .jg-title-audio {
+    width: 52px;
+    height: 52px;
   }
 }
 
