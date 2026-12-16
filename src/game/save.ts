@@ -157,7 +157,7 @@ export class SaveStore {
   private readonly lifetimeFlushMs: number;
   private futureVersionBlocked = false;
   private legacyReadFailed = false;
-  private legacySnapshot: { bestStars: Record<string, number>; sfx: boolean; music: boolean } | null = null;
+  private legacySnapshot: { sfx: boolean; music: boolean } | null = null;
   private adoptedRaw: string | null = null;
   private lifetimeDirty = false;
   private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -235,11 +235,7 @@ export class SaveStore {
     const legacyFailed = this.migrateLegacy();
     this.legacyReadFailed = legacyFailed;
     if (legacyFailed) {
-      this.legacySnapshot ??= {
-        bestStars: { ...this.state.bestStars },
-        sfx: this.state.sfx,
-        music: this.state.music,
-      };
+      this.legacySnapshot ??= { sfx: this.state.sfx, music: this.state.music };
     } else {
       this.legacySnapshot = null;
     }
@@ -291,7 +287,6 @@ export class SaveStore {
         const legacyStars = sanitizeStars(JSON.parse(starsRaw) as unknown);
         for (const [lvl, stars] of Object.entries(legacyStars)) {
           const cur = this.state.bestStars[lvl];
-          if (snap && cur !== snap.bestStars[lvl]) continue;
           if (cur === undefined || stars > cur) this.state.bestStars[lvl] = stars;
         }
       } catch (error) {
@@ -330,7 +325,7 @@ export class SaveStore {
     this.clearLifetimeSaveTimer();
     if (!this.lifetimeDirty) return false;
     const ok = this.save();
-    if (!ok && this.legacyReadFailed && this.lifetimeDirty) this.scheduleLifetimeSave();
+    if (!ok && this.lifetimeDirty && !this.futureVersionBlocked) this.scheduleLifetimeSave();
     return ok;
   }
 
