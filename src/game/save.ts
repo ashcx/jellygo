@@ -157,8 +157,8 @@ export class SaveStore {
   private readonly lifetimeFlushMs: number;
   private futureVersionBlocked = false;
   private legacyReadFailed = false;
-  private sfxDirty = false;
-  private musicDirty = false;
+  private sfxChoice: boolean | null = null;
+  private musicChoice: boolean | null = null;
   private adoptedRaw: string | null = null;
   private lifetimeDirty = false;
   private lifetimeRetryCount = 0;
@@ -216,16 +216,16 @@ export class SaveStore {
           this.state = this.sanitize(parsed);
           this.lastWrittenSave = raw;
           this.legacyReadFailed = false;
-          this.sfxDirty = false;
-          this.musicDirty = false;
+          this.sfxChoice = null;
+          this.musicChoice = null;
           this.lifetimeRetryCount = 0;
           return false;
         }
         if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > 2) {
           this.futureVersionBlocked = true;
           this.legacyReadFailed = false;
-          this.sfxDirty = false;
-          this.musicDirty = false;
+          this.sfxChoice = null;
+          this.musicChoice = null;
           this.lastWrittenSave = raw;
           this.state = defaultSaveState();
           this.reportError(new Error('unsupported save version'));
@@ -237,6 +237,8 @@ export class SaveStore {
       }
     }
     this.state = defaultSaveState();
+    if (this.sfxChoice !== null) this.state.sfx = this.sfxChoice;
+    if (this.musicChoice !== null) this.state.music = this.musicChoice;
     const legacyFailed = this.migrateLegacy();
     this.legacyReadFailed = legacyFailed;
     return legacyFailed;
@@ -294,10 +296,10 @@ export class SaveStore {
     }
     const sfxRaw = this.safeGet(LEGACY_SFX_KEY);
     if (sfxRaw === undefined) failed = true;
-    if (typeof sfxRaw === 'string' && !this.sfxDirty) this.state.sfx = sfxRaw !== '0';
+    if (typeof sfxRaw === 'string' && this.sfxChoice === null) this.state.sfx = sfxRaw !== '0';
     const musicRaw = this.safeGet(LEGACY_MUSIC_KEY);
     if (musicRaw === undefined) failed = true;
-    if (typeof musicRaw === 'string' && !this.musicDirty) this.state.music = musicRaw !== '0';
+    if (typeof musicRaw === 'string' && this.musicChoice === null) this.state.music = musicRaw !== '0';
     return failed;
   }
 
@@ -347,7 +349,7 @@ export class SaveStore {
         this.lastWrittenSave = null;
       }
       this.saveTokenUnsynced = false;
-      return false;
+      return this.lifetimeDirty ? this.failSave() : false;
     }
     const current = this.safeGet(SAVE_KEY_V2);
     if (current === undefined) return this.failSave();
@@ -391,13 +393,13 @@ export class SaveStore {
     const { sfx, music, quality } = this.state;
     this.futureVersionBlocked = false;
     this.legacyReadFailed = false;
-    this.sfxDirty = false;
-    this.musicDirty = false;
     this.lifetimeRetryCount = 0;
     this.state = defaultSaveState();
     this.state.sfx = sfx;
     this.state.music = music;
     this.state.quality = quality;
+    this.sfxChoice = sfx;
+    this.musicChoice = music;
     this.lastWrittenSave = this.safeGet(SAVE_KEY_V2) ?? null;
     this.saveTokenUnsynced = false;
     this.save();
@@ -421,11 +423,11 @@ export class SaveStore {
   public setAudioPrefs(prefs: { sfx?: boolean; music?: boolean }): void {
     if (prefs.sfx !== undefined) {
       this.state.sfx = prefs.sfx;
-      this.sfxDirty = true;
+      this.sfxChoice = prefs.sfx;
     }
     if (prefs.music !== undefined) {
       this.state.music = prefs.music;
-      this.musicDirty = true;
+      this.musicChoice = prefs.music;
     }
     this.save();
   }
