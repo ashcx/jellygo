@@ -157,9 +157,11 @@ export class SaveStore {
   private readonly lifetimeFlushMs: number;
   private futureVersionBlocked = false;
   private legacyReadFailed = false;
-  private legacySnapshot: { sfx: boolean; music: boolean } | null = null;
+  private sfxDirty = false;
+  private musicDirty = false;
   private adoptedRaw: string | null = null;
   private lifetimeDirty = false;
+  private lifetimeRetryCount = 0;
   private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWrittenSave: string | null = null;
   private saveTokenUnsynced = false;
@@ -214,13 +216,16 @@ export class SaveStore {
           this.state = this.sanitize(parsed);
           this.lastWrittenSave = raw;
           this.legacyReadFailed = false;
-          this.legacySnapshot = null;
+          this.sfxDirty = false;
+          this.musicDirty = false;
+          this.lifetimeRetryCount = 0;
           return false;
         }
         if (parsed && typeof parsed === 'object' && typeof parsed.version === 'number' && parsed.version > 2) {
           this.futureVersionBlocked = true;
           this.legacyReadFailed = false;
-          this.legacySnapshot = null;
+          this.sfxDirty = false;
+          this.musicDirty = false;
           this.lastWrittenSave = raw;
           this.state = defaultSaveState();
           this.reportError(new Error('unsupported save version'));
@@ -234,11 +239,6 @@ export class SaveStore {
     this.state = defaultSaveState();
     const legacyFailed = this.migrateLegacy();
     this.legacyReadFailed = legacyFailed;
-    if (legacyFailed) {
-      this.legacySnapshot ??= { sfx: this.state.sfx, music: this.state.music };
-    } else {
-      this.legacySnapshot = null;
-    }
     return legacyFailed;
   }
 
@@ -279,7 +279,6 @@ export class SaveStore {
 
   private migrateLegacy(): boolean {
     let failed = false;
-    const snap = this.legacySnapshot;
     const starsRaw = this.safeGet(LEGACY_STARS_KEY);
     if (starsRaw === undefined) failed = true;
     if (typeof starsRaw === 'string') {
@@ -295,10 +294,10 @@ export class SaveStore {
     }
     const sfxRaw = this.safeGet(LEGACY_SFX_KEY);
     if (sfxRaw === undefined) failed = true;
-    if (typeof sfxRaw === 'string' && !(snap && this.state.sfx !== snap.sfx)) this.state.sfx = sfxRaw !== '0';
+    if (typeof sfxRaw === 'string' && !this.sfxDirty) this.state.sfx = sfxRaw !== '0';
     const musicRaw = this.safeGet(LEGACY_MUSIC_KEY);
     if (musicRaw === undefined) failed = true;
-    if (typeof musicRaw === 'string' && !(snap && this.state.music !== snap.music)) this.state.music = musicRaw !== '0';
+    if (typeof musicRaw === 'string' && !this.musicDirty) this.state.music = musicRaw !== '0';
     return failed;
   }
 
@@ -321,12 +320,18 @@ export class SaveStore {
     }
   }
 
+  private failSave(): boolean {
+    if (this.lifetimeDirty && !this.futureVersionBlocked && this.lifetimeRetryCount < 5) {
+      this.lifetimeRetryCount += 1;
+      this.scheduleLifetimeSave();
+    }
+    return false;
+  }
+
   public flushLifetimeSave(): boolean {
     this.clearLifetimeSaveTimer();
     if (!this.lifetimeDirty) return false;
-    const ok = this.save();
-    if (!ok && this.lifetimeDirty && !this.futureVersionBlocked) this.scheduleLifetimeSave();
-    return ok;
+    return this.save();
   }
 
   public save(): boolean {
@@ -337,6 +342,7 @@ export class SaveStore {
         this.load(unsyncedRaw);
         this.lastWrittenSave = this.adoptedRaw ?? unsyncedRaw;
         this.lifetimeDirty = false;
+        this.lifetimeRetryCount = 0;
       } else if (unsyncedRaw === null) {
         this.lastWrittenSave = null;
       }
@@ -344,25 +350,26 @@ export class SaveStore {
       return false;
     }
     const current = this.safeGet(SAVE_KEY_V2);
-    if (current === undefined) return false;
+    if (current === undefined) return this.failSave();
     if (current !== this.lastWrittenSave) {
       this.load(current);
       this.lastWrittenSave = this.adoptedRaw ?? current;
       this.lifetimeDirty = false;
+      this.lifetimeRetryCount = 0;
       return false;
     }
     if (this.futureVersionBlocked) return false;
     if (this.legacyReadFailed) {
-      if (this.migrateLegacy()) return false;
+      if (this.migrateLegacy()) return this.failSave();
       this.legacyReadFailed = false;
-      this.legacySnapshot = null;
     }
     const confirm = this.safeGet(SAVE_KEY_V2);
-    if (confirm === undefined) return false;
+    if (confirm === undefined) return this.failSave();
     if (confirm !== this.lastWrittenSave) {
       this.load(confirm);
       this.lastWrittenSave = this.adoptedRaw ?? confirm;
       this.lifetimeDirty = false;
+      this.lifetimeRetryCount = 0;
       return false;
     }
     try {
@@ -370,10 +377,11 @@ export class SaveStore {
       this.storage.setItem(SAVE_KEY_V2, serialized);
       this.lastWrittenSave = serialized;
       this.lifetimeDirty = false;
+      this.lifetimeRetryCount = 0;
       return true;
     } catch (error) {
       this.reportError(error);
-      return false;
+      return this.failSave();
     }
   }
 
@@ -383,7 +391,9 @@ export class SaveStore {
     const { sfx, music, quality } = this.state;
     this.futureVersionBlocked = false;
     this.legacyReadFailed = false;
-    this.legacySnapshot = null;
+    this.sfxDirty = false;
+    this.musicDirty = false;
+    this.lifetimeRetryCount = 0;
     this.state = defaultSaveState();
     this.state.sfx = sfx;
     this.state.music = music;
@@ -409,8 +419,14 @@ export class SaveStore {
   }
 
   public setAudioPrefs(prefs: { sfx?: boolean; music?: boolean }): void {
-    if (prefs.sfx !== undefined) this.state.sfx = prefs.sfx;
-    if (prefs.music !== undefined) this.state.music = prefs.music;
+    if (prefs.sfx !== undefined) {
+      this.state.sfx = prefs.sfx;
+      this.sfxDirty = true;
+    }
+    if (prefs.music !== undefined) {
+      this.state.music = prefs.music;
+      this.musicDirty = true;
+    }
     this.save();
   }
 
@@ -449,6 +465,7 @@ export class SaveStore {
     }
     if (changed) {
       this.lifetimeDirty = true;
+      this.lifetimeRetryCount = 0;
       this.scheduleLifetimeSave();
     }
   }
