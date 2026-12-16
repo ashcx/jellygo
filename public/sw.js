@@ -44,7 +44,7 @@ function decodePathname(pathname) {
 
 async function isValidCachedResponse(res, pathname) {
   const decoded = decodePathname(pathname);
-  if (decoded === null && /\.(js|mp3)$/i.test(pathname)) return false;
+  if (decoded === null && /\.(js|mp3|css)$/i.test(pathname)) return false;
   pathname = decoded ?? pathname;
   pathname = pathname.replace(/\/{2,}/g, '/');
   if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '');
@@ -66,10 +66,10 @@ async function isValidCachedResponse(res, pathname) {
       return false;
     }
   }
-  if (/\.(js|mp3)$/i.test(pathname) || pathname === '/' || pathname === '/index.html') {
+  if (isHtmlAsset || /\.(js|mp3|css)$/i.test(pathname)) {
     const expectedSize =
       ASSET_SIZES[pathname] ??
-      (pathname === '/' ? ASSET_SIZES['/index.html'] : undefined) ??
+      (isHtmlAsset ? ASSET_SIZES['/index.html'] : undefined) ??
       Object.entries(ASSET_SIZES).find(([key]) => pathname.toLowerCase().endsWith(key.toLowerCase()))?.[1];
     if (expectedSize !== undefined && buf.byteLength !== expectedSize) return false;
   }
@@ -175,10 +175,15 @@ self.addEventListener('fetch', (event) => {
         await cache.delete(req, matchOpts).catch(() => {});
       }
       try {
-        const res = hadCorruptHit && req.mode !== 'navigate'
+        let res = hadCorruptHit && req.mode !== 'navigate'
           ? await fetch(req.url, { cache: 'reload', credentials: 'same-origin' })
           : await fetch(req);
-        if (await isValidCachedResponse(res.clone(), url.pathname)) {
+        let valid = await isValidCachedResponse(res.clone(), url.pathname);
+        if (!valid && req.mode === 'navigate') {
+          res = await fetch(req.url, { cache: 'reload', credentials: 'same-origin' });
+          valid = await isValidCachedResponse(res.clone(), url.pathname);
+        }
+        if (valid) {
           await cache.put(req, res.clone()).catch(() => {});
         }
         return res;
