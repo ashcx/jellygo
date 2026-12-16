@@ -162,6 +162,7 @@ export class SaveStore {
   private adoptedRaw: string | null = null;
   private lifetimeDirty = false;
   private lifetimeRetryCount = 0;
+  private pendingLifetime: LifetimeStats = defaultLifetime();
   private lifetimeSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private lastWrittenSave: string | null = null;
   private saveTokenUnsynced = false;
@@ -336,37 +337,33 @@ export class SaveStore {
     return this.save();
   }
 
+  private adoptBlob(raw: string | null): boolean {
+    this.load(raw);
+    this.lastWrittenSave = this.adoptedRaw ?? raw;
+    if (this.lifetimeDirty) {
+      for (const field of LIFETIME_FIELDS) this.state.lifetime[field] += this.pendingLifetime[field];
+      this.lifetimeRetryCount = 0;
+      return this.failSave();
+    }
+    this.lifetimeRetryCount = 0;
+    return false;
+  }
+
   public save(): boolean {
     this.clearLifetimeSaveTimer();
     if (this.saveTokenUnsynced) {
       this.saveTokenUnsynced = false;
       const unsyncedRaw = this.safeGet(SAVE_KEY_V2);
-      if (unsyncedRaw === undefined) return this.failSave();
-      if (typeof unsyncedRaw === 'string') {
-        const pendingLifetime = this.lifetimeDirty ? { ...this.state.lifetime } : null;
-        this.load(unsyncedRaw);
-        this.lastWrittenSave = this.adoptedRaw ?? unsyncedRaw;
-        if (pendingLifetime) {
-          for (const field of LIFETIME_FIELDS) this.state.lifetime[field] += pendingLifetime[field];
-          this.lifetimeDirty = true;
-          this.lifetimeRetryCount = 0;
-          return this.failSave();
-        }
-        this.lifetimeDirty = false;
-        this.lifetimeRetryCount = 0;
-        return false;
+      if (unsyncedRaw === undefined) {
+        this.saveTokenUnsynced = true;
+        return this.failSave();
       }
+      if (typeof unsyncedRaw === 'string') return this.adoptBlob(unsyncedRaw);
       this.lastWrittenSave = null;
     }
     const current = this.safeGet(SAVE_KEY_V2);
     if (current === undefined) return this.failSave();
-    if (current !== this.lastWrittenSave) {
-      this.load(current);
-      this.lastWrittenSave = this.adoptedRaw ?? current;
-      this.lifetimeDirty = false;
-      this.lifetimeRetryCount = 0;
-      return false;
-    }
+    if (current !== this.lastWrittenSave) return this.adoptBlob(current);
     if (this.futureVersionBlocked) return false;
     if (this.legacyReadFailed) {
       if (this.migrateLegacy()) return this.failSave();
@@ -374,19 +371,14 @@ export class SaveStore {
     }
     const confirm = this.safeGet(SAVE_KEY_V2);
     if (confirm === undefined) return this.failSave();
-    if (confirm !== this.lastWrittenSave) {
-      this.load(confirm);
-      this.lastWrittenSave = this.adoptedRaw ?? confirm;
-      this.lifetimeDirty = false;
-      this.lifetimeRetryCount = 0;
-      return false;
-    }
+    if (confirm !== this.lastWrittenSave) return this.adoptBlob(confirm);
     try {
       const serialized = JSON.stringify(this.state);
       this.storage.setItem(SAVE_KEY_V2, serialized);
       this.lastWrittenSave = serialized;
       this.lifetimeDirty = false;
       this.lifetimeRetryCount = 0;
+      this.pendingLifetime = defaultLifetime();
       return true;
     } catch (error) {
       this.reportError(error);
@@ -397,6 +389,7 @@ export class SaveStore {
   public resetProgress(): void {
     this.clearLifetimeSaveTimer();
     this.lifetimeDirty = false;
+    this.pendingLifetime = defaultLifetime();
     const { sfx, music, quality } = this.state;
     this.futureVersionBlocked = false;
     this.legacyReadFailed = false;
@@ -468,6 +461,7 @@ export class SaveStore {
         const inc = Math.trunc(amount);
         if (inc !== 0) {
           this.state.lifetime[field] += inc;
+          this.pendingLifetime[field] += inc;
           changed = true;
         }
       }
