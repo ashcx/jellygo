@@ -16,7 +16,7 @@
 
 ## Expected observations
 
-- Victory waits `700ms` for the final-blow beat, opens `.jg-victory-card` unobstructed in `390×844` portrait, and always routes `l45`/`l75` Victory into `.jg-ending-modal` via `[data-act="next"]` or `[data-act="levels"]`.
+- Victory waits `700ms` for the final-blow beat, opens `.jg-victory-card` unobstructed in `390×844` portrait, and routes `l45`/`l75` Victory into `.jg-ending-modal` via `[data-act="next"]` or `[data-act="levels"]` only when the `King`/`Hero` ending achievement was not already unlocked before that victory; replay victories skip the finale to the next level (or Level Select).
 - Finale blocks clicks before `1000ms`, reveals `.jg-end-stats-wrap.visible` on click `>= 1000ms` (on `l45`) and automatically at `3500ms` (on `l75`), showing all 16 lifetime `.jg-end-val` metrics + total score.
 - Closing Finale opens Achievements (`King` / `Hero` earned on Page 2), and closing Achievements returns to Level Picker.
 

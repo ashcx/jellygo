@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById } from '../game/achievements';
+import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById, endingForVictory } from '../game/achievements';
 import { FORT_RANGE, type GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -309,6 +309,7 @@ export class HudController {
   private achPage = 0;
   private achievementsReturn: 'pause' | 'levels' = 'pause';
   private pendingEndingAfterVictory = false;
+  private unlockedAtLevelStart: readonly string[] = [];
   private endingTimer: number | null = null;
   private previewRevertTimer: number | null = null;
   private levelsOpenedFromTitle = false;
@@ -1388,6 +1389,8 @@ export class HudController {
     document.removeEventListener('pointerdown', this.onRestartOutside);
     this.resultShown = false;
     this.pendingEndingAfterVictory = false;
+    // Snapshot before level-end grants King/Hero; the result modal opens after that grant.
+    this.unlockedAtLevelStart = [...(this.save?.state.achievements ?? [])];
     this.pauseOptionsOpen = false;
     this.paused = false;
     this.resultAnimToken++;
@@ -1426,6 +1429,8 @@ export class HudController {
     }
     this.titleSfxBtn?.classList.toggle('off', !sfx);
     this.titleMusicBtn?.classList.toggle('off', !music);
+    this.titleSfxBtn?.setAttribute('aria-pressed', String(sfx));
+    this.titleMusicBtn?.setAttribute('aria-pressed', String(music));
   }
 
   public showTransitionVeil(): void {
@@ -2720,6 +2725,8 @@ export class HudController {
   private syncLevelsAudioUI(): void {
     this.lsSfxBtn?.classList.toggle('off', !this.sfxEnabled);
     this.lsMusicBtn?.classList.toggle('off', !this.musicEnabled);
+    this.lsSfxBtn?.setAttribute('aria-pressed', String(this.sfxEnabled));
+    this.lsMusicBtn?.setAttribute('aria-pressed', String(this.musicEnabled));
   }
 
   private setLevelPreview(levelId: string, opts?: { armedTouch?: boolean }): void {
@@ -2863,6 +2870,7 @@ export class HudController {
     if (this.save?.hasAchievement(achievement)) {
       return `The achievement '${achievement}' is unlocked.`;
     }
+    if (this.save?.isSandboxActive()) return 'Available in Sandbox.';
     const meta = achievementById(achievement);
     return meta
       ? `Unlock '${achievement}': ${meta.requirement}.`
@@ -3123,10 +3131,9 @@ export class HudController {
 
   private openResultModal(victory: boolean, snap: SimSnapshot): void {
     this.resultAnimToken++;
-    if (victory && (this.sim.level.id === 'l45' || this.sim.level.id === 'l75')) {
-      this.pendingEndingAfterVictory = true;
-    }
+    this.pendingEndingAfterVictory = victory && endingForVictory(this.sim.level.id, this.unlockedAtLevelStart);
     this.setModalState(victory ? 'victory' : 'defeat');
+    this.updateTooltip(null);
 
     const mins = Math.floor(snap.elapsedTime / 60);
     const secs = Math.floor(snap.elapsedTime % 60);
