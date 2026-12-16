@@ -1263,7 +1263,10 @@
 .jg-levels-modal {
   aspect-ratio: 4 / 3;
   width: min(calc(var(--jg-vw, 100vw) * 0.94), calc(var(--jg-vh, 100dvh) * 0.92 * 4 / 3));
-  filter: drop-shadow(0 16px 40px rgba(8, 5, 28, 0.55));
+  /* box-shadow, not filter: drop-shadow: a filter on this group makes Chrome clip the bg art's top band when the locked preview img gains its own filter. */
+  filter: none;
+  box-shadow: 0 16px 40px rgba(8, 5, 28, 0.55);
+  border-radius: 1.4cqw;
 }
 
 .jg-ls-bg {
@@ -2800,4 +2803,175 @@ html.jg-short-480 .jg-tut-weapons-row img {
 }
 html.jg-short-480 .jg-tutorial-professor {
   height: 92px;
+}
+
+/* Narrow viewports: reflow the level picker into a scrollable column (desktop 4:3 art scaling crushes targets below ~540px). */
+@media (max-width: 540px) {
+  .jg-levels-modal {
+    aspect-ratio: auto;
+    width: calc(var(--jg-vw, 100vw) * 0.94);
+    height: calc(var(--jg-vh, 100dvh) * 0.94);
+    max-height: calc(var(--jg-vh, 100dvh) * 0.94);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(146, 86, 178, 0.96) 0%, rgba(102, 48, 136, 0.98) 100%);
+  }
+
+  .jg-levels-modal > * {
+    flex: none;
+  }
+
+  .jg-ls-bg {
+    display: none;
+  }
+
+  .jg-ls-mobile-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+    padding-right: 92px;
+  }
+
+  .jg-ls-mobile-head h2 {
+    margin: 0;
+    font-family: 'KomikaDisplay', system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.1;
+    white-space: nowrap;
+    color: #ffd200;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  }
+
+  .jg-ls-mobile-score {
+    font-family: 'KomikaDisplay', system-ui, sans-serif;
+    font-size: 12px;
+    white-space: nowrap;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  }
+
+  .jg-total-score {
+    display: none;
+  }
+
+  .jg-ls-sfx {
+    left: auto;
+    right: 58px;
+    top: 10px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .jg-ls-music {
+    left: auto;
+    right: 12px;
+    top: 10px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .jg-ls-left-panel {
+    position: static;
+    flex: none;
+    width: auto;
+    height: auto;
+    padding: 8px;
+  }
+
+  .jg-level-grid {
+    grid-template-rows: repeat(3, 44px);
+    gap: 5px;
+  }
+
+  .jg-lvl-card {
+    height: 44px;
+  }
+
+  .jg-ls-pager {
+    height: auto;
+    min-height: 44px;
+    margin-top: 6px;
+  }
+
+  .jg-ls-pager .jg-ls-arrow {
+    width: 44px;
+    height: 44px;
+  }
+
+  .jg-ls-preview {
+    position: static;
+    width: min(162px, 52vw);
+    margin: 2px auto 0;
+  }
+
+  .jg-ls-preview-label {
+    font-size: 13px;
+  }
+
+  .jg-ls-preview-hint {
+    font-size: 12px;
+  }
+
+  .jg-ls-right-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .jg-ls-ach-btn {
+    position: static;
+    width: 128px;
+    height: 44px;
+  }
+
+  .jg-ls-hats-btn {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 128px;
+    height: 44px;
+  }
+
+  .jg-ls-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .jg-ls-menu-btn {
+    position: static;
+    width: 112px;
+    height: 48px;
+  }
+
+  .jg-ls-play-btn {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 128px;
+    height: 48px;
+  }
+}
+
+/* Short landscape: stack the top-right HUD buttons vertically at 44px so the row of corner buildings clears them (horizontal 58px row covers building centres). */
+@media (max-height: 450px) and (orientation: landscape) {
+  .jg-hud .jg-top-right {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .jg-hud .jg-top-right .jg-top-circle {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 13px;
+  }
 }
