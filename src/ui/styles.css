@@ -2363,6 +2363,7 @@ html.jg-portrait .jg-hud.modal-active .jg-portrait-guard {
   padding: 8px 14px;
   border-radius: 20px;
   border: 2px solid rgba(130, 158, 200, 0.85);
+  width: max-content;
   max-width: min(250px, calc(var(--jg-vw, 100vw) * 0.78));
   box-shadow:
     inset 0 2px 4px rgba(255, 255, 255, 0.9),
