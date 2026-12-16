@@ -339,17 +339,24 @@ export class SaveStore {
   public save(): boolean {
     this.clearLifetimeSaveTimer();
     if (this.saveTokenUnsynced) {
+      this.saveTokenUnsynced = false;
       const unsyncedRaw = this.safeGet(SAVE_KEY_V2);
+      if (unsyncedRaw === undefined) return this.failSave();
       if (typeof unsyncedRaw === 'string') {
+        const pendingLifetime = this.lifetimeDirty ? { ...this.state.lifetime } : null;
         this.load(unsyncedRaw);
         this.lastWrittenSave = this.adoptedRaw ?? unsyncedRaw;
+        if (pendingLifetime) {
+          for (const field of LIFETIME_FIELDS) this.state.lifetime[field] += pendingLifetime[field];
+          this.lifetimeDirty = true;
+          this.lifetimeRetryCount = 0;
+          return this.failSave();
+        }
         this.lifetimeDirty = false;
         this.lifetimeRetryCount = 0;
-      } else if (unsyncedRaw === null) {
-        this.lastWrittenSave = null;
+        return false;
       }
-      this.saveTokenUnsynced = false;
-      return this.lifetimeDirty ? this.failSave() : false;
+      this.lastWrittenSave = null;
     }
     const current = this.safeGet(SAVE_KEY_V2);
     if (current === undefined) return this.failSave();
