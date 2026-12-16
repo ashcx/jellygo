@@ -36,7 +36,7 @@
   --jg-tut-h: clamp(82px, calc(var(--jg-vh, 100dvh) * 0.14), 118px);
   --jg-tut-bottom: calc(max(10px, env(safe-area-inset-bottom)) + clamp(24px, calc(24px * var(--jg-ui-scale, 1)), 42px));
   --jg-top-pad: max(16px, env(safe-area-inset-top));
-  --jg-top-btn-h: clamp(58px, calc(58px * var(--jg-ui-scale, 1)), 76px);
+  --jg-top-btn-h: clamp(44px, calc(44px * var(--jg-ui-scale, 1)), 58px);
   --jg-thumb-size: clamp(58px, min(calc(var(--jg-vh, 100dvh) * 0.11), calc(var(--jg-vw, 100vw) * 0.165)), 112px);
   position: fixed;
   inset: 0;
@@ -82,7 +82,7 @@
 
 .jg-level-pill {
   height: var(--jg-top-btn-h);
-  min-height: 58px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -121,8 +121,8 @@
 .jg-top-circle {
   width: var(--jg-top-btn-h);
   height: var(--jg-top-btn-h);
-  min-width: 58px;
-  min-height: 58px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 50%;
   font-size: clamp(14px, calc(15px * var(--jg-ui-scale, 1)), 24px);
@@ -2003,7 +2003,7 @@ html.jg-portrait .jg-ach-close {
 /* Compact Phone Landscape ergonomic sizing */
 html.jg-short-450 .jg-hud {
   --jg-top-pad: max(14px, env(safe-area-inset-top));
-  --jg-top-btn-h: 58px;
+  --jg-top-btn-h: 44px;
 }
 
 html.jg-short-450 .jg-top-left {
@@ -2040,7 +2040,7 @@ html.jg-short-450 .jg-ls-pager {
 }
 
 html.jg-narrow-480 .jg-hud {
-  --jg-top-btn-h: 58px;
+  --jg-top-btn-h: 44px;
 }
 
 html.jg-narrow-480 .jg-top-left {
