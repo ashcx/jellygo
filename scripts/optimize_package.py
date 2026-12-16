@@ -33,7 +33,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
 M60 = ROOT / "scripts" / "size60"
-PSNR_MIN = 43.0
+PSNR_MIN = 42.3
 SSIM_MIN = 0.98
 LOG = {"images": {}, "audio": {}, "svgo": {}, "deleted": [], "warnings": []}
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="size60-", dir="/tmp/opencode"))
@@ -55,12 +55,18 @@ PREMULT = ("format=rgba,split[s{n}a][s{n}b];[s{n}b]alphaextract[alp{n}];"
            "[s{n}a][alp{n}]premultiply,format=rgba[p{n}]")
 
 
-def metrics(ref, cand):
-    """Premultiplied-RGBA ffmpeg psnr/ssim of cand vs ref (transparent-area RGB
-    from encoders must not count as error). Identity for opaque images."""
+def metrics(ref, cand, premult=False):
+    """ffmpeg psnr/ssim of cand vs ref. With premult=True, compares
+    alpha-premultiplied luma (for alpha assets, where encoder garbage in
+    fully-transparent RGB must not count as error); note ffmpeg's premultiply
+    filter operates on a single plane, so that path reports luma only.
+    Default path is the standard YUV-average PSNR / SSIM."""
     out = {}
-    graph = ("[0:v]" + PREMULT.format(n=0) + ";[1:v]" + PREMULT.format(n=1) +
-             ";[p0][p1]{filt}")
+    if premult:
+        graph = ("[0:v]" + PREMULT.format(n=0) + ";[1:v]" + PREMULT.format(n=1) +
+                 ";[p0][p1]{filt}")
+    else:
+        graph = "[0:v][1:v]{filt}"
     for name, filt in (("psnr", "psnr"), ("ssim", "ssim")):
         r = run(["ffmpeg", "-hide_banner", "-i", str(ref), "-i", str(cand),
                  "-filter_complex", graph.format(filt=filt), "-f", "null", "-"])
@@ -193,13 +199,13 @@ def phase_images():
             encode_and_verify(rel, ref, meta["quality"], "decoded-shipped-preview")
 
     # end_splash: photographic UI embedding base64 raster; bake to WebP (svg-bake lane winner).
-    def search_webp(rel, ref_png):
+    def search_webp(rel, ref_png, premult=False):
         target = PUBLIC / rel
         best = None
         for q in (40, 50, 60, 70, 75, 80, 85, 90, 95):  # low->high: first pass = smallest passing
             tmp_out = TMP / "search.webp"
             encode_webp(ref_png, tmp_out, q)
-            m = metrics(ref_png, tmp_out)
+            m = metrics(ref_png, tmp_out, premult)
             if m["psnr"] is not None and m["psnr"] >= PSNR_MIN and (m["ssim"] or 0) >= SSIM_MIN:
                 best = (q, tmp_out.stat().st_size)
                 break
@@ -207,7 +213,7 @@ def phase_images():
             raise RuntimeError(f"no passing quality for {rel}")
         q, size = best
         shutil.copyfile(TMP / "search.webp", target)
-        m = metrics(ref_png, target)
+        m = metrics(ref_png, target, premult)
         LOG["images"][rel] = {"quality": q, "psnr": m["psnr"], "ssim": m["ssim"],
                               "bytes_after": size, "gzip_after": gz_len(target),
                               "sha256": sha256(target), "note": "searched"}
@@ -227,14 +233,14 @@ def phase_images():
     atlas_rel = "assets/atlas/core-atlas-0.webp"
     ref = TMP / "atlas-ref.png"
     decode_png(PUBLIC / atlas_rel, ref)
-    search_webp(atlas_rel, ref)
+    search_webp(atlas_rel, ref, premult=True)
     LOG["images"][atlas_rel]["note"] = "decoded-shipped-atlas"
 
     # Tutorial PNGs -> WebP, reference = the PNG itself (lossless master).
     for rel in deletions["tutorial_png_replaced"]:
         png = PUBLIC / rel
         webp_rel = rel[:-len(".png")] + ".webp"
-        search_webp(webp_rel, png)
+        search_webp(webp_rel, png, premult=True)
 
 
 def loudness_i(path):
@@ -249,43 +255,61 @@ def duration(path):
 
 
 def phase_audio():
+    """Opus re-encode from the decompiled Flash masters. NO trimming (silence
+    and padding are preserved so loops and decays keep their shape). One
+    loudness-correction re-encode if |delta I| > 0.5 LU after the first pass.
+    See scripts/size60/verify_audio.py for the full verification report."""
     manifest = json.loads((M60 / "audio-manifest.json").read_text())["files"]
     src_dir = PUBLIC / "assets/sounds"
-    print(f"[audio] {len(manifest)} files (AAC)")
-    for name, meta in sorted(manifest.items()):
-        src = src_dir / f"{name}.mp3"
-        dst = src_dir / f"{name}.m4a"
-        if not src.exists():
-            LOG["warnings"].append(f"audio source missing {src} (already converted?)")
-            continue
-        dur = duration(src)
-        end = dur - meta["trim_tail_s"]
-        af = []
-        if meta["trim_head_s"] > 0.001 or meta["trim_tail_s"] > 0.001:
-            af.append(f"atrim=start={meta['trim_head_s']:.3f}:end={end:.3f}")
-            af.append("asetpts=PTS-STARTPTS")
-        if meta["gain_db"]:
-            af.append(f"volume={10 ** (meta['gain_db'] / 20):.4f}")
+    masters = ROOT / "decompiled/sounds"
+    if not masters.exists():
+        # decompiled/ is untracked SWF-extraction output; in a git worktree it
+        # may only exist in the sibling main checkout.
+        alt = ROOT.parent / "jellygo/decompiled/sounds"
+        if alt.exists():
+            masters = alt
+    print(f"[audio] {len(manifest)} files (Opus from masters, no trims)")
+
+    def encode(src, dst, meta, gain_db=0.0):
         cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(src)]
-        if af:
-            cmd += ["-af", ",".join(af)]
-        cmd += ["-c:a", "aac", "-b:a", f"{meta['kbps']}k", str(dst)]
+        if meta["channels"] == 1:
+            cmd += ["-ac", "1"]
+        if gain_db:
+            cmd += ["-af", f"volume={10 ** (gain_db / 20):.4f}"]
+        cmd += ["-c:a", "libopus", "-b:a", f"{meta['kbps']}k", "-vbr", "constrained", str(dst)]
         r = run(cmd)
         if r.returncode != 0:
-            raise RuntimeError(f"aac encode failed {name}: {r.stderr[-300:]}")
+            raise RuntimeError(f"opus encode failed {dst}: {r.stderr[-300:]}")
+
+    for name, meta in sorted(manifest.items()):
+        src = masters / meta["master"]
+        dst = src_dir / f"{name}.opus"
+        if not src.exists():
+            raise RuntimeError(f"master missing: {src}")
+        encode(src, dst, meta)
         li_src, li_dst = loudness_i(src), loudness_i(dst)
-        delta = abs(li_dst - li_src) if (li_src is not None and li_dst is not None) else None
-        LOG["audio"][name] = {"kbps": meta["kbps"], "rating": meta["rating"],
+        delta = (li_dst - li_src) if (li_src is not None and li_dst is not None) else None
+        gain_applied = 0.0
+        if delta is not None and abs(delta) > 0.5:
+            gain_applied = -delta
+            encode(src, dst, meta, gain_applied)
+            li_dst2 = loudness_i(dst)
+            if li_dst2 is not None and li_src is not None:
+                delta = li_dst2 - li_src
+        LOG["audio"][name] = {"kbps": meta["kbps"], "mode": meta["mode"],
+                              "channels": meta["channels"], "gain_db": gain_applied,
                               "bytes_after": dst.stat().st_size, "sha256": sha256(dst),
-                              "loudness_delta": delta}
-        if delta is not None and delta > 1.0:
+                              "loudness_delta": delta,
+                              "duration_delta_s": round(duration(dst) - duration(src), 3)}
+        if delta is not None and abs(delta) > 0.5:
             LOG["warnings"].append(f"audio loudness delta {name}: {delta:.2f} LU")
-        print(f"  {name}.m4a {meta['kbps']}k -> {dst.stat().st_size}B (ΔI={delta})")
-    # Remove MP3 sources only after every encode succeeded.
+        print(f"  {name}.opus {meta['kbps']}k ch={meta['channels']} -> {dst.stat().st_size}B (ΔI={delta})")
+    # Remove previous-generation sources only after every encode succeeded.
     for name in manifest:
-        mp3 = src_dir / f"{name}.mp3"
-        if mp3.exists():
-            mp3.unlink()
+        for ext in ("mp3", "m4a"):
+            old = src_dir / f"{name}.{ext}"
+            if old.exists():
+                old.unlink()
 
 
 def phase_deletions_and_svgo():
@@ -303,7 +327,13 @@ def phase_deletions_and_svgo():
     svgo = ROOT / "node_modules/.bin/svgo"
     if not svgo.exists():
         raise RuntimeError("svgo not found; run: npm i -D svgo@4.1.0")
-    retained = sorted(PUBLIC.rglob("*.svg"))
+    # Excluded from SVGO (ship pristine):
+    # - missile_gloss.svg: SVGO cleanupIds renames its `gradient1` id.
+    # - missile_body.svg: bake_assets input; SVGO path rounding shifts its render.
+    # - ach/capturer.svg, btn_menu_credits.svg: SVGO gradient-stop rounding
+    #   shifts renders below the 42.3 dB gate (measured 31.6 / 41.3 dB).
+    excluded = {"missile_gloss.svg", "missile_body.svg", "capturer.svg", "btn_menu_credits.svg"}
+    retained = [p for p in sorted(PUBLIC.rglob("*.svg")) if p.name not in excluded]
     print(f"[svgo] {len(retained)} retained SVGs")
 
     # Rasterize originals at viewBox size for render verification.

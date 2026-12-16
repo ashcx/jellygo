@@ -1,0 +1,567 @@
+{
+ "achievement": {
+  "mode": "stereo-pass",
+  "kbps": 32,
+  "channels_dst": 2,
+  "duration_delta_s": 0.008,
+  "snr_db": 10.73,
+  "lsd_db": 0.59,
+  "rating": "PASS",
+  "delta_I": -0.02,
+  "delta_TP": 0.74
+ },
+ "bonus_activated": {
+  "mode": "dualmono32",
+  "kbps": 64,
+  "channels_dst": 1,
+  "duration_delta_s": 0.01,
+  "snr_db": 16.32,
+  "lsd_db": 1.73,
+  "rating": "PASS",
+  "delta_I": -0.01,
+  "delta_TP": 1.98
+ },
+ "bonus_created": {
+  "mode": "stereo-pass",
+  "kbps": 64,
+  "channels_dst": 2,
+  "duration_delta_s": -0.042,
+  "snr_db": 7.76,
+  "lsd_db": 1.89,
+  "rating": "MARGINAL",
+  "delta_I": 0.05,
+  "delta_TP": -1.06
+ },
+ "bonus_landed": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.011,
+  "snr_db": 15.45,
+  "lsd_db": 0.52,
+  "rating": "PASS",
+  "delta_I": -0.01,
+  "delta_TP": 2.37
+ },
+ "boss_idle": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.009,
+  "snr_db": 15.71,
+  "lsd_db": 1.64,
+  "rating": "PASS",
+  "delta_I": -0.28,
+  "delta_TP": 2.84
+ },
+ "btn_down": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 13.54,
+  "lsd_db": 2.78,
+  "rating": "MARGINAL",
+  "delta_I": null,
+  "delta_TP": 1.95
+ },
+ "btn_over": {
+  "mode": "stereo-pass",
+  "kbps": 32,
+  "channels_dst": 2,
+  "duration_delta_s": 0.007,
+  "snr_db": 10.32,
+  "lsd_db": 0.3,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": -0.4
+ },
+ "building_help1": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 17.81,
+  "lsd_db": 2.89,
+  "rating": "MARGINAL",
+  "delta_I": null,
+  "delta_TP": 3.04
+ },
+ "building_help2": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 22.1,
+  "lsd_db": 1.93,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.59
+ },
+ "building_over": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 26.83,
+  "lsd_db": 0.33,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.27
+ },
+ "building_rejoice": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.008,
+  "snr_db": 15.67,
+  "lsd_db": 2.28,
+  "rating": "MARGINAL",
+  "delta_I": -0.2,
+  "delta_TP": 2.82
+ },
+ "button_error": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 17.95,
+  "lsd_db": 0.98,
+  "rating": "PASS",
+  "delta_I": -0.3,
+  "delta_TP": 3.2
+ },
+ "button_paper_down": {
+  "mode": "dualmono32",
+  "kbps": 64,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 20.35,
+  "lsd_db": 1.31,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.91
+ },
+ "button_paper_over": {
+  "mode": "dualmono32",
+  "kbps": 64,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 14.29,
+  "lsd_db": 2.46,
+  "rating": "MARGINAL",
+  "delta_I": null,
+  "delta_TP": 2.89
+ },
+ "captured": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.008,
+  "snr_db": 23.02,
+  "lsd_db": 1.09,
+  "rating": "PASS",
+  "delta_I": -0.11,
+  "delta_TP": 3.02
+ },
+ "defeat": {
+  "mode": "stereo-pass",
+  "kbps": 32,
+  "channels_dst": 2,
+  "duration_delta_s": 0.013,
+  "snr_db": 20.75,
+  "lsd_db": 0.42,
+  "rating": "PASS",
+  "delta_I": -0.1,
+  "delta_TP": -0.1
+ },
+ "dialog_hide": {
+  "mode": "stereo96-bump",
+  "kbps": 96,
+  "channels_dst": 2,
+  "duration_delta_s": 0.007,
+  "snr_db": 16.45,
+  "lsd_db": 2.11,
+  "rating": "MARGINAL",
+  "delta_I": null,
+  "delta_TP": -0.25
+ },
+ "dialog_show": {
+  "mode": "stereo96-bump",
+  "kbps": 96,
+  "channels_dst": 2,
+  "duration_delta_s": 0.008,
+  "snr_db": 15.04,
+  "lsd_db": 2.34,
+  "rating": "MARGINAL",
+  "delta_I": -0.1,
+  "delta_TP": -0.24
+ },
+ "error": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 19.61,
+  "lsd_db": 1.45,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.85
+ },
+ "fight1": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 16.84,
+  "lsd_db": 2.49,
+  "rating": "MARGINAL",
+  "delta_I": null,
+  "delta_TP": 2.78
+ },
+ "fight2": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 18.83,
+  "lsd_db": 1.73,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.79
+ },
+ "fort_shoot": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 17.07,
+  "lsd_db": 2.75,
+  "rating": "MARGINAL",
+  "delta_I": null,
+  "delta_TP": 2.36
+ },
+ "good": {
+  "mode": "stereo-pass",
+  "kbps": 64,
+  "channels_dst": 2,
+  "duration_delta_s": 0.01,
+  "snr_db": 5.48,
+  "lsd_db": 0.59,
+  "rating": "MARGINAL",
+  "delta_I": -0.02,
+  "delta_TP": -0.17
+ },
+ "jelly_burst": {
+  "mode": "dualmono32",
+  "kbps": 64,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 18.44,
+  "lsd_db": 1.63,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.65
+ },
+ "level_screen": {
+  "mode": "stereo-pass",
+  "kbps": 32,
+  "channels_dst": 2,
+  "duration_delta_s": 0.108,
+  "snr_db": 20.08,
+  "lsd_db": 0.44,
+  "rating": "PASS",
+  "delta_I": 0.01,
+  "delta_TP": 0.09
+ },
+ "menu_screen": {
+  "mode": "music48",
+  "kbps": 48,
+  "channels_dst": 2,
+  "duration_delta_s": 0.057,
+  "snr_db": 21.67,
+  "lsd_db": 0.45,
+  "rating": "PASS",
+  "delta_I": 0.0,
+  "delta_TP": -0.15,
+  "wrap_src": [
+   0.0,
+   2e-06
+  ],
+  "wrap_dst": [
+   8e-05,
+   4.8e-05
+  ]
+ },
+ "music1": {
+  "mode": "music48",
+  "kbps": 48,
+  "channels_dst": 2,
+  "duration_delta_s": 0.508,
+  "snr_db": 19.71,
+  "lsd_db": 0.53,
+  "rating": "PASS",
+  "delta_I": 0.01,
+  "delta_TP": -0.1,
+  "wrap_src": [
+   0.0,
+   0.0
+  ],
+  "wrap_dst": [
+   0.000132,
+   0.000179
+  ]
+ },
+ "music2": {
+  "mode": "music48",
+  "kbps": 48,
+  "channels_dst": 2,
+  "duration_delta_s": 0.508,
+  "snr_db": 21.48,
+  "lsd_db": 0.37,
+  "rating": "PASS",
+  "delta_I": 0.0,
+  "delta_TP": -0.15,
+  "wrap_src": [
+   0.0,
+   0.0
+  ],
+  "wrap_dst": [
+   0.000138,
+   5.8e-05
+  ]
+ },
+ "music3": {
+  "mode": "music48",
+  "kbps": 48,
+  "channels_dst": 2,
+  "duration_delta_s": 0.508,
+  "snr_db": 21.56,
+  "lsd_db": 0.5,
+  "rating": "PASS",
+  "delta_I": -0.01,
+  "delta_TP": 0.41,
+  "wrap_src": [
+   0.0,
+   0.0
+  ],
+  "wrap_dst": [
+   0.000113,
+   0.000134
+  ]
+ },
+ "restart_message": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.008,
+  "snr_db": 30.19,
+  "lsd_db": 0.06,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 1.04
+ },
+ "result_tick": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 19.95,
+  "lsd_db": 0.41,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.44
+ },
+ "scroll_left": {
+  "mode": "stereo96-bump",
+  "kbps": 96,
+  "channels_dst": 2,
+  "duration_delta_s": 0.007,
+  "snr_db": 16.45,
+  "lsd_db": 1.92,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": -0.48
+ },
+ "scroll_right": {
+  "mode": "stereo96-bump",
+  "kbps": 96,
+  "channels_dst": 2,
+  "duration_delta_s": 0.007,
+  "snr_db": 14.53,
+  "lsd_db": 2.25,
+  "rating": "MARGINAL",
+  "delta_I": 0.0,
+  "delta_TP": -0.13
+ },
+ "shoot1": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 17.07,
+  "lsd_db": 2.75,
+  "rating": "MARGINAL",
+  "delta_I": null,
+  "delta_TP": 2.36
+ },
+ "shoot2": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 19.44,
+  "lsd_db": 1.38,
+  "rating": "PASS",
+  "delta_I": null,
+  "delta_TP": 2.41
+ },
+ "story_music": {
+  "mode": "music48",
+  "kbps": 48,
+  "channels_dst": 2,
+  "duration_delta_s": 0.263,
+  "snr_db": 20.51,
+  "lsd_db": 0.45,
+  "rating": "PASS",
+  "delta_I": 0.0,
+  "delta_TP": -0.03,
+  "wrap_src": [
+   0.0,
+   0.0
+  ],
+  "wrap_dst": [
+   5e-06,
+   8e-06
+  ]
+ },
+ "transform": {
+  "mode": "dualmono32",
+  "kbps": 64,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 16.18,
+  "lsd_db": 2.76,
+  "rating": "MARGINAL",
+  "delta_I": -0.1,
+  "delta_TP": 3.02
+ },
+ "upgrade": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.008,
+  "snr_db": 10.64,
+  "lsd_db": 2.17,
+  "rating": "MARGINAL",
+  "delta_I": 0.15,
+  "delta_TP": 2.33
+ },
+ "upgrade_arrow": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.009,
+  "snr_db": 13.61,
+  "lsd_db": 0.3,
+  "rating": "PASS",
+  "delta_I": 0.02,
+  "delta_TP": 3.99
+ },
+ "victory": {
+  "mode": "stereo-pass",
+  "kbps": 32,
+  "channels_dst": 2,
+  "duration_delta_s": 0.013,
+  "snr_db": 18.18,
+  "lsd_db": 0.87,
+  "rating": "PASS",
+  "delta_I": -0.04,
+  "delta_TP": 0.22
+ },
+ "weapon_capture": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.009,
+  "snr_db": 20.99,
+  "lsd_db": 0.34,
+  "rating": "PASS",
+  "delta_I": -0.05,
+  "delta_TP": 3.24
+ },
+ "weapon_charging": {
+  "mode": "music48",
+  "kbps": 48,
+  "channels_dst": 2,
+  "duration_delta_s": 0.012,
+  "snr_db": 10.71,
+  "lsd_db": 0.67,
+  "rating": "PASS",
+  "delta_I": -0.13,
+  "delta_TP": -0.02,
+  "wrap_src": [
+   0.0,
+   0.0
+  ],
+  "wrap_dst": [
+   6.1e-05,
+   6.1e-05
+  ]
+ },
+ "weapon_freeze": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.01,
+  "snr_db": 11.55,
+  "lsd_db": 2.11,
+  "rating": "MARGINAL",
+  "delta_I": 0.05,
+  "delta_TP": 2.73
+ },
+ "weapon_infect": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.012,
+  "snr_db": 13.98,
+  "lsd_db": 1.63,
+  "rating": "PASS",
+  "delta_I": -0.18,
+  "delta_TP": 2.61
+ },
+ "weapon_loaded": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.009,
+  "snr_db": 22.11,
+  "lsd_db": 0.37,
+  "rating": "PASS",
+  "delta_I": -0.01,
+  "delta_TP": 3.18
+ },
+ "weapon_started": {
+  "mode": "dualmono32",
+  "kbps": 32,
+  "channels_dst": 1,
+  "duration_delta_s": 0.008,
+  "snr_db": 10.98,
+  "lsd_db": 2.04,
+  "rating": "MARGINAL",
+  "delta_I": -0.34,
+  "delta_TP": 2.76
+ },
+ "weapon_unloaded": {
+  "mode": "dualmono32",
+  "kbps": 64,
+  "channels_dst": 1,
+  "duration_delta_s": 0.007,
+  "snr_db": 11.38,
+  "lsd_db": 2.57,
+  "rating": "MARGINAL",
+  "delta_I": 0.1,
+  "delta_TP": 2.87
+ }
+}

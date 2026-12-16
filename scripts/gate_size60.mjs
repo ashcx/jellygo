@@ -83,7 +83,7 @@ async function logGate() {
   let abad = 0;
   for (const [name, e] of Object.entries(log.audio ?? {})) {
     try {
-      const p = path.join(DIST, `assets/sounds/${name}.m4a`);
+      const p = path.join(DIST, `assets/sounds/${name}.opus`);
       if (sha(await fs.readFile(p)) !== e.sha256) abad++;
     } catch { abad++; }
   }
@@ -204,7 +204,7 @@ async function browserGate(distFiles) {
         check(false, `offline loadLevel ${id}`, String(e).slice(0, 400));
       }
     }
-    const audioNames = distFiles.filter((f) => /^assets\/sounds\/[^/]+\.m4a$/.test(f)).map((f) => f.split('/').pop());
+    const audioNames = distFiles.filter((f) => /^assets\/sounds\/[^/]+\.opus$/.test(f)).map((f) => f.split('/').pop());
     const decode = await client.eval(`(async () => {
       const ctx = new AudioContext();
       let ok = 0, bad = 0;
@@ -219,7 +219,7 @@ async function browserGate(distFiles) {
       return { attempted: ${audioNames.length}, ok, bad, badNames };
     })()`);
     console.log(`audio decode (fetched this session): ${JSON.stringify(decode)}`);
-    check(decode && decode.bad === 0 && decode.attempted === audioNames.length && audioNames.length === 47, 'offline audio decode (all 47 .m4a via decodeAudioData)', JSON.stringify(decode));
+    check(decode && decode.bad === 0 && decode.attempted === audioNames.length && audioNames.length === 47, 'offline audio decode (all 47 .opus via decodeAudioData)', JSON.stringify(decode));
     check(failed.length === 0, 'no failed requests/exceptions while offline', failed.slice(0, 5).join('; '));
 
     const perf = await client.eval(`(() => { window.__jellygo.resetPerfStats(); return true; })()`);

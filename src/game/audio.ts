@@ -160,7 +160,7 @@ export class SoundManager {
     if (typeof fetch !== 'function') return Promise.resolve(null);
     const req = (async () => {
       try {
-        const res = await fetch(`./assets/sounds/${name}.m4a`);
+        const res = await fetch(`./assets/sounds/${name}.opus`);
         if (!res.ok) return null;
         const arr = await res.arrayBuffer();
         this.rawBuffers.set(name, arr);
@@ -455,10 +455,10 @@ export class SoundManager {
 
   private musicUrl(track: MusicTrack): string {
     return track === 'story'
-      ? './assets/sounds/story_music.m4a'
+      ? './assets/sounds/story_music.opus'
       : track === 'menu'
-        ? './assets/sounds/menu_screen.m4a'
-        : `./assets/sounds/music${track}.m4a`;
+        ? './assets/sounds/menu_screen.opus'
+        : `./assets/sounds/music${track}.opus`;
   }
 
   private async fetchAndDecodeMusic(track: MusicTrack, ctx: AudioContext): Promise<AudioBuffer | null> {

@@ -324,6 +324,26 @@ export class AssetRegistry {
   }
 
   private async tryPreloadAtlas(onProgress?: (done: number, total: number) => void): Promise<boolean> {
+    if (await this.tryPreloadAtlasOnce(onProgress)) return true;
+    // One retry after purging possibly-corrupt atlas cache entries: covers
+    // transient fetch failures and partial-deploy windows without shipping
+    // any backup assets.
+    try {
+      const names = await caches.keys();
+      for (const name of names) {
+        const cache = await caches.open(name);
+        for (const req of await cache.keys()) {
+          if (req.url.includes('core-atlas')) await cache.delete(req);
+        }
+      }
+    } catch {
+      // Cache API unavailable (insecure context differs) — retry anyway.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return this.tryPreloadAtlasOnce(onProgress);
+  }
+
+  private async tryPreloadAtlasOnce(onProgress?: (done: number, total: number) => void): Promise<boolean> {
     try {
       const manifest = await fetchWithTimeout(
         './assets/atlas/core-atlas.json',
