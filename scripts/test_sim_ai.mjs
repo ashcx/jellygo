@@ -1832,6 +1832,37 @@ async function saveProbe(G) {
     retryFlush === true &&
     retryPersisted;
 
+  const clearStorage = fakeStorage();
+  const clearStore = new G.SaveStore({ storage: clearStorage });
+  clearStore.setHat('horns');
+  clearStorage.map.delete('jellygo_save_v2');
+  clearStore.setHat('king');
+  clearStore.setHat('king');
+  const clearRes = { retryHat: JSON.parse(clearStorage.map.get('jellygo_save_v2')).hat };
+
+  const adoptStorage = fakeStorage();
+  const adoptStore = new G.SaveStore({ storage: adoptStorage });
+  const v3Blob = JSON.stringify({ version: 3, topScores: { l1: 999 } });
+  adoptStorage.map.set('jellygo_save_v2', v3Blob);
+  adoptStore.setHat('horns');
+  const v3Untouched = adoptStorage.map.get('jellygo_save_v2') === v3Blob;
+  adoptStorage.map.set('jellygo_save_v2', JSON.stringify({ version: 2, topScores: { l2: 555 } }));
+  adoptStore.setHat('horns');
+  adoptStore.setHat('horns');
+  const adoptWritten = JSON.parse(adoptStorage.map.get('jellygo_save_v2'));
+  const futureAdoptRes = { v3Untouched, hat: adoptWritten.hat, l2: adoptWritten.topScores.l2 };
+
+  const seededBlob = JSON.stringify({ version: 2, topScores: { l1: 4242 }, hat: 'king' });
+  const seededBacking = fakeStorage({ jellygo_save_v2: seededBlob });
+  const seededThrowGet = {
+    getItem: () => {
+      throw new Error('read-denied');
+    },
+    setItem: (k, v) => seededBacking.map.set(k, v),
+  };
+  new G.SaveStore({ storage: seededThrowGet, onError: () => {} });
+  const throwGetPreserveRes = { preserved: seededBacking.map.get('jellygo_save_v2') === seededBlob };
+
   return {
     afterMig,
     writtenVersion: written.version,
@@ -1851,6 +1882,9 @@ async function saveProbe(G) {
     lifetimePersisted,
     timerPersisted,
     retryPersisted,
+    clearRes,
+    futureAdoptRes,
+    throwGetPreserveRes,
   };
 }
 
@@ -2478,10 +2512,15 @@ async function main() {
         saveStore.sanitizeRes.skipped.join(',') === 'l1,l75' &&
         saveStore.sanitizeRes.completedZeroScore === true &&
         saveStore.sanitizeRes.completedBadScore === false &&
-        saveStore.lifetimePersisted === true
+        saveStore.lifetimePersisted === true &&
+        saveStore.clearRes.retryHat === 'king' &&
+        saveStore.futureAdoptRes.v3Untouched &&
+        saveStore.futureAdoptRes.hat === 'horns' &&
+        saveStore.futureAdoptRes.l2 === 555 &&
+        saveStore.throwGetPreserveRes.preserved
       )
     ) {
-      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only`);
+      failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l75 only, external clear retry persists hat, v3 blob untouched until external v2 adoption retry persists, throwing getItem boot preserves seeded save`);
     }
     if (
       !(
