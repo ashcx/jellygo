@@ -634,7 +634,7 @@ export class InputController {
     }
     if (this.callbacks.isModalOpen()) return;
     if (this.storyGate) return;
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       this.selectAllProducers();
     } else if (e.key === 'p' || e.key === 'P') {

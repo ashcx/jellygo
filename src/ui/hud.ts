@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById } from '../game/achievements';
+import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById, endingForVictory } from '../game/achievements';
 import { FORT_RANGE, type GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -295,6 +295,7 @@ export class HudController {
   private achPage = 0;
   private achievementsReturn: 'pause' | 'levels' = 'pause';
   private pendingEndingAfterVictory = false;
+  private unlockedAtLevelStart: readonly string[] = [];
   private endingTimer: number | null = null;
   private previewRevertTimer: number | null = null;
   private levelsOpenedFromTitle = false;
@@ -1379,6 +1380,8 @@ export class HudController {
     document.removeEventListener('pointerdown', this.onRestartOutside);
     this.resultShown = false;
     this.pendingEndingAfterVictory = false;
+    // Snapshot before level-end grants King/Hero; the result modal opens after that grant.
+    this.unlockedAtLevelStart = [...(this.save?.state.achievements ?? [])];
     this.pauseOptionsOpen = false;
     this.paused = false;
     this.resultAnimToken++;
@@ -1417,6 +1420,8 @@ export class HudController {
     }
     this.titleSfxBtn?.classList.toggle('off', !sfx);
     this.titleMusicBtn?.classList.toggle('off', !music);
+    this.titleSfxBtn?.setAttribute('aria-pressed', String(sfx));
+    this.titleMusicBtn?.setAttribute('aria-pressed', String(music));
   }
 
   public showTransitionVeil(): void {
@@ -2146,13 +2151,27 @@ export class HudController {
         6,
       ),
     );
+    const radialIsForTarget = this.input.radialTargetId === target.id;
     this.radialContainer.querySelectorAll('.jg-radial-btn, .jg-radial-badge').forEach((el) => {
       const r = this.viewport.toLocalRect(el);
       if (r.width > 0 && r.height > 0) {
         blockers.push(padRect(r, 6));
-        radialMinTop = Math.min(radialMinTop, r.top);
+        if (radialIsForTarget) radialMinTop = Math.min(radialMinTop, r.top);
       }
     });
+    if (this.sim) {
+      for (const b of this.sim.buildings) {
+        if (b.id === target.id) continue;
+        const pt = this.renderer.worldToScreen(b.x, b.y);
+        const size = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, b.baseScale) * 96));
+        blockers.push(
+          padRect(
+            { left: pt.x - size / 2, top: pt.y - size / 2, right: pt.x + size / 2, bottom: pt.y + size / 2 },
+            6,
+          ),
+        );
+      }
+    }
     if (!this.tooltipEl.classList.contains('hidden')) {
       const tr = this.viewport.toLocalRect(this.tooltipEl);
       if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
@@ -2711,6 +2730,8 @@ export class HudController {
   private syncLevelsAudioUI(): void {
     this.lsSfxBtn?.classList.toggle('off', !this.sfxEnabled);
     this.lsMusicBtn?.classList.toggle('off', !this.musicEnabled);
+    this.lsSfxBtn?.setAttribute('aria-pressed', String(this.sfxEnabled));
+    this.lsMusicBtn?.setAttribute('aria-pressed', String(this.musicEnabled));
   }
 
   private setLevelPreview(levelId: string, opts?: { armedTouch?: boolean }): void {
@@ -2863,6 +2884,7 @@ export class HudController {
     if (this.save?.hasAchievement(achievement)) {
       return `The achievement '${achievement}' is unlocked.`;
     }
+    if (this.save?.isSandboxActive()) return 'Available in Sandbox.';
     const meta = achievementById(achievement);
     return meta
       ? `Unlock '${achievement}': ${meta.requirement}.`
@@ -3123,10 +3145,9 @@ export class HudController {
 
   private openResultModal(victory: boolean, snap: SimSnapshot): void {
     this.resultAnimToken++;
-    if (victory && (this.sim.level.id === 'l45' || this.sim.level.id === 'l75')) {
-      this.pendingEndingAfterVictory = true;
-    }
+    this.pendingEndingAfterVictory = victory && endingForVictory(this.sim.level.id, this.unlockedAtLevelStart);
     this.setModalState(victory ? 'victory' : 'defeat');
+    this.updateTooltip(null);
 
     const mins = Math.floor(snap.elapsedTime / 60);
     const secs = Math.floor(snap.elapsedTime % 60);
