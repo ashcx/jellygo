@@ -2764,6 +2764,7 @@ export class HudController {
         slotEl.querySelector('.num')!.textContent = '';
         slotEl.querySelector('.jg-lvl-flag')!.classList.add('hidden');
         slotEl.querySelector('.jg-lvl-stars')!.classList.add('hidden');
+        slotEl.querySelectorAll('.jg-lvl-stars img').forEach((img) => { img.className = 'dim'; });
         slotEl.querySelector('.tag')!.classList.add('hidden');
         slotEl.querySelector('.jg-lvl-lock')!.classList.add('hidden');
         return;
