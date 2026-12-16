@@ -1,3 +1,6 @@
+// Pipeline: prepare_assets.py -> bake_assets.mjs (this file) -> optimize_package.py
+// -> npm run build -> gate_size60.mjs. optimize_package.py applies the size60
+// per-asset encodes/deletions; do not ship bake_assets output directly.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
