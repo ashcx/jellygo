@@ -1,0 +1,429 @@
+{
+ "source": "Opus re-encode from decompiled masters (inventory.json mapping); music+charging 48k stereo, dual-mono (lr_corr>=0.95) mono 32k, other SFX smallest Opus PASS rung >=32k stereo; NO trims",
+ "files": {
+  "achievement": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 2,
+   "mode": "stereo-pass",
+   "master": "212_Achievement_snd_\u00a7_-HD\u00a7.mp3",
+   "lr_corr": 0.4560003718287121,
+   "ladder_rating": "PASS"
+  },
+  "bonus_activated": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "221_Bonus_activated_snd_\u00a7_-NY\u00a7.mp3",
+   "lr_corr": 0.9912809084689878
+  },
+  "bonus_created": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 2,
+   "mode": "stereo-pass",
+   "master": "203_Bonus_created_snd_\u00a7_-4t\u00a7.mp3",
+   "lr_corr": 0.2368038067526264,
+   "ladder_rating": "MARGINAL"
+  },
+  "bonus_landed": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "236_Bonus_landed_snd_\u00a7_-59\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "boss_idle": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "210_Boss_idle_snd_\u00a7_-2C\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "btn_down": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "232_Button_down_snd_\u00a7_-0C\u00a7.mp3",
+   "lr_corr": 0.9881737777950352
+  },
+  "btn_over": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 2,
+   "mode": "stereo-pass",
+   "master": "217_Button_over_snd_\u00a7_-QG\u00a7.mp3",
+   "lr_corr": 0.636231464194114,
+   "ladder_rating": "FAIL"
+  },
+  "building_help1": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "231_Building_help1_snd_\u00a7_-e\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "building_help2": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "242_Building_help2_snd_\u00a7_-N6\u00a7.mp3",
+   "lr_corr": 0.9999999999671195
+  },
+  "building_over": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "202_Building_over_snd_\u00a7_-3a\u00a7.mp3",
+   "lr_corr": 0.9755253640913578
+  },
+  "building_rejoice": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "223_Building_rejoice_snd_\u00a7_-63\u00a7.mp3",
+   "lr_corr": 0.9999992353671858
+  },
+  "button_error": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "206_Button_error_snd_\u00a7_-FW\u00a7.mp3",
+   "lr_corr": 0.9819343656458647
+  },
+  "button_paper_down": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "207_Button_paper_down_snd_\u00a7_-EK\u00a7.mp3",
+   "lr_corr": 0.9999996541878201
+  },
+  "button_paper_over": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "230_Button_paper_over_snd_\u00a7_-A6\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "captured": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "209_Building_captured_snd_\u00a7_-Pv\u00a7.mp3",
+   "lr_corr": 0.9990981370546683
+  },
+  "defeat": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 2,
+   "mode": "stereo-pass",
+   "master": "245_Defeat_snd_\u00a7 each\u00a7.mp3",
+   "lr_corr": 0.8966217562200386,
+   "ladder_rating": "PASS"
+  },
+  "dialog_hide": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 96,
+   "channels": 2,
+   "mode": "stereo96-bump",
+   "master": "215_Dialog_hide_snd_\u00a7_-KB\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "dialog_show": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 96,
+   "channels": 2,
+   "mode": "stereo96-bump",
+   "master": "229_Dialog_show_snd_\u00a7_-2h\u00a7.mp3",
+   "lr_corr": 0.9999999999999998
+  },
+  "error": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "235_Error_snd_\u00a7_-4p\u00a7.mp3",
+   "lr_corr": 0.9973275254291958
+  },
+  "fight1": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "234_Building_fight1_snd_each.mp3",
+   "lr_corr": 0.9999999999999999
+  },
+  "fight2": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "214_Building_fight2_snd_\u00a7_-2f\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "fort_shoot": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "199_Fort_shoot_snd_\u00a7_-KW\u00a7.mp3",
+   "lr_corr": 0.984032453317841
+  },
+  "good": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 2,
+   "mode": "stereo-pass",
+   "master": "220_Good_snd_\u00a7_-F\u00a7.mp3",
+   "lr_corr": -0.2380450239241414,
+   "ladder_rating": "FAIL"
+  },
+  "jelly_burst": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "222_Jelly_burst_snd_\u00a7_-Gi\u00a7.mp3",
+   "lr_corr": 0.9919247707323052
+  },
+  "level_screen": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 2,
+   "mode": "stereo-pass",
+   "master": "225_Level_screen_snd_\u00a7_-O7\u00a7.mp3",
+   "lr_corr": 0.7844731837422394,
+   "ladder_rating": "PASS"
+  },
+  "menu_screen": {
+   "class": "MUSIC-LOOP",
+   "codec": "opus",
+   "kbps": 48,
+   "channels": 2,
+   "mode": "music48",
+   "master": "211_Menu_screen_snd_\u00a7_-QA\u00a7.mp3"
+  },
+  "music1": {
+   "class": "MUSIC-LOOP",
+   "codec": "opus",
+   "kbps": 48,
+   "channels": 2,
+   "mode": "music48",
+   "master": "228_Game_loop1_snd_\u00a7_-1G\u00a7.mp3"
+  },
+  "music2": {
+   "class": "MUSIC-LOOP",
+   "codec": "opus",
+   "kbps": 48,
+   "channels": 2,
+   "mode": "music48",
+   "master": "224_Game_loop2_snd_\u00a7_-6t\u00a7.mp3"
+  },
+  "music3": {
+   "class": "MUSIC-LOOP",
+   "codec": "opus",
+   "kbps": 48,
+   "channels": 2,
+   "mode": "music48",
+   "master": "233_Game_loop3_snd_\u00a7_-5d\u00a7.mp3"
+  },
+  "restart_message": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "243_Restar_message_snd_\u00a7_-RG\u00a7.mp3",
+   "lr_corr": 0.9995395663176867
+  },
+  "result_tick": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "204_Result_tick_snd_\u00a7_-Pw\u00a7.mp3",
+   "lr_corr": 0.9601042665657945
+  },
+  "scroll_left": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 96,
+   "channels": 2,
+   "mode": "stereo96-bump",
+   "master": "219_Scroll_left_snd_\u00a7_-5E\u00a7.mp3",
+   "lr_corr": 0.9998725992069325
+  },
+  "scroll_right": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 96,
+   "channels": 2,
+   "mode": "stereo96-bump",
+   "master": "200_Scroll_right_snd_\u00a7_-71\u00a7.mp3",
+   "lr_corr": 0.9984959303860563
+  },
+  "shoot1": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "237_Building_shoot1_snd_\u00a7_-P0\u00a7.mp3",
+   "lr_corr": 0.984032453317841
+  },
+  "shoot2": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "226_Building_shoot2_snd_\u00a7_-9M\u00a7.mp3",
+   "lr_corr": 0.9995174814685887
+  },
+  "story_music": {
+   "class": "MUSIC-LOOP",
+   "codec": "opus",
+   "kbps": 48,
+   "channels": 2,
+   "mode": "music48",
+   "master": "241_Story_music_snd_\u00a7 do\u00a7.mp3"
+  },
+  "transform": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "205_Building_transform_snd_\u00a7_-DQ\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "upgrade": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "216_Building_upgrade_snd_\u00a7_-7\u00a7.mp3",
+   "lr_corr": 0.9982552908147181
+  },
+  "upgrade_arrow": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "239_Building_upgrade_arrow_snd_\u00a7_-7S\u00a7.mp3",
+   "lr_corr": 0.9906450973495888
+  },
+  "victory": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 2,
+   "mode": "stereo-pass",
+   "master": "218_Victory_snd_\u00a7_-L1\u00a7.mp3",
+   "lr_corr": 0.5662568017142405,
+   "ladder_rating": "PASS"
+  },
+  "weapon_capture": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "227_Weapon_capture_snd_\u00a7_-Ag\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "weapon_charging": {
+   "class": "CHARGING-LOOP",
+   "codec": "opus",
+   "kbps": 48,
+   "channels": 2,
+   "mode": "music48",
+   "master": "201_Weapon_charging_snd_\u00a7_-O0\u00a7.mp3"
+  },
+  "weapon_freeze": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "240_Weapon_freeze_snd_\u00a7_-JH\u00a7.mp3",
+   "lr_corr": 0.9999999999974689
+  },
+  "weapon_infect": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "238_Weapon_infect_snd_\u00a7_-Nr\u00a7.mp3",
+   "lr_corr": 0.9980076006425365
+  },
+  "weapon_loaded": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "244_Weapon_loaded_snd_\u00a7_-32\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "weapon_started": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 32,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "208_Weapon_started_snd_\u00a7_-KG\u00a7.mp3",
+   "lr_corr": 1.0
+  },
+  "weapon_unloaded": {
+   "class": "SFX",
+   "codec": "opus",
+   "kbps": 64,
+   "channels": 1,
+   "mode": "dualmono32",
+   "master": "213_Weapon_unloaded_snd_\u00a7_-4n\u00a7.mp3",
+   "lr_corr": 1.0
+  }
+ }
+}
