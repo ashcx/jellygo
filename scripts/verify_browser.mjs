@@ -1580,7 +1580,7 @@ async function main() {
       await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 8, y: 8, button: 'left', clickCount: 1 });
       for (let i = 0; i < 40; i++) {
         const loaded = await client.eval('window.__jellygo.getAudio().loadedSounds');
-        if (loaded >= 43) break;
+        if (loaded >= 41) break;
         await sleep(50);
       }
     }
@@ -2098,8 +2098,8 @@ async function main() {
       victory: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card')),
       nextTitle: document.querySelector('[data-act="next"]')?.getAttribute('title') ?? '',
     }))()`);
-    assert(s4secondBeat.victory && s4secondBeat.nextTitle.includes('Victory Summary'), `S4-T6 l45 replay should show Victory -> Victory Summary: ${JSON.stringify(s4secondBeat)}`);
-    console.log('✓ S4-T6 l45 replay flows cleanly through Victory -> Victory Summary:', s4secondBeat);
+    assert(s4secondBeat.victory && s4secondBeat.nextTitle === 'Play Next (46)', `S4-T6 l45 replay should skip finale to Play Next (46): ${JSON.stringify(s4secondBeat)}`);
+    console.log('✓ S4-T6 l45 replay skips finale to Play Next (46):', s4secondBeat);
 
     async function navigateAndWait(url) {
       await client.send('Page.navigate', { url });

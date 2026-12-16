@@ -9,6 +9,7 @@ import { GameSimulation } from './game/simulation';
 import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, QualityLevel, WeaponType } from './game/types';
 import { AssetRegistry } from './render/textures';
 import { WorldRenderer } from './render/worldRenderer';
+import { preloadImages } from './ui/assetPreloader';
 import { HudController } from './ui/hud';
 import { InputController } from './ui/inputController';
 import { TutorialController } from './ui/tutorialController';
@@ -20,27 +21,74 @@ const levels = levelsRaw as LevelData[];
 
 let bootFailed = false;
 
+let swRegisterFailed = false;
+let swReadyTimedOut = false;
+let swUpdatePending = false;
+
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  void navigator.serviceWorker.register('./sw.js').catch(() => {});
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) swUpdatePending = true;
+  });
+  void navigator.serviceWorker.register('./sw.js').catch(() => {
+    swRegisterFailed = true;
+  });
 }
 
-async function warmServiceWorkerShell(mode: 'boot' | 'shell' | 'bundle'): Promise<{ ok: boolean }> {
-  if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return { ok: false };
+async function waitForSwController(timeoutMs = 500): Promise<void> {
+  if (navigator.serviceWorker.controller) return;
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', done);
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(done, timeoutMs);
+    navigator.serviceWorker.addEventListener('controllerchange', done);
+  });
+}
+
+async function warmServiceWorkerShell(
+  mode: 'boot' | 'shell' | 'bundle',
+  tier?: 'core' | 'story' | 'tail',
+): Promise<{ ok: boolean }> {
+  if (swRegisterFailed || swReadyTimedOut || !('serviceWorker' in navigator) || !import.meta.env.PROD) {
+    return { ok: false };
+  }
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 3000)),
+    ]);
+    if (!reg) {
+      swReadyTimedOut = true;
+      return { ok: false };
+    }
     const worker = navigator.serviceWorker.controller ?? reg.active;
     if (!worker) return { ok: false };
     const msgType = mode === 'boot' ? 'WARM_BOOT' : mode === 'bundle' ? 'WARM_BUNDLE' : 'WARM_SHELL';
-    return await new Promise<{ ok: boolean }>((resolve) => {
+    const timeoutMs =
+      mode === 'boot'
+        ? 15000
+        : mode === 'bundle' && tier === 'core'
+          ? 30000
+          : mode === 'bundle' && tier === 'story'
+            ? 60000
+            : 600000;
+    const result = await new Promise<{ ok: boolean }>((resolve) => {
       const channel = new MessageChannel();
-      const timeout = window.setTimeout(() => resolve({ ok: false }), mode === 'boot' ? 4000 : 600000);
+      const timeout = window.setTimeout(() => resolve({ ok: false }), timeoutMs);
       channel.port1.onmessage = (event) => {
         window.clearTimeout(timeout);
         const data = (event.data ?? {}) as { ok?: boolean };
         resolve({ ok: data.ok === true });
       };
-      worker.postMessage({ type: msgType }, [channel.port2]);
+      worker.postMessage(tier ? { type: msgType, tier } : { type: msgType }, [channel.port2]);
     });
+    if (result.ok && !navigator.serviceWorker.controller) {
+      await waitForSwController(500);
+    }
+    return result;
   } catch {
     // Non-fatal SW background warmup failure
     return { ok: false };
@@ -72,7 +120,6 @@ async function boot(): Promise<void> {
     ['700 22px "JellyCalibriBold"', 'JellyCalibriBold', './assets/fonts/JellyCalibriBold.woff2', '700'],
     ['400 11px "JellyCalibriReg"', 'JellyCalibriReg', './assets/fonts/JellyCalibriReg.woff2', '400'],
     ['400 24px "KomikaDisplay"', 'KomikaDisplay', './assets/fonts/KomikaDisplay.woff2', '400'],
-    ['400 18px "KomikaDisplayTutorial"', 'KomikaDisplayTutorial', './assets/fonts/KomikaDisplay.woff2', '400'],
   ] as const;
   const loadFont = async ([spec, family, url, weight]: (typeof fontSpecs)[number]): Promise<void> => {
     try {
@@ -89,16 +136,43 @@ async function boot(): Promise<void> {
     new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
   ]);
 
+  const urlParamsEarly = new URLSearchParams(window.location.search);
+  const earlyHasLevelParam =
+    urlParamsEarly.get('preview') === '1' ||
+    Boolean(urlParamsEarly.get('level') && levels.some((l) => l.id === urlParamsEarly.get('level')));
+  const earlyTitlePreload = !earlyHasLevelParam
+    ? preloadImages(
+        [
+          './assets/ui/menu_bg.webp',
+          './assets/ui/btn_menu_start.svg',
+          './assets/ui/btn_menu_credits.svg',
+          './assets/ui/btn_audio_sound.svg',
+          './assets/ui/btn_audio_music.svg',
+        ],
+        5,
+        { pin: true },
+      )
+    : null;
+
+  const save = new SaveStore();
+  const initialQuality = sanitizeQuality(save.state.quality ?? 'high');
+  const initialDpr = viewport.physicalDpr;
+  const initialResolution =
+    initialQuality === 'low' ? 1 : initialQuality === 'med' ? Math.min(initialDpr, 1.5) : Math.min(initialDpr, 2);
+
   const app = new Application();
   await app.init({
     width: viewport.width,
     height: viewport.height,
     backgroundColor: 0x060b1a,
-    antialias: true,
+    antialias: initialResolution < 1.5,
     preference: 'webgl',
-    resolution: Math.min(viewport.physicalDpr, 2),
+    resolution: initialResolution,
     autoDensity: true,
+    eventMode: 'none',
+    eventFeatures: { move: false, globalMove: false, click: false, wheel: false },
   });
+  app.stage.eventMode = 'none';
   mount.appendChild(app.canvas);
   viewport.installIosZoomGuards(app.canvas);
   setBootProgress(25);
@@ -107,9 +181,9 @@ async function boot(): Promise<void> {
 
   const renderer = new WorldRenderer(assets);
   renderer.setCanvasElement(app.canvas);
+  renderer.setQuality(initialQuality);
   app.stage.addChild(renderer.stageRoot);
 
-  const save = new SaveStore();
   const audio = new SoundManager({
     sfxEnabled: save.state.sfx,
     musicEnabled: save.state.music,
@@ -121,12 +195,19 @@ async function boot(): Promise<void> {
   let sim!: GameSimulation;
   let ai!: AIManager;
   let paused = false;
+  let portraitGuardPaused = false;
   let loading = false;
   let restartConfirmOpen = false;
+  let webglContextLost = false;
+  let lastRafNow = performance.now();
   let speed = 1;
   let playerHat = save.state.hat;
   let recordedSim: GameSimulation | null = null;
   let prevLevelStats: LevelStats | null = null;
+  let lastStatsVersion = -1;
+  let simAccum = 0;
+  const FIXED_DT = 1 / 60;
+  const MAX_SIM_STEPS = 4;
 
   function collectUnlocks(campaignLevelId: string | null): void {
     if (!sim) return;
@@ -149,8 +230,10 @@ async function boot(): Promise<void> {
     mount.classList.add('jg-preview-mode');
   }
 
-  function processAchievements(): void {
+  function processAchievements(force = false): void {
     if (isPreviewMode || !sim || sim.level.id === 'story') return;
+    if (!force && sim.statsVersion === lastStatsVersion && prevLevelStats !== null) return;
+    lastStatsVersion = sim.statsVersion;
     if (prevLevelStats) {
       const delta: Partial<LevelStats> = {};
       let any = false;
@@ -167,13 +250,32 @@ async function boot(): Promise<void> {
     collectUnlocks(null);
   }
 
+  function musicTrackForLevel(lvl: LevelData): 1 | 2 | 3 | 'story' {
+    return lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3;
+  }
+
+  function prefetchNextLevel(currentLevelId: string): void {
+    if (isPreviewMode) return;
+    const nextId = save.nextSuggestedLevel(currentLevelId, false);
+    if (!nextId || nextId === currentLevelId) return;
+    const nextLvl = levels.find((l) => l.id === nextId);
+    if (!nextLvl) return;
+    if (nextLvl.backgroundId != null) {
+      assets.prefetchBackground(nextLvl.backgroundId);
+    }
+    void hud?.preloadTutorialAssetsForLevel(nextLvl.id).catch(() => {});
+    audio.prefetchMusic(musicTrackForLevel(nextLvl));
+  }
+
   function processLevelEnd(): void {
     if (isPreviewMode || !sim || sim.level.id === 'story' || sim.status === 'playing' || recordedSim === sim) return;
+    processAchievements(true);
     recordedSim = sim;
     const snap = sim.getSnapshot();
     if (sim.status === 'victory') {
       save.recordVictory(sim.level.id, snap.score, snap.stars, snap.elapsedTime, snap.factionTotals.blue);
       collectUnlocks(sim.level.id);
+      prefetchNextLevel(sim.level.id);
     } else {
       save.recordDefeat(snap.elapsedTime, snap.factionTotals.blue);
     }
@@ -192,9 +294,15 @@ async function boot(): Promise<void> {
   let titlePlayStarting = false;
   const STORY_CARD_MS = 2600;
   const STORY_DEMO_SECONDS = 12.3;
+  const detachUnlockListeners = (): void => {
+    window.removeEventListener('pointerdown', unlockAudioFromGesture, { capture: true });
+    window.removeEventListener('keydown', unlockAudioFromGesture, { capture: true });
+  };
   const unlockAudioFromGesture = (): void => {
-    audio.unlock();
     if (flowScreen === 'title') audio.startMusic('menu');
+    void audio.unlock().then((running) => {
+      if (running) detachUnlockListeners();
+    });
   };
   window.addEventListener('pointerdown', unlockAudioFromGesture, { capture: true, passive: true });
   window.addEventListener('keydown', unlockAudioFromGesture, { capture: true, passive: true });
@@ -239,6 +347,7 @@ async function boot(): Promise<void> {
     onInvalidDispatch: () => audio.play('error', 0.5),
     onDispatch: (sourceIds, targetId, fraction) => tutorial?.onDispatch(sourceIds, targetId, fraction),
     isModalOpen: () => hud?.isModalOpen() ?? false,
+    isGameplayActive: () => flowScreen === 'game' && !hud?.isModalOpen() && !portraitGuardPaused,
     onEscapeModal: () => hud?.closeTopModal() ?? false,
     onStoryAdvance: () => advanceStory(),
   });
@@ -250,16 +359,21 @@ async function boot(): Promise<void> {
     onRestartConfirmOpen: () => {
       restartConfirmOpen = true;
       paused = true;
+      simAccum = 0;
       hud.setPaused(true);
+      syncAudioAndTicker(true);
       audio.play('restart_message', 0.6);
     },
     onRestartConfirmClosed: () => {
       restartConfirmOpen = false;
       paused = false;
+      simAccum = 0;
       hud.setPaused(false);
+      syncAudioAndTicker(false);
     },
     onRestartConfirmed: () => {
       restartConfirmOpen = false;
+      simAccum = 0;
       void loadLevel(sim.level.id);
     },
     onTogglePause: () => togglePause(),
@@ -305,6 +419,15 @@ async function boot(): Promise<void> {
     },
     onResultTick: () => audio.play('result_tick', 0.5),
     onStarChime: () => audio.play('good', 0.7),
+    onModalChange: () => syncAudioAndTicker(true),
+    onPortraitGuardChange: (active) => {
+      portraitGuardPaused = active;
+      if (active) {
+        simAccum = 0;
+        upgradeAllHoldScope = null;
+      }
+      syncAudioAndTicker(!active);
+    },
   });
 
   tutorial = new TutorialController(hud, input, {
@@ -316,16 +439,60 @@ async function boot(): Promise<void> {
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
   hud.setCurrentHat(playerHat);
 
+  function shouldRunTicker(): boolean {
+    if (webglContextLost || portraitGuardPaused || (typeof document !== 'undefined' && document.hidden)) return false;
+    if (flowScreen === 'title' || flowScreen === 'levels') return false;
+    if (flowScreen === 'story') return storyPhase === 'demo';
+    const modal = hud?.getModalOpen() ?? 'none';
+    if (modal === 'levels' || modal === 'ending') return false;
+    if ((paused || restartConfirmOpen || modal !== 'none') && !hud?.isVictoryBeatPending() && !loading) {
+      return false;
+    }
+    return true;
+  }
+
+  function syncAudioAndTicker(renderOnce = false): void {
+    const musicDuck = flowScreen === 'game' && (paused || portraitGuardPaused || restartConfirmOpen);
+    audio.setMusicPaused(musicDuck);
+    if (sim) audio.update(sim, musicDuck || paused || portraitGuardPaused || restartConfirmOpen);
+    if (shouldRunTicker()) {
+      if (!app.ticker.started) {
+        lastRafNow = performance.now();
+        app.ticker.start();
+      }
+    } else {
+      if (renderOnce && !webglContextLost) app.render();
+      if (app.ticker.started) app.ticker.stop();
+    }
+  }
+
+  app.canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    webglContextLost = true;
+    syncAudioAndTicker(false);
+  });
+  app.canvas.addEventListener('webglcontextrestored', () => {
+    webglContextLost = false;
+    syncAudioAndTicker(true);
+  });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) simAccum = 0;
+      syncAudioAndTicker(!document.hidden);
+    });
+  }
+
   function applyQuality(q: QualityLevel): void {
     const level = sanitizeQuality(q);
     const dpr = viewport.physicalDpr;
     const cap = level === 'low' ? 1 : level === 'med' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
-    app.renderer.resolution = cap;
-    app.renderer.resize(viewport.width, viewport.height);
+    if (Math.abs(app.renderer.resolution - cap) > 0.001) {
+      app.renderer.resolution = cap;
+      app.renderer.resize(viewport.width, viewport.height);
+    }
     renderer.setQuality(level);
+    if (!app.ticker.started && !webglContextLost) app.render();
   }
-
-  applyQuality(save.state.quality ?? 'high');
 
   let upgradeAllHoldScope: 'barracks' | 'fort' | 'lab' | null = null;
 
@@ -346,11 +513,13 @@ async function boot(): Promise<void> {
     renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
     renderer.update(0, input.getPreviewState());
     hud.updateFrame(sim.getSnapshot());
+    if (!app.ticker.started && !webglContextLost) app.render();
   }
 
   function handleUpgradeAllDown(scope: 'barracks' | 'fort' | 'lab'): void {
     if (
       paused ||
+      portraitGuardPaused ||
       loading ||
       !sim ||
       sim.status !== 'playing' ||
@@ -377,8 +546,10 @@ async function boot(): Promise<void> {
     if (loading || restartConfirmOpen || flowScreen === 'story' || flowScreen === 'title') return;
     if (hud.isVictoryBeatPending()) return;
     paused = !paused;
+    simAccum = 0;
     if (paused) upgradeAllHoldScope = null;
     hud.setPaused(paused);
+    syncAudioAndTicker(true);
   }
 
   function toggleSpeed(): void {
@@ -389,7 +560,7 @@ async function boot(): Promise<void> {
   function handleSkipLevel(): void {
     if (loading) return;
     const levelId = sim.level.id;
-    processAchievements();
+    processAchievements(true);
     if (!save.skipLevel(levelId)) {
       audio.play('button_error', 0.5);
       return;
@@ -460,6 +631,7 @@ async function boot(): Promise<void> {
     audio.stopMusic();
     audio.resetLevelAudio();
     hud.openLevelsFromTitle();
+    syncAudioAndTicker(true);
   }
 
   function skipStory(): void {
@@ -491,6 +663,7 @@ async function boot(): Promise<void> {
         hud.showStoryDemo();
         storyPhase = 'demo';
         paused = false;
+        syncAudioAndTicker(false);
       }
       return true;
     }
@@ -506,6 +679,7 @@ async function boot(): Promise<void> {
     if (sim.elapsedTime < STORY_DEMO_SECONDS && sim.status === 'playing') return;
     storyPhase = 'after';
     paused = true;
+    syncAudioAndTicker(true);
     const settled = hud.showStoryCard('after');
     clearStoryTimer();
     afterStorySettled(settled, () => {
@@ -549,6 +723,7 @@ async function boot(): Promise<void> {
       input.setStoryDemoGate(true);
       paused = true;
       storyCardIndex = 0;
+      syncAudioAndTicker(true);
       scheduleStoryCard(hud.showStoryCard(0));
     } finally {
       if (token === loadSeq || !loading) {
@@ -570,15 +745,21 @@ async function boot(): Promise<void> {
     paused = true;
     hud.hideTitle();
     hud.openLevelsFromTitle();
+    syncAudioAndTicker(true);
   }
 
   function returnToTitle(): void {
     save.flushLifetimeSave();
+    if (swUpdatePending && !isPreviewMode) {
+      window.location.reload();
+      return;
+    }
     ++loadSeq;
     loading = false;
     titlePlayStarting = false;
     restartConfirmOpen = false;
     upgradeAllHoldScope = null;
+    simAccum = 0;
     renderer.cancelPendingAttach();
     clearStoryTimer();
     input.setStoryDemoGate(false);
@@ -592,12 +773,20 @@ async function boot(): Promise<void> {
     hud.setPaused(true);
     audio.resetLevelAudio();
     audio.startMusic('menu');
+    syncAudioAndTicker(true);
   }
 
   async function loadLevel(
     levelId: string,
     opts?: { keepTitleBackdrop?: boolean; token?: number; forStory?: boolean },
   ): Promise<boolean> {
+    if (swUpdatePending && !isPreviewMode && !opts?.keepTitleBackdrop && !opts?.forStory) {
+      save.flushLifetimeSave();
+      const targetUrl = new URL(window.location.href);
+      targetUrl.searchParams.set('level', levelId);
+      window.location.assign(targetUrl.href);
+      return false;
+    }
     const myToken = opts?.token ?? ++loadSeq;
     activeLoadSeq = myToken;
     loading = true;
@@ -633,10 +822,12 @@ async function boot(): Promise<void> {
       }
       restartConfirmOpen = false;
       upgradeAllHoldScope = null;
+      simAccum = 0;
       save.flushLifetimeSave();
       audio.resetLevelAudio();
       sim = nextSim;
       prevLevelStats = { ...nextSim.levelStats };
+      lastStatsVersion = nextSim.statsVersion;
       ai = nextAi;
       if (forStory) {
         flowScreen = 'story';
@@ -659,9 +850,17 @@ async function boot(): Promise<void> {
       renderer.update(0.016, input.getPreviewState());
       hud.updateFrame(sim.getSnapshot());
       if (!isPreviewMode && flowScreen !== 'title') {
-        audio.startMusic(lvl.id === 'story' ? 'story' : ((((lvl.index - 1) % 3) + 3) % 3 + 1) as 1 | 2 | 3);
+        audio.startMusic(musicTrackForLevel(lvl));
+        if (!forStory) {
+          window.setTimeout(() => {
+            if (myToken === loadSeq && flowScreen === 'game' && sim?.level.id === lvl.id) {
+              prefetchNextLevel(lvl.id);
+            }
+          }, 250);
+        }
       }
       hud.hideTransitionVeil();
+      syncAudioAndTicker(true);
       return true;
     } finally {
       if (activeLoadSeq === myToken) {
@@ -685,6 +884,7 @@ async function boot(): Promise<void> {
       app.renderer.resize(viewport.width, viewport.height);
     }
     renderer.resize(viewport.width, viewport.height);
+    renderer.invalidateCanvasRect();
     syncUiScale();
     if (sim) {
       hud.updateFrame(sim.getSnapshot());
@@ -693,6 +893,7 @@ async function boot(): Promise<void> {
         renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
       }
     }
+    if (!app.ticker.started && !webglContextLost) app.render();
   };
   viewport.onChange(onViewportChange);
 
@@ -717,7 +918,7 @@ async function boot(): Promise<void> {
     renderer.resize(viewport.width, viewport.height);
     syncUiScale();
 
-    await Promise.all([fontsPromise, hud.preloadTitleAssets()]);
+    await Promise.all([fontsPromise, earlyTitlePreload ?? Promise.resolve(), hud.preloadTitleAssets()]);
     setBootProgress(90);
     hud.showTitle();
   } else {
@@ -735,7 +936,6 @@ async function boot(): Promise<void> {
   const PERF_WINDOW = 120;
   const frameDeltas: number[] = [];
   const jsTimes: number[] = [];
-  let lastRafNow = performance.now();
   let fpsEl: HTMLDivElement | null = null;
   if (urlParams.get('fps') === '1') {
     fpsEl = document.createElement('div');
@@ -789,22 +989,25 @@ async function boot(): Promise<void> {
     lastRafNow = tStart;
 
     const rawDt = Math.min(ticker.deltaMS / 1000, 0.05);
-    if (!paused && !loading && sim.status === 'playing' && hud.getModalOpen() !== 'levels') {
-      const steps = speed;
-      for (let s = 0; s < steps; s++) {
-        sim.update(rawDt);
+    const gameplayActive = !paused && !portraitGuardPaused && !loading && hud.getModalOpen() !== 'levels';
+    if (gameplayActive && sim.status === 'playing') {
+      simAccum = Math.min(simAccum + rawDt * speed, FIXED_DT * MAX_SIM_STEPS);
+      while (simAccum >= FIXED_DT) {
+        sim.update(FIXED_DT);
         if (upgradeAllHoldScope && hud.getModalOpen() === 'none' && !input.getTutorialLock().active) {
           sim.upgradeAllOfType(upgradeAllHoldScope, 'blue');
         } else if (upgradeAllHoldScope) {
           upgradeAllHoldScope = null;
         }
-        ai.update(rawDt);
+        ai.update(FIXED_DT);
+        simAccum -= FIXED_DT;
       }
       input.pruneStaleSelection(sim.events);
-    } else if (upgradeAllHoldScope) {
-      upgradeAllHoldScope = null;
+    } else {
+      simAccum = 0;
+      if (upgradeAllHoldScope) upgradeAllHoldScope = null;
     }
-    if (!paused && !loading && hud.getModalOpen() !== 'levels') {
+    if (gameplayActive) {
       processAchievements();
       processLevelEnd();
       if (sim.events.length > 0) {
@@ -819,8 +1022,9 @@ async function boot(): Promise<void> {
     checkStoryPhase();
     tutorial?.update();
     renderer.tutorialForcedRangeId = tutorial?.getForcedRangeTargetId() ?? null;
-    audio.setMusicPaused(paused || restartConfirmOpen);
-    audio.update(sim, paused || restartConfirmOpen);
+    const duckAudio = flowScreen === 'game' && (paused || portraitGuardPaused || restartConfirmOpen);
+    audio.setMusicPaused(duckAudio);
+    audio.update(sim, duckAudio || paused || portraitGuardPaused || restartConfirmOpen);
     renderer.update(rawDt, input.getPreviewState());
     hud.updateFrame(sim.getSnapshot());
 
@@ -872,6 +1076,7 @@ async function boot(): Promise<void> {
       lastRafNow = performance.now();
     },
     stepSim: (seconds: number) => {
+      simAccum = 0;
       const dt = 1 / 60;
       const n = Math.round(seconds / dt);
       let renderAccum = 0;
@@ -884,7 +1089,7 @@ async function boot(): Promise<void> {
         }
         ai.update(dt);
         input.pruneStaleSelection(sim.events);
-        processAchievements();
+        processAchievements(true);
         processLevelEnd();
         if (sim.events.length > 0) {
           tutorial?.observeEvents(sim.events);
@@ -901,8 +1106,11 @@ async function boot(): Promise<void> {
         }
       }
       hud.updateFrame(sim.getSnapshot());
+      if (!app.ticker.started && !webglContextLost) app.render();
     },
   };
+
+  syncAudioAndTicker(true);
 
   // Paint at least two frames behind #jg-boot-loading so initial reveal is atomic.
   await nextAnimationFrame();
@@ -910,7 +1118,9 @@ async function boot(): Promise<void> {
   setBootProgress(100);
   bootEl?.remove();
 
-  // Warm the remaining assets & SW cache strictly after initial screen is visible.
+  // Warm the remaining assets & SW cache strictly after initial screen is visible,
+  // streaming core (~410 KB) first so UI/SFX read from CacheStorage without duplication,
+  // then cohort-prioritizing story (~1.2 MB) vs tail (~5.2 MB).
   void (async () => {
     const waitForIdleLoad = async (quietMs = 0): Promise<void> => {
       let calmSince = 0;
@@ -921,39 +1131,83 @@ async function boot(): Promise<void> {
           if (calmSince === 0) calmSince = performance.now();
           if (performance.now() - calmSince >= quietMs) return;
         }
-        await new Promise<void>((r) => window.setTimeout(r, 80));
+        await new Promise<void>((r) => window.setTimeout(r, 50));
       }
     };
     try {
-      await assets.preloadCore();
-      const prewarmToken = loadSeq;
-      if (!hasDeepLink && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
-        const prepared = await renderer.prepareSimulation(sim, { warmup: true });
-        if (prepared && prewarmToken === loadSeq && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
-          if (renderer.commitSimulation(sim, prepared)) {
-            renderer.resize(viewport.width, viewport.height);
-            renderer.update(0.016, input.getPreviewState());
+      const corePromise = assets.preloadCore();
+      const titlePrewarmPromise = (async () => {
+        await corePromise;
+        const prewarmToken = loadSeq;
+        if (!hasDeepLink && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
+          const prepared = await renderer.prepareSimulation(sim, { warmup: true });
+          if (prepared && prewarmToken === loadSeq && flowScreen === 'title' && !loading && sim?.level.id === bootLevel) {
+            if (renderer.commitSimulation(sim, prepared)) {
+              renderer.resize(viewport.width, viewport.height);
+              renderer.update(0.016, input.getPreviewState());
+              syncAudioAndTicker(true);
+            }
           }
         }
-        if (prewarmToken === loadSeq && flowScreen === 'title') {
-          await hud.preloadTutorialAssetsForLevel(bootLevel);
+      })();
+
+      await waitForIdleLoad(50);
+      await warmServiceWorkerShell('boot');
+      const coreRes = await warmServiceWorkerShell('bundle', 'core');
+      let needsShellSweep = false;
+      const coreFallback = !coreRes.ok
+        ? warmServiceWorkerShell('shell', 'core').then((r) => {
+            if (!r.ok) needsShellSweep = true;
+          })
+        : null;
+
+      // Once core settles, UI shell + SFX + L1 tutorial hit CacheStorage directly
+      // when SW succeeded, or stream in parallel on fallback / blocked SW.
+      const uiShellPromise = hud.preloadUiShell().catch(() => {});
+      audio.startBackgroundPrefetch();
+      if (!hasDeepLink && flowScreen === 'title') {
+        void hud.preloadTutorialAssetsForLevel(bootLevel).catch(() => {});
+        if (save.state.storySeen) {
+          const marker = save.markerLevel();
+          const markerLvl = levels.find((l) => l.id === marker);
+          if (markerLvl?.backgroundId != null) assets.prefetchBackground(markerLvl.backgroundId);
+          void hud.preloadTutorialAssetsForLevel(marker).catch(() => {});
+          if (markerLvl) audio.prefetchMusic(musicTrackForLevel(markerLvl));
         }
       }
-      await waitForIdleLoad(200);
-      await warmServiceWorkerShell('boot');
-      await waitForIdleLoad(1200);
-      const bundle = await warmServiceWorkerShell('bundle');
-      if (!bundle.ok) {
-        // Older browser without DecompressionStream or a failed bundle: fall
-        // back to the per-file warm to keep the package offline-complete.
+
+      const warmTierWithFallback = async (tier: 'story' | 'tail'): Promise<void> => {
+        await waitForIdleLoad(50);
+        const r = await warmServiceWorkerShell('bundle', tier);
+        if (!r.ok) {
+          const fb = await warmServiceWorkerShell('shell', tier);
+          if (!fb.ok) needsShellSweep = true;
+        }
+      };
+
+      if (!save.state.storySeen) {
+        await warmTierWithFallback('story');
+        if (!hasDeepLink && flowScreen === 'title' && !save.state.storySeen) {
+          void hud.preloadTutorialAssetsForLevel('story').catch(() => {});
+          audio.prefetchMusic('story');
+        }
+        await warmTierWithFallback('tail');
+      } else {
+        await warmTierWithFallback('tail');
+        await warmTierWithFallback('story');
+      }
+
+      if (coreFallback) await coreFallback;
+      if (needsShellSweep) {
         await warmServiceWorkerShell('shell');
       }
-      await waitForIdleLoad(200);
-      await hud.preloadUiShell();
-      await waitForIdleLoad(200);
-      audio.startBackgroundPrefetch();
-      await waitForIdleLoad(200);
-      await hud.preloadSecondaryAssets();
+
+      await Promise.allSettled([titlePrewarmPromise, uiShellPromise]);
+      await waitForIdleLoad(100);
+      await hud.preloadSecondaryAssets({
+        skipStory: save.state.storySeen,
+        skipEnding: !save.completed('l60'),
+      });
     } catch {
       // Non-fatal background prewarm
     }

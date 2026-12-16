@@ -36,6 +36,8 @@ export class ViewportNormalizer {
   private readonly listeners = new Set<(ev: ViewportChange) => void>();
   private dprMediaQuery: MediaQueryList | null = null;
   private guardsInstalled = false;
+  private pendingFlush = false;
+  private orientationTimer: number | null = null;
 
   constructor(mount: HTMLElement) {
     this.mount = mount;
@@ -51,7 +53,7 @@ export class ViewportNormalizer {
 
     this.recompute(true);
     window.addEventListener('resize', this.handleViewportEvent);
-    window.addEventListener('orientationchange', this.handleViewportEvent);
+    window.addEventListener('orientationchange', this.handleOrientationChange);
     window.visualViewport?.addEventListener('resize', this.handleViewportEvent);
     window.visualViewport?.addEventListener('scroll', this.handleViewportEvent);
     this.armDprListener();
@@ -85,13 +87,18 @@ export class ViewportNormalizer {
   }
 
   public sync(): ViewportChange {
+    this.pendingFlush = false;
     return this.recompute(false);
   }
 
+  public getMountRect(): DOMRect {
+    return this.mount.getBoundingClientRect();
+  }
+
   /** Convert an element's viewport rect into un-transformed #app-local normalized coordinates. */
-  public toLocalRect(el: Element): LocalBox {
+  public toLocalRect(el: Element, mountRect?: DOMRect): LocalBox {
     const r = el.getBoundingClientRect();
-    const m = this.mount.getBoundingClientRect();
+    const m = mountRect ?? this.mount.getBoundingClientRect();
     const s = this.invZoom || 1;
     return {
       left: (r.left - m.left) / s,
@@ -111,17 +118,17 @@ export class ViewportNormalizer {
     const preventGesture = (e: Event) => {
       if (e.cancelable) e.preventDefault();
     };
-    document.addEventListener('gesturestart', preventGesture, { passive: false });
-    document.addEventListener('gesturechange', preventGesture, { passive: false });
-    document.addEventListener('gestureend', preventGesture, { passive: false });
+    canvas.addEventListener('gesturestart', preventGesture, { passive: false });
+    canvas.addEventListener('gesturechange', preventGesture, { passive: false });
+    canvas.addEventListener('gestureend', preventGesture, { passive: false });
 
     const preventMultiTouch = (e: TouchEvent) => {
       if ((e.touches?.length ?? 0) > 1 && e.cancelable) {
         e.preventDefault();
       }
     };
-    document.addEventListener('touchstart', preventMultiTouch, { passive: false });
-    document.addEventListener('touchmove', preventMultiTouch, { passive: false });
+    canvas.addEventListener('touchstart', preventMultiTouch, { passive: false });
+    canvas.addEventListener('touchmove', preventMultiTouch, { passive: false });
 
     let lastEndAt = 0;
     let lastEndX = 0;
@@ -159,11 +166,30 @@ export class ViewportNormalizer {
     this.handleViewportEvent();
   };
 
-  private handleViewportEvent = (): void => {
+  private flushViewportChange = (): void => {
+    if (!this.pendingFlush) return;
+    this.pendingFlush = false;
     const change = this.recompute(false);
     if (change.geometryChanged || change.dprChanged || change.zoomChanged) {
       for (const fn of this.listeners) fn(change);
     }
+  };
+
+  private handleViewportEvent = (): void => {
+    if (this.pendingFlush) return;
+    this.pendingFlush = true;
+    queueMicrotask(this.flushViewportChange);
+  };
+
+  private handleOrientationChange = (): void => {
+    this.handleViewportEvent();
+    if (this.orientationTimer !== null) {
+      window.clearTimeout(this.orientationTimer);
+    }
+    this.orientationTimer = window.setTimeout(() => {
+      this.orientationTimer = null;
+      this.handleViewportEvent();
+    }, 120);
   };
 
   private recompute(force: boolean): ViewportChange {

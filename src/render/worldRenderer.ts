@@ -1,4 +1,4 @@
-import { Container, Graphics, Matrix, Sprite, Text, Texture } from 'pixi.js';
+import { Container, Graphics, Matrix, Rectangle, Sprite, Text, TextStyle, Texture } from 'pixi.js';
 import buildingCuesRaw from '../data/building_cues.json';
 import buildingVisualsRaw from '../data/building_visuals.json';
 import { BURST_DURATION, FORT_RANGE, LAUNCH_DURATION, GameSimulation } from '../game/simulation';
@@ -14,6 +14,32 @@ import {
   type WeaponType,
 } from '../game/types';
 import { AssetRegistry, type BackgroundBundle } from './textures';
+
+const BUILDING_COUNT_STYLE_WHITE = new TextStyle({
+  fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
+  fontSize: 22,
+  fontWeight: '700',
+  fill: 0xffffff,
+});
+
+const BUILDING_COUNT_STYLE_YELLOW = new TextStyle({
+  fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
+  fontSize: 22,
+  fontWeight: '700',
+  fill: 0xffff00,
+});
+
+const UNIT_COUNT_STYLE = new TextStyle({
+  fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
+  fontSize: 13,
+  fontWeight: '700',
+  fill: 0xffffff,
+  stroke: { color: 0x0b1220, width: 2.5 },
+});
+
+const MAX_UNIT_POOL = 64;
+const MAX_MISSILE_POOL = 48;
+const MAX_PARTICLE_POOL = 96;
 
 export interface PreparedSimAssets {
   readonly seq: number;
@@ -51,17 +77,20 @@ const SQUASH_KEYS: Array<[number, number, number]> = [
   [78, 1, 1],
 ];
 
-function squashAtFrame(framePos: number): { x: number; y: number } {
+function squashAtFrame(framePos: number, out: { x: number; y: number }): void {
   const f = ((framePos % SQUASH_FRAMES) + SQUASH_FRAMES) % SQUASH_FRAMES;
   for (let i = 1; i < SQUASH_KEYS.length; i++) {
     const [f1, x1, y1] = SQUASH_KEYS[i - 1];
     const [f2, x2, y2] = SQUASH_KEYS[i];
     if (f <= f2) {
       const t = f2 === f1 ? 0 : (f - f1) / (f2 - f1);
-      return { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
+      out.x = x1 + (x2 - x1) * t;
+      out.y = y1 + (y2 - y1) * t;
+      return;
     }
   }
-  return { x: 1, y: 1 };
+  out.x = 1;
+  out.y = 1;
 }
 
 const WEAPON_COLORS: Record<WeaponType, number> = {
@@ -269,11 +298,13 @@ interface BuildingNodeView {
   shadowSprite: Sprite;
   selectRingSprite: Sprite;
   fortRangeSprite: Sprite;
+  fortRangeBaseSize: number;
+  lastFortRangeScale: number;
   labCoreGlowSprite: Sprite;
   labGlowSprite: Sprite;
   bodyGroup: Container;
   fillSprite: Sprite;
-  fillMask: Graphics;
+  fillCropTex: Texture;
   shellSprite: Sprite;
   iceSprite: Sprite;
   slimeSprite: Sprite;
@@ -283,11 +314,14 @@ interface BuildingNodeView {
   labBarGlowSprite: Sprite;
   labBarFrameSprite: Sprite;
   labBarFillSprite: Sprite;
-  labBarFillMask: Graphics;
+  labBarCropTex: Texture;
   labBarGlossSprite: Sprite;
   labBarChargedSprite: Sprite;
   targetReticleGfx: Graphics;
+  lastReticleKey: string;
   countText: Text;
+  lastCountStr: string;
+  lastOverCap: boolean;
   bonusBadgeSprite: Sprite;
   lastKey: string;
   lastOwner: FactionColor | '';
@@ -300,8 +334,10 @@ interface BuildingNodeView {
   fortGrowStart: number;
   eyeCueGroup: Container;
   eyePupilSprites: Sprite[];
+  lastEyeCueKey: string;
   cueContainer: Container;
   cueSprites: Sprite[];
+  lastWorldCueKey: string;
   cueState: CueState;
   cueStart: number;
   lastShellMode: 'normal' | 'sleep' | 'help' | 'idle';
@@ -317,6 +353,8 @@ interface UnitNodeView {
   glassSprite: Sprite;
   bubbleSprite: Sprite;
   countText: Text;
+  lastCountStr: string;
+  lastCountScale: number;
   movingSince: number | null;
   squashX: number;
   squashY: number;
@@ -359,6 +397,7 @@ export class WorldRenderer {
   private readonly bonusLayer = new Container();
   private readonly fxLayer = new Container();
   private readonly fxGfx = new Graphics();
+  private readonly aimDotsLayer = new Container();
   private readonly overlayGfx = new Graphics();
 
   private readonly assets: AssetRegistry;
@@ -367,6 +406,16 @@ export class WorldRenderer {
   private buildingViews = new Map<string, BuildingNodeView>();
   private unitViews = new Map<number, UnitNodeView>();
   private missileViews = new Map<number, MissileNodeView>();
+  private unitViewPool: UnitNodeView[] = [];
+  private missileViewPool: MissileNodeView[] = [];
+  private particleSpritePool: Sprite[] = [];
+  private aimDotSprites: Sprite[] = [];
+  private usedAimDots = 0;
+  private aliveUnitIds = new Set<number>();
+  private aliveMissileIds = new Set<number>();
+  private selectedSet = new Set<string>();
+  private squashScratch = { x: 1, y: 1 };
+  private cachedCanvasRect: DOMRect | null = null;
   private bonusSprite: Sprite | null = null;
   private bonusGlowSprite: Sprite | null = null;
   private bonusPickupAnim: { sprite: Sprite; life: number; maxLife: number; startY: number } | null = null;
@@ -389,12 +438,14 @@ export class WorldRenderer {
   public flightDressing = true;
   public particleScale = 1;
   public fxParticlesSpawned = 0;
+  private textResolution = 2;
 
   public setQuality(level: QualityLevel): void {
     this.particleScale = level === 'low' ? 0.25 : level === 'med' ? 0.5 : 1;
     const dressing = level !== 'low';
     this.flightDressing = dressing;
     this.bubblesLayer.visible = dressing;
+    this.textResolution = level === 'low' ? 1 : 2;
   }
   public lastCapturedBuildingId: string | null = null;
   public tutorialForcedRangeId: string | null = null;
@@ -437,6 +488,7 @@ export class WorldRenderer {
       this.bonusLayer,
       this.fxGfx,
       this.fxLayer,
+      this.aimDotsLayer,
       this.overlayGfx,
     );
 
@@ -490,28 +542,69 @@ export class WorldRenderer {
     this.sim = sim;
     this.bgBundle = nextBg;
 
+    const activeBgId = sim.level.backgroundId ?? 559;
+    this.assets.setActiveBackground(activeBgId);
+
+    for (const v of this.buildingViews.values()) {
+      v.fillCropTex.destroy(false);
+      v.labBarCropTex.destroy(false);
+      v.root.destroy({ children: true });
+      v.fortRangeSprite.destroy();
+      v.cueContainer.destroy({ children: true });
+    }
     this.buildingsLayer.removeChildren();
     this.fortRangeLayer.removeChildren();
-    this.unitsLayer.removeChildren();
-    this.missilesLayer.removeChildren();
     this.cuesLayer.removeChildren();
-    this.bonusLayer.removeChildren();
-    this.fxLayer.removeChildren();
+    this.buildingViews.clear();
+
+    for (const uv of this.unitViews.values()) {
+      this.releaseUnitView(uv);
+    }
+    this.unitViews.clear();
+
+    for (const mv of this.missileViews.values()) {
+      this.releaseMissileView(mv);
+    }
+    this.missileViews.clear();
+
+    for (const p of this.fxParticles) {
+      this.releaseParticleSprite(p.sprite);
+    }
+    this.fxParticles.length = 0;
+
+    if (this.bonusPickupAnim) {
+      this.fxLayer.removeChild(this.bonusPickupAnim.sprite);
+      this.bonusPickupAnim.sprite.destroy();
+      this.bonusPickupAnim = null;
+    }
+    if (this.bonusSprite || this.bonusGlowSprite) {
+      this.bonusLayer.removeChildren();
+      this.bonusSprite?.destroy();
+      this.bonusGlowSprite?.destroy();
+      this.bonusSprite = null;
+      this.bonusGlowSprite = null;
+    }
+
+    for (let i = 0; i < this.usedAimDots; i++) {
+      this.aimDotSprites[i].visible = false;
+    }
+    this.usedAimDots = 0;
+
     this.bonusBeamGfx.clear();
     this.fxGfx.clear();
     this.overlayGfx.clear();
     this.hadBonusBeam = false;
     this.hadFxRings = false;
     this.hadOverlay = false;
-    this.buildingViews.clear();
     this.cuePollAccum = 0;
-    this.unitViews.clear();
-    this.missileViews.clear();
-    this.fxParticles = [];
-    this.fxRings = [];
-    this.bonusSprite = null;
-    this.bonusGlowSprite = null;
-    this.bonusPickupAnim = null;
+    this.fxRings.length = 0;
+
+    const activeFillKeys = new Set<string>();
+    for (const b of sim.buildings) {
+      const asset = this.assets.getBuildingAssets(b.type, b.level);
+      activeFillKeys.add(`${asset.key}_${b.owner}`);
+    }
+    this.assets.pruneBakedFills(activeFillKeys);
 
     if (nextBg) {
       this.bgSprite.visible = true;
@@ -551,12 +644,14 @@ export class WorldRenderer {
       selectRingSprite.scale.set(vis.ringScale);
       selectRingSprite.visible = false;
 
-      const fortRangeSprite = new Sprite(this.assets.sprites.get('fort_range'));
+      const fortRangeTex = this.assets.sprites.get('fort_range')!;
+      const fortRangeSprite = new Sprite(fortRangeTex);
       fortRangeSprite.anchor.set(0.5);
       fortRangeSprite.x = b.x;
       fortRangeSprite.y = b.y;
-      fortRangeSprite.width = FORT_RANGE * 2;
-      fortRangeSprite.height = FORT_RANGE * 2;
+      const fortRangeBaseSize = Math.max(1, fortRangeTex.width || 1);
+      const initRangeScale = (FORT_RANGE * 2) / fortRangeBaseSize;
+      fortRangeSprite.scale.set(initRangeScale);
       fortRangeSprite.visible = false;
       this.fortRangeLayer.addChild(fortRangeSprite);
 
@@ -572,10 +667,15 @@ export class WorldRenderer {
       labGlowSprite.visible = false;
 
       const bodyGroup = new Container();
-      const fillSprite = new Sprite(this.assets.getBakedBuildingFill(b.type, b.level, b.owner));
-      fillSprite.anchor.set(0.5);
-      const fillMask = new Graphics();
-      fillSprite.mask = fillMask;
+      const baseFill = this.assets.getBakedBuildingFill(b.type, b.level, b.owner);
+      const fillCropTex = new Texture({
+        source: baseFill.source,
+        frame: new Rectangle(0, 0, baseFill.width, baseFill.height),
+        orig: new Rectangle(0, 0, baseFill.width, baseFill.height),
+        dynamic: true,
+      });
+      const fillSprite = new Sprite(fillCropTex);
+      fillSprite.anchor.set(0.5, 0);
 
       const iceSprite = new Sprite(asset.ice);
       iceSprite.anchor.set(0.5);
@@ -603,7 +703,7 @@ export class WorldRenderer {
       const shellSprite = new Sprite(shellTexture);
       shellSprite.anchor.set(0.5);
 
-      bodyGroup.addChild(fillSprite, fillMask, shellSprite, eyeCueGroup, iceSprite, slimeSprite, hatSprite);
+      bodyGroup.addChild(fillSprite, shellSprite, eyeCueGroup, iceSprite, slimeSprite, hatSprite);
 
       const upgradeArrow = new Sprite(this.assets.sprites.get('upgrade_arrow'));
       upgradeArrow.anchor.set(0.5);
@@ -629,12 +729,18 @@ export class WorldRenderer {
       labBarFrameSprite.anchor.set(0.5, 0);
       labBarFrameSprite.y = -0.9;
 
-      const labBarFillSprite = new Sprite(this.assets.sprites.get('lab_bar_fill_freeze'));
+      const baseLabFill = this.assets.sprites.get('lab_bar_fill_freeze')!;
+      const labBarCropTex = new Texture({
+        source: baseLabFill.source,
+        frame: baseLabFill.frame.clone(),
+        orig: baseLabFill.orig.clone(),
+        trim: baseLabFill.trim?.clone() ?? new Rectangle(0, 0, baseLabFill.frame.width, baseLabFill.frame.height),
+        dynamic: true,
+      });
+      const labBarFillSprite = new Sprite(labBarCropTex);
       labBarFillSprite.anchor.set(0, 0.5);
       labBarFillSprite.x = -26.1;
       labBarFillSprite.y = 7.85;
-      const labBarFillMask = new Graphics();
-      labBarFillSprite.mask = labBarFillMask;
 
       const labBarGlossSprite = new Sprite(this.assets.sprites.get('lab_bar_gloss'));
       labBarGlossSprite.anchor.set(0.5, 0);
@@ -652,21 +758,17 @@ export class WorldRenderer {
         labBarChargedSprite,
         labBarFrameSprite,
         labBarFillSprite,
-        labBarFillMask,
         labBarGlossSprite,
       );
 
       const targetReticleGfx = new Graphics();
 
+      const overCap = b.owner !== 'neutral' && b.n >= b.capacity;
+      const countStr = String(b.n);
       const countText = new Text({
-        text: String(b.n),
-        resolution: 2,
-        style: {
-          fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
-          fontSize: 22,
-          fontWeight: '700',
-          fill: 0xffffff,
-        },
+        text: countStr,
+        resolution: this.textResolution,
+        style: overCap ? BUILDING_COUNT_STYLE_YELLOW : BUILDING_COUNT_STYLE_WHITE,
       });
       countText.anchor.set(0.5);
       countText.y = vis.numY * b.scale;
@@ -703,16 +805,18 @@ export class WorldRenderer {
       );
       this.buildingsLayer.addChild(root);
 
-      this.buildingViews.set(b.id, {
+      const bView: BuildingNodeView = {
         root,
         shadowSprite,
         selectRingSprite,
         fortRangeSprite,
+        fortRangeBaseSize,
+        lastFortRangeScale: initRangeScale,
         labCoreGlowSprite,
         labGlowSprite,
         bodyGroup,
         fillSprite,
-        fillMask,
+        fillCropTex,
         shellSprite,
         iceSprite,
         slimeSprite,
@@ -722,11 +826,14 @@ export class WorldRenderer {
         labBarGlowSprite,
         labBarFrameSprite,
         labBarFillSprite,
-        labBarFillMask,
+        labBarCropTex,
         labBarGlossSprite,
         labBarChargedSprite,
         targetReticleGfx,
+        lastReticleKey: '',
         countText,
+        lastCountStr: countStr,
+        lastOverCap: overCap,
         bonusBadgeSprite,
         lastKey: asset.key,
         lastOwner: b.owner,
@@ -739,8 +846,10 @@ export class WorldRenderer {
         fortGrowStart: -1e9,
         eyeCueGroup,
         eyePupilSprites,
+        lastEyeCueKey: '',
         cueContainer,
         cueSprites,
+        lastWorldCueKey: '',
         cueState: initialSleep ? 'sleep' : '',
         cueStart: this.animTime,
         lastShellMode: initialSleep ? 'sleep' : 'normal',
@@ -748,7 +857,12 @@ export class WorldRenderer {
         lastSeenOwner: b.owner,
         rejoiceStart: -1e9,
         fightStart: -1e9,
-      });
+      };
+      const initFillFrac = b.capacity > 0 ? Math.max(0.15, Math.min(1, b.n / b.capacity)) : 1;
+      const initMaskH = Math.max(10, vis.fillBottomY - vis.fillTopY) * initFillFrac;
+      bView.lastFillMaskH = initMaskH;
+      this.updateBuildingFillCrop(bView, baseFill, vis.fillBottomY, initMaskH);
+      this.buildingViews.set(b.id, bView);
     }
 
     this.rejoiceTopBlue();
@@ -756,6 +870,158 @@ export class WorldRenderer {
     this.victoryRejoiceFired = false;
     this.beatImpactBuildingId = null;
     return true;
+  }
+
+  private updateBuildingFillCrop(view: BuildingNodeView, baseFill: Texture, fillBottomY: number, maskH: number): void {
+    const origW = baseFill.width;
+    const origH = baseFill.height;
+    const spriteTop = -origH * 0.5;
+    const spriteBot = origH * 0.5;
+    const visTop = Math.max(spriteTop, fillBottomY - maskH);
+    const visBot = Math.min(spriteBot, fillBottomY + 10);
+    const cropH = visBot - visTop;
+    if (cropH <= 0.25) {
+      view.fillSprite.visible = false;
+      return;
+    }
+    view.fillSprite.visible = true;
+    if (view.fillCropTex.source !== baseFill.source) {
+      view.fillCropTex.source = baseFill.source;
+    }
+    view.fillCropTex.frame.set(0, visTop - spriteTop, origW, cropH);
+    view.fillCropTex.orig.set(0, 0, origW, cropH);
+    view.fillCropTex.update();
+    view.fillSprite.y = visTop;
+  }
+
+  private updateLabBarCrop(view: BuildingNodeView, baseTex: Texture, fillW: number): void {
+    const trimX = baseTex.trim?.x ?? 0;
+    const trimY = baseTex.trim?.y ?? 0;
+    const clipStart = Math.max(trimX, 0);
+    const clipEnd = Math.min(trimX + baseTex.frame.width, fillW);
+    const cropW = clipEnd - clipStart;
+    if (cropW <= 0.25) {
+      view.labBarFillSprite.visible = false;
+      return;
+    }
+    view.labBarFillSprite.visible = true;
+    if (view.labBarCropTex.source !== baseTex.source) {
+      view.labBarCropTex.source = baseTex.source;
+    }
+    view.labBarCropTex.frame.set(baseTex.frame.x + (clipStart - trimX), baseTex.frame.y, cropW, baseTex.frame.height);
+    view.labBarCropTex.orig.set(0, 0, baseTex.orig.width, baseTex.orig.height);
+    if (view.labBarCropTex.trim) {
+      view.labBarCropTex.trim.set(clipStart, trimY, cropW, baseTex.frame.height);
+    }
+    view.labBarCropTex.update();
+  }
+
+  private acquireUnitView(n: number): UnitNodeView {
+    const pooled = this.unitViewPool.pop();
+    if (pooled) {
+      pooled.root.visible = true;
+      pooled.movingSince = null;
+      pooled.squashX = 1;
+      pooled.squashY = 1;
+      if (pooled.countText.resolution !== this.textResolution) {
+        pooled.countText.resolution = this.textResolution;
+      }
+      return pooled;
+    }
+    const root = new Container();
+    const fillSprite = new Sprite(this.assets.sprites.get('jelly_fill'));
+    fillSprite.anchor.set(0.5);
+    const glassSprite = new Sprite(this.assets.sprites.get('jelly_glass'));
+    glassSprite.anchor.set(0.5);
+    const bubbleSprite = new Sprite(this.assets.sprites.get('jelly_bubble'));
+    bubbleSprite.anchor.set(0.5);
+    bubbleSprite.scale.set(1.35);
+    bubbleSprite.alpha = 0.9;
+    bubbleSprite.visible = false;
+    const str = String(n);
+    const scale = n >= 100 ? 0.84 : 1;
+    const countText = new Text({
+      text: str,
+      resolution: this.textResolution,
+      style: UNIT_COUNT_STYLE,
+    });
+    countText.anchor.set(0.5);
+    countText.y = 0;
+    countText.scale.set(scale);
+    root.addChild(fillSprite, glassSprite, bubbleSprite, countText);
+    this.unitsLayer.addChild(root);
+    return {
+      root,
+      fillSprite,
+      glassSprite,
+      bubbleSprite,
+      countText,
+      lastCountStr: str,
+      lastCountScale: scale,
+      movingSince: null,
+      squashX: 1,
+      squashY: 1,
+    };
+  }
+
+  private releaseUnitView(uv: UnitNodeView): void {
+    if (this.unitViewPool.length < MAX_UNIT_POOL) {
+      uv.root.visible = false;
+      this.unitViewPool.push(uv);
+    } else {
+      this.unitsLayer.removeChild(uv.root);
+      uv.root.destroy({ children: true });
+    }
+  }
+
+  private acquireMissileView(owner: FactionColor): MissileNodeView {
+    const tex = this.assets.missiles.get(owner);
+    const pooled = this.missileViewPool.pop();
+    if (pooled) {
+      if (tex && pooled.body.texture !== tex) pooled.body.texture = tex;
+      pooled.root.visible = true;
+      return pooled;
+    }
+    const root = new Container();
+    const body = new Sprite(tex);
+    body.anchor.set(0.5);
+    const gloss = new Sprite(this.assets.missileGloss);
+    gloss.anchor.set(0.5);
+    root.addChild(body, gloss);
+    this.missilesLayer.addChild(root);
+    return { root, body, gloss };
+  }
+
+  private releaseMissileView(mv: MissileNodeView): void {
+    if (this.missileViewPool.length < MAX_MISSILE_POOL) {
+      mv.root.visible = false;
+      this.missileViewPool.push(mv);
+    } else {
+      this.missilesLayer.removeChild(mv.root);
+      mv.root.destroy({ children: true });
+    }
+  }
+
+  private acquireParticleSprite(): Sprite {
+    const pooled = this.particleSpritePool.pop();
+    if (pooled) {
+      pooled.visible = true;
+      return pooled;
+    }
+    const sp = new Sprite(this.assets.glowTex);
+    sp.anchor.set(0.5);
+    this.fxLayer.addChild(sp);
+    return sp;
+  }
+
+  private releaseParticleSprite(sp: Sprite): void {
+    if (this.particleSpritePool.length < MAX_PARTICLE_POOL) {
+      sp.visible = false;
+      this.particleSpritePool.push(sp);
+    } else {
+      this.fxLayer.removeChild(sp);
+      sp.destroy();
+    }
   }
 
   private retryBackground(seq: number, sim: GameSimulation, bgId: number): void {
@@ -822,16 +1088,24 @@ export class WorldRenderer {
     }
   }
 
-  private renderBakedClip(sprites: Sprite[], cid: number, elapsedSec: number, looping: boolean): void {
+  private renderBakedClip(
+    sprites: Sprite[],
+    cid: number,
+    elapsedSec: number,
+    looping: boolean,
+    prevKey: string,
+  ): string {
     const clip = BAKED_CLIPS.get(cid);
     if (!clip || clip.frames.length === 0) {
       for (const sp of sprites) sp.visible = false;
-      return;
+      return '';
     }
     const rawFrame = Math.floor(elapsedSec * CUE_FPS);
     const frameIdx = looping
       ? ((rawFrame % clip.totalFrames) + clip.totalFrames) % clip.totalFrames
       : Math.min(clip.totalFrames - 1, Math.max(0, rawFrame));
+    const nextKey = `${cid}:${frameIdx}`;
+    if (nextKey === prevKey) return nextKey;
     const items = clip.frames[frameIdx] ?? [];
     for (let i = 0; i < sprites.length; i++) {
       const sp = sprites[i];
@@ -851,6 +1125,7 @@ export class WorldRenderer {
       sp.alpha = item.alpha;
       sp.visible = item.alpha > 0.01;
     }
+    return nextKey;
   }
 
   private rejoiceTopBlue(): void {
@@ -873,6 +1148,7 @@ export class WorldRenderer {
     this.worldScale = Math.min(this.vw / 800, this.vh / 600);
     this.worldX = (this.vw - 800 * this.worldScale) * 0.5;
     this.worldY = (this.vh - 600 * this.worldScale) * 0.5;
+    this.cachedCanvasRect = null;
 
     this.worldContainer.x = this.worldX;
     this.worldContainer.y = this.worldY;
@@ -955,6 +1231,11 @@ export class WorldRenderer {
 
   public setCanvasElement(el: HTMLCanvasElement): void {
     this.canvasEl = el;
+    this.cachedCanvasRect = null;
+  }
+
+  public invalidateCanvasRect(): void {
+    this.cachedCanvasRect = null;
   }
 
   public cancelPendingAttach(): void {
@@ -963,8 +1244,12 @@ export class WorldRenderer {
 
   public screenToWorld(clientX: number, clientY: number): Point2D {
     if (this.canvasEl) {
-      const rect = this.canvasEl.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
+      let rect = this.cachedCanvasRect;
+      if (!rect || rect.width <= 0 || rect.height <= 0) {
+        rect = this.canvasEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) this.cachedCanvasRect = rect;
+      }
+      if (rect && rect.width > 0 && rect.height > 0) {
         const lx = ((clientX - rect.left) * this.vw) / rect.width;
         const ly = ((clientY - rect.top) * this.vh) / rect.height;
         return {
@@ -1066,6 +1351,7 @@ export class WorldRenderer {
         if (ev.stat) {
           if (this.bonusPickupAnim) {
             this.fxLayer.removeChild(this.bonusPickupAnim.sprite);
+            this.bonusPickupAnim.sprite.destroy();
           }
           const sp = new Sprite(this.assets.sprites.get(`bonus_${ev.stat}`));
           sp.anchor.set(0.5);
@@ -1088,14 +1374,13 @@ export class WorldRenderer {
     for (let i = 0; i < scaledCount; i++) {
       const ang = (Math.PI * 2 * i) / scaledCount + (Math.random() - 0.5) * 0.4;
       const spd = maxSpeed * (0.35 + Math.random() * 0.75);
-      const sp = new Sprite(this.assets.glowTex);
-      sp.anchor.set(0.5);
+      const sp = this.acquireParticleSprite();
       sp.x = x;
       sp.y = y;
       sp.tint = color;
+      sp.alpha = 1;
       const startScale = 0.22 + Math.random() * 0.2;
       sp.scale.set(startScale);
-      this.fxLayer.addChild(sp);
       this.fxParticles.push({
         sprite: sp,
         vx: Math.cos(ang) * spd,
@@ -1118,18 +1403,19 @@ export class WorldRenderer {
   public update(dt: number, preview: AimPreviewState): void {
     this.animTime += dt;
 
-    // 1. Subtle ambient wing bokeh bubbles (only outside main stage so main stage stays 100% pure)
-    for (const b of this.ambientBubbles) {
-      b.yFrac -= b.speedY * dt;
-      if (b.yFrac < -0.05) {
-        b.yFrac = 1.05;
-        b.xFrac = Math.random();
+    // 1. Subtle ambient wing bokeh bubbles (skip entirely when hidden on low quality)
+    if (this.bubblesLayer.visible) {
+      for (const b of this.ambientBubbles) {
+        b.yFrac -= b.speedY * dt;
+        if (b.yFrac < -0.05) {
+          b.yFrac = 1.05;
+          b.xFrac = Math.random();
+        }
+        const drift = Math.sin(this.animTime * 0.9 + b.driftPhase) * 8;
+        b.sprite.x = b.xFrac * this.vw + drift;
+        b.sprite.y = b.yFrac * this.vh;
       }
-      const drift = Math.sin(this.animTime * 0.9 + b.driftPhase) * 8;
-      b.sprite.x = b.xFrac * this.vw + drift;
-      b.sprite.y = b.yFrac * this.vh;
     }
-    this.atmoRays.alpha = 0.85 + Math.sin(this.animTime * 0.6) * 0.15;
 
     if (!this.sim) return;
 
@@ -1139,7 +1425,8 @@ export class WorldRenderer {
     }
 
     // 2. Buildings
-    const selectedSet = new Set(preview.selectedIds);
+    this.selectedSet.clear();
+    for (const id of preview.selectedIds) this.selectedSet.add(id);
     const labCandidateId =
       preview.chainIds.length === 1
         ? preview.chainIds[0]
@@ -1168,36 +1455,34 @@ export class WorldRenderer {
       const ownerChanged = view.lastOwner !== b.owner;
       if (keyChanged && b.type === 'fort' && view.lastKey.split('_')[0] !== 'fort') {
         view.fortGrowStart = this.animTime;
+        view.lastFortRangeScale = -1;
       }
 
       if (keyChanged) {
         view.lastKey = key;
         view.iceSprite.texture = asset.ice;
         view.slimeSprite.texture = asset.slime;
-        view.shadowSprite.scale.set(vis.shadowScale);
-        view.selectRingSprite.scale.set(vis.ringScale);
-        view.upgradeArrow.x = vis.upgX;
-        view.upgradeArrow.y = vis.upgY;
-        view.upgradeArrow.scale.set(vis.upgScale);
-        view.labBarContainer.x = vis.labBarX;
-        view.labBarContainer.y = vis.labBarY;
-        view.labGlowSprite.y = vis.labGlowY;
-        view.countText.y = vis.numY;
+        view.shadowSprite.scale.set(vis.shadowScale * b.scale);
+        view.shadowSprite.y = 23 * b.scale;
+        view.selectRingSprite.scale.set(vis.ringScale * b.scale);
+        view.upgradeArrow.x = vis.upgX * b.scale;
+        view.upgradeArrow.y = vis.upgY * b.scale;
+        view.upgradeArrow.scale.set(vis.upgScale * b.scale);
+        view.labBarContainer.x = vis.labBarX * b.scale;
+        view.labBarContainer.y = vis.labBarY * b.scale;
+        view.labGlowSprite.y = vis.labGlowY * b.scale;
+        view.countText.y = vis.numY * b.scale;
       }
 
-      if (keyChanged || ownerChanged) {
-        view.lastOwner = b.owner;
-        view.fillSprite.texture = this.assets.getBakedBuildingFill(b.type, b.level, b.owner);
-      }
-
-      // Faithful vertical liquid fill mask (class_125 line 447: clamp(n / capacity, 0.15, 1))
+      // Faithful vertical liquid fill crop (class_125 line 447: clamp(n / capacity, 0.15, 1))
       const fillFrac = b.capacity > 0 ? Math.max(0.15, Math.min(1, b.n / b.capacity)) : 1;
       const totalH = Math.max(10, vis.fillBottomY - vis.fillTopY);
       const maskH = totalH * fillFrac;
-      if (keyChanged || Math.abs(maskH - view.lastFillMaskH) > 0.25) {
+      if (keyChanged || ownerChanged || Math.abs(maskH - view.lastFillMaskH) > 0.25) {
+        view.lastOwner = b.owner;
         view.lastFillMaskH = maskH;
-        view.fillMask.clear();
-        view.fillMask.rect(-85, vis.fillBottomY - maskH, 170, maskH + 10).fill({ color: 0xffffff });
+        const baseFill = this.assets.getBakedBuildingFill(b.type, b.level, b.owner);
+        this.updateBuildingFillCrop(view, baseFill, vis.fillBottomY, maskH);
       }
 
       // Status overlays (per-building custom-fitted ice/slime)
@@ -1207,19 +1492,19 @@ export class WorldRenderer {
       // Hat (use boss_pirate on boss_l0, exact Flash offsets & scale from building_visuals.json)
       const effectiveHat = b.type === 'boss' && b.hat === 'pirate' ? 'boss_pirate' : b.hat;
       if (effectiveHat && this.assets.hats.has(effectiveHat)) {
-        if (view.lastHat !== effectiveHat) {
+        if (view.lastHat !== effectiveHat || keyChanged) {
           view.lastHat = effectiveHat;
           view.hatSprite.texture = this.assets.hats.get(effectiveHat)!;
+          if (effectiveHat === 'boss_pirate') {
+            view.hatSprite.y = -7.5;
+            view.hatSprite.scale.set(1.1183);
+          } else {
+            view.hatSprite.y = vis.hatOffsetY;
+            view.hatSprite.scale.set(vis.hatScale);
+          }
         }
         view.hatSprite.visible = true;
-        if (effectiveHat === 'boss_pirate') {
-          view.hatSprite.y = -7.5;
-          view.hatSprite.scale.set(1.1183);
-        } else {
-          view.hatSprite.y = vis.hatOffsetY;
-          view.hatSprite.scale.set(vis.hatScale);
-        }
-      } else {
+      } else if (view.hatSprite.visible) {
         view.hatSprite.visible = false;
       }
 
@@ -1290,8 +1575,15 @@ export class WorldRenderer {
       if (showNonBossEyes && labelSpec?.idle) {
         view.eyeCueGroup.x = labelSpec.idle.x;
         view.eyeCueGroup.y = labelSpec.idle.y;
-        this.renderBakedClip(view.eyePupilSprites, labelSpec.idle.char, cueElapsed, false);
-      } else {
+        view.lastEyeCueKey = this.renderBakedClip(
+          view.eyePupilSprites,
+          labelSpec.idle.char,
+          cueElapsed,
+          false,
+          view.lastEyeCueKey,
+        );
+      } else if (view.lastEyeCueKey !== '') {
+        view.lastEyeCueKey = '';
         for (const sp of view.eyePupilSprites) sp.visible = false;
       }
 
@@ -1300,25 +1592,42 @@ export class WorldRenderer {
         view.cueContainer.x = b.x + labelSpec.sleep.x * b.scale;
         view.cueContainer.y = b.y + labelSpec.sleep.y * b.scale;
         view.cueContainer.scale.set(b.scale);
-        this.renderBakedClip(view.cueSprites, labelSpec.sleep.char, cueElapsed, true);
+        view.lastWorldCueKey = this.renderBakedClip(
+          view.cueSprites,
+          labelSpec.sleep.char,
+          cueElapsed,
+          true,
+          view.lastWorldCueKey,
+        );
       } else if (view.cueState === 'help' && labelSpec?.help) {
         view.cueContainer.visible = true;
         view.cueContainer.x = Math.min(800 - 65 * b.scale, Math.max(40, b.x + labelSpec.help.x * b.scale));
         view.cueContainer.y = Math.max(42 * b.scale, Math.min(588, b.y + labelSpec.help.y * b.scale));
         view.cueContainer.scale.set(b.scale);
-        this.renderBakedClip(view.cueSprites, labelSpec.help.char, cueElapsed, false);
+        view.lastWorldCueKey = this.renderBakedClip(
+          view.cueSprites,
+          labelSpec.help.char,
+          cueElapsed,
+          false,
+          view.lastWorldCueKey,
+        );
       } else if (view.cueState === 'idle' && b.type === 'boss' && labelSpec?.idle) {
         view.cueContainer.visible = true;
         view.cueContainer.x = Math.max(12 + 162 * b.scale, b.x + labelSpec.idle.x * b.scale);
         view.cueContainer.y = Math.max(26 * b.scale, b.y + labelSpec.idle.y * b.scale);
         view.cueContainer.scale.set(b.scale);
-        this.renderBakedClip(view.cueSprites, labelSpec.idle.char, cueElapsed, false);
-      } else {
+        view.lastWorldCueKey = this.renderBakedClip(
+          view.cueSprites,
+          labelSpec.idle.char,
+          cueElapsed,
+          false,
+          view.lastWorldCueKey,
+        );
+      } else if (view.cueContainer.visible || view.lastWorldCueKey !== '') {
         view.cueContainer.visible = false;
+        view.lastWorldCueKey = '';
         for (const sp of view.cueSprites) sp.visible = false;
       }
-      view.shadowSprite.y = 23 * b.scale;
-      view.shadowSprite.scale.set(vis.shadowScale * b.scale);
 
       // Upgradable arrow at exact Flash offset (scaled cleanly by b.scale)
       const canUp = b.owner === 'blue' && this.sim.canTransformNow(b);
@@ -1339,15 +1648,11 @@ export class WorldRenderer {
       if (b.type === 'lab' && b.labState !== 'idle' && b.labWeapon) {
         const wCol = WEAPON_COLORS[b.labWeapon];
         view.labBarContainer.visible = true;
-        view.labBarContainer.x = vis.labBarX * b.scale;
-        view.labBarContainer.y = vis.labBarY * b.scale;
-        view.labBarContainer.scale.set(b.scale);
 
         const weaponChanged = view.lastLabWeapon !== b.labWeapon;
         if (weaponChanged) {
           view.lastLabWeapon = b.labWeapon;
           view.labBarFrameSprite.texture = this.assets.sprites.get(`lab_bar_${b.labWeapon}`)!;
-          view.labBarFillSprite.texture = this.assets.sprites.get(`lab_bar_fill_${b.labWeapon}`)!;
           view.labBarChargedSprite.texture = this.assets.sprites.get(`lab_bar_charged_${b.labWeapon}`)!;
           view.labGlowSprite.texture = this.assets.sprites.get(`lab_glow_${b.labWeapon}`)!;
           view.labBarGlowSprite.tint = wCol;
@@ -1358,8 +1663,8 @@ export class WorldRenderer {
         const fillW = 52.2 * frac;
         if (weaponChanged || Math.abs(fillW - view.lastLabBarW) > 0.25) {
           view.lastLabBarW = fillW;
-          view.labBarFillMask.clear();
-          view.labBarFillMask.rect(-26.1, 2.0, fillW, 11.8).fill({ color: 0xffffff });
+          const baseLabFill = this.assets.sprites.get(`lab_bar_fill_${b.labWeapon}`)!;
+          this.updateLabBarCrop(view, baseLabFill, fillW);
         }
 
         if (b.labState === 'loaded') {
@@ -1395,14 +1700,17 @@ export class WorldRenderer {
         view.lastLabBarW = -1;
       }
 
-      // Count text (scaled with building b.scale; exact yellow 0xffff00 at/above capacity)
+      // Count text (scaled with building b.scale; shared TextStyle avoids per-building canvas/VRAM dupes)
       const txtStr = String(b.n);
-      if (view.countText.text !== txtStr) {
+      if (view.lastCountStr !== txtStr) {
+        view.lastCountStr = txtStr;
         view.countText.text = txtStr;
       }
-      view.countText.style.fill = b.owner !== 'neutral' && b.n >= b.capacity ? 0xffff00 : 0xffffff;
-      view.countText.scale.set(b.scale);
-      view.countText.y = vis.numY * b.scale;
+      const overCap = b.owner !== 'neutral' && b.n >= b.capacity;
+      if (view.lastOverCap !== overCap) {
+        view.lastOverCap = overCap;
+        view.countText.style = overCap ? BUILDING_COUNT_STYLE_YELLOW : BUILDING_COUNT_STYLE_WHITE;
+      }
 
       // Per-building active Power-Up badge (_-3y) at bottom-right corner
       const activeStat: BonusStat | '' =
@@ -1419,101 +1727,76 @@ export class WorldRenderer {
           view.bonusBadgeSprite.texture = this.assets.sprites.get(`bonus_badge_${activeStat}`)!;
         }
         view.bonusBadgeSprite.visible = true;
-        view.bonusBadgeSprite.x = 18.7 * b.scale;
-        view.bonusBadgeSprite.y = 13.3 * b.scale;
-        view.bonusBadgeSprite.scale.set(0.95 * b.scale);
       } else if (view.bonusBadgeSprite.visible) {
         view.bonusBadgeSprite.visible = false;
       }
 
       // Exact Flash Selection Halo (`_-DE`)
-      const isSelected = selectedSet.has(b.id) || preview.chainIds.includes(b.id);
+      const isSelected = this.selectedSet.has(b.id) || preview.chainIds.includes(b.id);
       const isHovered = preview.hoveredTarget?.id === b.id;
       view.selectRingSprite.visible = isSelected;
-      if (isSelected) {
-        view.selectRingSprite.scale.set(vis.ringScale * b.scale);
-      }
 
       // Original FortRange_mc (`2585`) subtly visible by default, stronger when selected/hovered/tutorial
       view.fortRangeSprite.visible = b.type === 'fort';
       if (view.fortRangeSprite.visible) {
         const forcedRange = this.tutorialForcedRangeId === b.id;
         view.fortRangeSprite.alpha = forcedRange ? 0.68 : isSelected ? 0.55 : isHovered ? 0.4 : 0.2;
-        view.fortRangeSprite.x = b.x;
-        view.fortRangeSprite.y = b.y;
         const growT = Math.max(0, Math.min(1, (this.animTime - view.fortGrowStart) / 3));
         const growScale = Math.max(0.01, growT >= 1 ? 1 : WorldRenderer.easeOutElastic(growT));
-        const rangeSize = FORT_RANGE * 2 * growScale;
-        view.fortRangeSprite.width = rangeSize;
-        view.fortRangeSprite.height = rangeSize;
+        const targetSpriteScale = (FORT_RANGE * 2 * growScale) / view.fortRangeBaseSize;
+        if (Math.abs(targetSpriteScale - view.lastFortRangeScale) > 0.0005) {
+          view.lastFortRangeScale = targetSpriteScale;
+          view.fortRangeSprite.scale.set(targetSpriteScale);
+        }
       }
 
-      // Hover ring (during chain-drag) or Loaded Lab weapon reticle
+      // Hover ring (during chain-drag) or Loaded Lab weapon reticle (cached geometry, alpha pulsed)
       const showHoverRing = isHovered && preview.chainIds.length > 0 && !isSelected;
       const showWeaponReticle = Boolean(
         isLoadedLabSelected && activeLab && this.sim.canTargetWithWeapon(activeLab, b),
       );
       if (showHoverRing || showWeaponReticle) {
-        view.targetReticleGfx.clear();
-        view.hadReticle = true;
-        if (showHoverRing) {
-          const rad = (b.type === 'boss' ? 54 : 33) * b.scale;
-          const ringCol = b.owner === 'blue' ? 0x22d3ee : 0xfb7185;
-          view.targetReticleGfx.circle(0, 2, rad).stroke({ width: 2.6, color: ringCol, alpha: 0.92 });
+        const ringCol = showHoverRing ? (b.owner === 'blue' ? 0x22d3ee : 0xfb7185) : 0;
+        const wType = showWeaponReticle && activeLab ? activeLab.labWeapon! : '';
+        const reticleKey = `${key}|${showHoverRing ? ringCol : 0}|${wType}`;
+        if (reticleKey !== view.lastReticleKey) {
+          view.lastReticleKey = reticleKey;
+          view.targetReticleGfx.clear();
+          view.hadReticle = true;
+          if (showHoverRing) {
+            const rad = (b.type === 'boss' ? 54 : 33) * b.scale;
+            view.targetReticleGfx.circle(0, 2, rad).stroke({ width: 2.6, color: ringCol, alpha: 0.92 });
+          }
+          if (showWeaponReticle && activeLab) {
+            const wCol = WEAPON_COLORS[activeLab.labWeapon!];
+            const r = (b.type === 'boss' ? 56 : 36) * b.scale;
+            view.targetReticleGfx.circle(0, 2, r).stroke({ width: 2.5, color: wCol, alpha: 1 });
+            view.targetReticleGfx
+              .moveTo(-r - 6, 2)
+              .lineTo(-r + 5, 2)
+              .moveTo(r - 5, 2)
+              .lineTo(r + 6, 2)
+              .moveTo(0, 2 - r - 6)
+              .lineTo(0, 2 - r + 5)
+              .moveTo(0, 2 + r - 5)
+              .lineTo(0, 2 + r + 6)
+              .stroke({ width: 2.2, color: wCol, alpha: 1 });
+          }
         }
-        if (showWeaponReticle && activeLab) {
-          const wCol = WEAPON_COLORS[activeLab.labWeapon!];
-          const r = (b.type === 'boss' ? 56 : 36) * b.scale;
-          const pulse = 0.78 + 0.22 * Math.sin(this.animTime * 8);
-          view.targetReticleGfx.circle(0, 2, r).stroke({ width: 2.5, color: wCol, alpha: pulse });
-          view.targetReticleGfx
-            .moveTo(-r - 6, 2)
-            .lineTo(-r + 5, 2)
-            .moveTo(r - 5, 2)
-            .lineTo(r + 6, 2)
-            .moveTo(0, 2 - r - 6)
-            .lineTo(0, 2 - r + 5)
-            .moveTo(0, 2 + r - 5)
-            .lineTo(0, 2 + r + 6)
-            .stroke({ width: 2.2, color: wCol, alpha: pulse });
-        }
+        view.targetReticleGfx.alpha = showWeaponReticle ? 0.78 + 0.22 * Math.sin(this.animTime * 8) : 1;
       } else if (view.hadReticle) {
         view.targetReticleGfx.clear();
         view.hadReticle = false;
+        view.lastReticleKey = '';
       }
     }
 
-    const aliveUnitIds = new Set<number>();
+    this.aliveUnitIds.clear();
     for (const u of this.sim.units) {
-      aliveUnitIds.add(u.id);
+      this.aliveUnitIds.add(u.id);
       let uv = this.unitViews.get(u.id);
       if (!uv) {
-        const root = new Container();
-        const fillSprite = new Sprite(this.assets.sprites.get('jelly_fill'));
-        fillSprite.anchor.set(0.5);
-        const glassSprite = new Sprite(this.assets.sprites.get('jelly_glass'));
-        glassSprite.anchor.set(0.5);
-        const bubbleSprite = new Sprite(this.assets.sprites.get('jelly_bubble'));
-        bubbleSprite.anchor.set(0.5);
-        bubbleSprite.scale.set(1.35);
-        bubbleSprite.alpha = 0.9;
-        bubbleSprite.visible = false;
-        const countText = new Text({
-          text: String(u.n),
-          resolution: 2,
-          style: {
-            fontFamily: '"JellyCalibriBold", Calibri, sans-serif',
-            fontSize: 13,
-            fontWeight: '700',
-            fill: 0xffffff,
-            stroke: { color: 0x0b1220, width: 2.5 },
-          },
-        });
-        countText.anchor.set(0.5);
-        countText.y = 0;
-        root.addChild(fillSprite, glassSprite, bubbleSprite, countText);
-        this.unitsLayer.addChild(root);
-        uv = { root, fillSprite, glassSprite, bubbleSprite, countText, movingSince: null, squashX: 1, squashY: 1 };
+        uv = this.acquireUnitView(u.n);
         this.unitViews.set(u.id, uv);
       }
 
@@ -1538,9 +1821,9 @@ export class WorldRenderer {
       let squashY = 1;
       if (u.phase === 'moving') {
         if (uv.movingSince === null) uv.movingSince = this.animTime;
-        const s = squashAtFrame((this.animTime - uv.movingSince) * SQUASH_FPS);
-        squashX = s.x;
-        squashY = s.y;
+        squashAtFrame((this.animTime - uv.movingSince) * SQUASH_FPS, this.squashScratch);
+        squashX = this.squashScratch.x;
+        squashY = this.squashScratch.y;
       } else {
         uv.movingSince = null;
       }
@@ -1553,32 +1836,31 @@ export class WorldRenderer {
       uv.bubbleSprite.visible =
         (u.phase === 'launching' || u.phase === 'arriving') && this.flightDressing;
       const shownCount = this.displayedUnitCount(u);
-      if (uv.countText.text !== String(shownCount)) {
-        uv.countText.text = String(shownCount);
+      const shownStr = String(shownCount);
+      if (uv.lastCountStr !== shownStr) {
+        uv.lastCountStr = shownStr;
+        uv.countText.text = shownStr;
       }
-      uv.countText.scale.set(shownCount >= 100 ? 0.84 : 1);
+      const countScale = shownCount >= 100 ? 0.84 : 1;
+      if (uv.lastCountScale !== countScale) {
+        uv.lastCountScale = countScale;
+        uv.countText.scale.set(countScale);
+      }
     }
     for (const [id, uv] of this.unitViews) {
-      if (!aliveUnitIds.has(id)) {
-        this.unitsLayer.removeChild(uv.root);
+      if (!this.aliveUnitIds.has(id)) {
+        this.releaseUnitView(uv);
         this.unitViews.delete(id);
       }
     }
 
     // 4. Missiles
-    const aliveMissileIds = new Set<number>();
+    this.aliveMissileIds.clear();
     for (const m of this.sim.missiles) {
-      aliveMissileIds.add(m.id);
+      this.aliveMissileIds.add(m.id);
       let mv = this.missileViews.get(m.id);
       if (!mv) {
-        const root = new Container();
-        const body = new Sprite(this.assets.missiles.get(m.owner));
-        body.anchor.set(0.5);
-        const gloss = new Sprite(this.assets.missileGloss);
-        gloss.anchor.set(0.5);
-        root.addChild(body, gloss);
-        this.missilesLayer.addChild(root);
-        mv = { root, body, gloss };
+        mv = this.acquireMissileView(m.owner);
         this.missileViews.set(m.id, mv);
       }
       mv.root.x = m.x;
@@ -1586,8 +1868,8 @@ export class WorldRenderer {
       mv.root.alpha = m.alpha;
     }
     for (const [id, mv] of this.missileViews) {
-      if (!aliveMissileIds.has(id)) {
-        this.missilesLayer.removeChild(mv.root);
+      if (!this.aliveMissileIds.has(id)) {
+        this.releaseMissileView(mv);
         this.missileViews.delete(id);
       }
     }
@@ -1626,6 +1908,8 @@ export class WorldRenderer {
       }
       if (this.bonusSprite) {
         this.bonusLayer.removeChildren();
+        this.bonusSprite.destroy();
+        this.bonusGlowSprite?.destroy();
         this.bonusSprite = null;
         this.bonusGlowSprite = null;
       }
@@ -1742,6 +2026,7 @@ export class WorldRenderer {
       this.bonusPickupAnim.sprite.alpha = 1 - t;
       if (this.bonusPickupAnim.life >= this.bonusPickupAnim.maxLife) {
         this.fxLayer.removeChild(this.bonusPickupAnim.sprite);
+        this.bonusPickupAnim.sprite.destroy();
         this.bonusPickupAnim = null;
       }
     }
@@ -1750,8 +2035,10 @@ export class WorldRenderer {
       const p = this.fxParticles[i];
       p.life += dt;
       if (p.life >= p.maxLife) {
-        this.fxLayer.removeChild(p.sprite);
-        this.fxParticles.splice(i, 1);
+        this.releaseParticleSprite(p.sprite);
+        const last = this.fxParticles.length - 1;
+        if (i !== last) this.fxParticles[i] = this.fxParticles[last];
+        this.fxParticles.pop();
         continue;
       }
       const t = p.life / p.maxLife;
@@ -1844,7 +2131,27 @@ export class WorldRenderer {
     }
   }
 
+  private acquireAimDot(x: number, y: number, color: number, alpha: number): void {
+    const idx = this.usedAimDots++;
+    let sp = this.aimDotSprites[idx];
+    if (!sp) {
+      sp = new Sprite(this.assets.dotTex);
+      sp.anchor.set(0.5);
+      sp.scale.set(4.6 / Math.max(1, this.assets.dotTex.width));
+      this.aimDotSprites.push(sp);
+      this.aimDotsLayer.addChild(sp);
+    }
+    sp.x = x;
+    sp.y = y;
+    sp.tint = color;
+    sp.alpha = alpha;
+    sp.visible = true;
+  }
+
   private drawTacticalOverlay(preview: AimPreviewState): void {
+    const prevDots = this.usedAimDots;
+    this.usedAimDots = 0;
+
     const mouseSelected =
       preview.inputMode === 'mouse' && preview.chainIds.length === 0 && preview.selectedIds.length > 0
         ? preview.selectedIds
@@ -1853,6 +2160,9 @@ export class WorldRenderer {
     const hasDraw = Boolean(preview.marqueeRect || preview.chainIds.length >= 2 || (activeSources.length > 0 && preview.pointerWorld));
     this.aimDebug = { lines: 0, halo: false };
     if (!hasDraw) {
+      for (let i = 0; i < prevDots; i++) {
+        this.aimDotSprites[i].visible = false;
+      }
       if (this.hadOverlay) {
         this.overlayGfx.clear();
         this.hadOverlay = false;
@@ -1931,6 +2241,10 @@ export class WorldRenderer {
         this.aimDebug.halo = true;
       }
     }
+
+    for (let i = this.usedAimDots; i < prevDots; i++) {
+      this.aimDotSprites[i].visible = false;
+    }
   }
 
   private drawDottedArrow(
@@ -1957,9 +2271,7 @@ export class WorldRenderer {
     const phaseOffset = (this.animTime * 42) % step;
 
     for (let d = start + phaseOffset; d < end; d += step) {
-      const px = x1 + ux * d;
-      const py = y1 + uy * d;
-      g.circle(px, py, 2.3).fill({ color, alpha });
+      this.acquireAimDot(x1 + ux * d, y1 + uy * d, color, alpha);
     }
 
     const tipX = x1 + ux * end;

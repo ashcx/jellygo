@@ -32,9 +32,16 @@ async function walk(dir, base = dir) {
 }
 
 const allFiles = (await walk(DIST)).sort();
-const bundleRel = allFiles.find((f) => /^bundle-[0-9a-f]{8}\.tar\.gz$/.test(f));
-if (!bundleRel) throw new Error('no bundle in dist; run npm run build first');
-const expected = allFiles.filter((f) => f !== 'sw.js' && f !== bundleRel);
+const BUNDLE_RE = /^bundle-(core|story|tail)-[0-9a-f]{8}\.tar\.gz$/;
+const bundleByRel = new Map();
+for (const f of allFiles) {
+  const m = f.match(BUNDLE_RE);
+  if (m) bundleByRel.set(f, m[1]);
+}
+if (!['core', 'story', 'tail'].every((t) => [...bundleByRel.values()].includes(t))) {
+  throw new Error(`missing tiered bundles in dist (${[...bundleByRel.keys()].join(',')}); run npm run build first`);
+}
+const expected = allFiles.filter((f) => f !== 'sw.js' && !bundleByRel.has(f));
 const mime = (ext) => ext === '.html' ? 'text/html' : ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : ext === '.svg' ? 'image/svg+xml' : ext === '.json' ? 'application/json' : ext === '.webmanifest' ? 'application/manifest+json' : ext === '.webp' ? 'image/webp' : ext === '.opus' ? 'audio/ogg' : ext === '.woff2' ? 'font/woff2' : 'application/octet-stream';
 
 class CDPClient {
@@ -69,29 +76,76 @@ async function waitFor(client, expr, timeout, label) {
 }
 
 async function runScenario(name, mode) {
-  const hits = { bundle: 0, files: 0 };
-  let server;
-  if (mode === 'normal' || mode === '404' || mode === 'corrupt') {
-    server = http.createServer(async (req, res) => {
-      const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
-      let rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-      if (rel === '') rel = 'index.html';
-      if (rel === bundleRel) {
-        hits.bundle++;
-        if (mode === '404') { res.writeHead(404); res.end('nf'); return; }
-        if (mode === 'corrupt') { res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }); res.end(Buffer.from('not-a-gzip-bundle'.repeat(4000))); return; }
-      } else if (rel.startsWith('assets/')) hits.files++;
-      try {
-        const buf = await fs.readFile(path.join(DIST, rel));
-        res.writeHead(200, { 'content-type': mime(path.extname(rel)), 'cache-control': 'no-store' });
-        res.end(buf);
-      } catch { res.writeHead(404); res.end('nf'); }
-    });
-    await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
-  }
+  const mountPrefix = mode === 'subpath' ? '/jellygo' : '';
+  const baseUrl = `http://127.0.0.1:${PORT}${mountPrefix}/`;
+  const needsSeed = mode === 'subpath' || mode === 'returning' || mode === 'partialTail404';
+  const hits = { bundles: { core: 0, story: 0, tail: 0 }, bundleOrder: [], files: 0, distinctFiles: new Set(), nonSw: 0 };
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+    if (needsSeed && url.pathname === '/__seed') {
+      res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' });
+      const seedScript =
+        mode === 'subpath'
+          ? `caches.open("jellygo-old00000").then(c=>c.put("/jellygo/stale",new Response("old"))).then(()=>{window.__seeded=true;});`
+          : mode === 'returning'
+            ? `localStorage.setItem("jellygo_save_v2",JSON.stringify({version:2,storySeen:true}));window.__seeded=true;`
+            : `localStorage.clear();caches.open("jellygo-old00000").then(c=>c.put("/stale",new Response("old"))).then(()=>{window.__seeded=true;});`;
+      res.end(`<!doctype html><script>${seedScript}</script>`);
+      return;
+    }
+    if (mountPrefix && !url.pathname.startsWith(mountPrefix + '/')) {
+      res.writeHead(404);
+      res.end('nf');
+      return;
+    }
+    const trimmed = mountPrefix ? url.pathname.slice(mountPrefix.length) : url.pathname;
+    let rel = decodeURIComponent(trimmed).replace(/^\/+/, '');
+    if (rel === '') rel = 'index.html';
+    if (rel !== 'sw.js') hits.nonSw++;
+    const tier = bundleByRel.get(rel);
+    if (tier) {
+      hits.bundles[tier]++;
+      hits.bundleOrder.push(tier);
+      if (mode === 'partialTail404' && tier === 'tail') {
+        res.writeHead(404);
+        res.end('nf');
+        return;
+      }
+      if (mode === 'corrupt') {
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
+        res.end(Buffer.from('not-a-gzip-bundle'.repeat(4000)));
+        return;
+      }
+      if (mode === 'gzipEncoding') {
+        try {
+          const buf = await fs.readFile(path.join(DIST, rel));
+          res.writeHead(200, { 'content-type': 'application/x-tar', 'content-encoding': 'gzip', 'cache-control': 'no-store' });
+          res.end(buf);
+          return;
+        } catch {
+          res.writeHead(404);
+          res.end('nf');
+          return;
+        }
+      }
+    } else if (rel.startsWith('assets/')) {
+      hits.files++;
+      hits.distinctFiles.add(rel);
+    }
+    try {
+      const buf = await fs.readFile(path.join(DIST, rel));
+      res.writeHead(200, { 'content-type': mime(path.extname(rel)), 'cache-control': 'no-store' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404);
+      res.end('nf');
+    }
+  });
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  const initialUrl = needsSeed ? `http://127.0.0.1:${PORT}/__seed` : baseUrl;
   const profile = `/tmp/opencode/jg_scenario_${name}_${process.pid}`;
   await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
-  const chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${CDP}`, `--user-data-dir=${profile}`, `--window-size=1024,768`, `http://127.0.0.1:${PORT}/`], { detached: true, stdio: 'ignore' });
+  const chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${CDP}`, `--user-data-dir=${profile}`, `--window-size=1024,768`, initialUrl], { detached: true, stdio: 'ignore' });
   let client;
   try {
     let wsUrl = null;
@@ -107,14 +161,24 @@ async function runScenario(name, mode) {
     client.on('Network.requestWillBeSent', (p) => reqUrl.set(p.requestId, p.request.url));
     client.on('Network.loadingFailed', (p) => errors.push(`${p.errorText} ${reqUrl.get(p.requestId) ?? ''}`));
     client.on('Runtime.exceptionThrown', (p) => errors.push(`exc ${p.exceptionDetails?.text ?? ''}`));
+    if (needsSeed) {
+      await waitFor(client, 'window.__seeded === true', 30000, 'seed');
+      await client.send('Page.navigate', { url: baseUrl });
+    }
     await waitFor(client, 'Boolean(window.__jellygo && window.__jellygo.getSim())', 180000, 'boot');
     const inventoryExpr = `(async () => {
       const want = ${JSON.stringify(expected)};
+      const prefix = ${JSON.stringify(mountPrefix)};
       const names = await caches.keys();
       const have = new Set();
       for (const n of names) {
         const c = await caches.open(n);
-        for (const req of await c.keys()) { const p = new URL(req.url).pathname.replace(/^\\//, ''); have.add(p === '' ? 'index.html' : p); }
+        for (const req of await c.keys()) {
+          let p = new URL(req.url).pathname;
+          if (prefix && p.startsWith(prefix)) p = p.slice(prefix.length);
+          p = p.replace(/^\\//, '');
+          have.add(p === '' ? 'index.html' : p);
+        }
       }
       const missing = want.filter((w) => ![...have].some((h) => h === w));
       return { caches: names, count: have.size, missingCount: missing.length, missingSample: missing.slice(0, 5) };
@@ -123,7 +187,7 @@ async function runScenario(name, mode) {
     const deadline = Date.now() + 600000;
     while (Date.now() < deadline) {
       inv = await client.eval(inventoryExpr);
-      if (inv.missingCount === 0) break;
+      if (inv.missingCount === 0 && inv.caches.length === 1) break;
       await sleep(3000);
     }
     check(inv && inv.missingCount === 0, `${name}: cache completes offline package`, inv ? `entries=${inv.count} missing=${inv.missingCount} ${JSON.stringify(inv.missingSample)}` : 'no inventory');
@@ -138,24 +202,82 @@ async function runScenario(name, mode) {
       } catch (e) { return { error: String(e) }; }
     })()`);
     check(atlasOk && atlasOk.jsonOk && atlasOk.webpOk, `${name}: atlas assets fetch successfully from cache`, JSON.stringify(atlasOk));
-    if (mode === 'normal') {
-      check(hits.bundle === 1, `${name}: bundle downloaded once on cold visit`, `hits=${hits.bundle}`);
-      await sleep(5000); // let background audio prefetch / secondary preload finish
+    const totalBundleHits = hits.bundles.core + hits.bundles.story + hits.bundles.tail;
+    if (mode === 'normal' || mode === 'returning' || mode === 'subpath' || mode === 'gzipEncoding') {
+      const wantOrder = mode === 'returning' ? 'core,tail,story' : 'core,story,tail';
+      check(
+        hits.bundles.core === 1 && hits.bundles.story === 1 && hits.bundles.tail === 1,
+        `${name}: all 3 tiered bundles downloaded once on cold visit`,
+        JSON.stringify(hits.bundles),
+      );
+      check(
+        hits.bundleOrder.join(',') === wantOrder,
+        `${name}: cohort bundle order matches ${wantOrder}`,
+        hits.bundleOrder.join(','),
+      );
+      check(hits.distinctFiles.size <= 35 && hits.files <= 60, `${name}: cold boot asset requests stay within tiered budget (distinct<=35, no-store total<=60)`, `distinct=${hits.distinctFiles.size} fileHits=${hits.files}`);
+      await waitFor(client, 'Boolean(navigator.serviceWorker && navigator.serviceWorker.controller)', 30000, 'sw-controller');
+      await sleep(5000);
       const aborts = errors.filter((e) => /ERR_ABORTED/.test(e));
       const realErrors = errors.filter((e) => !/ERR_ABORTED/.test(e));
       if (aborts.length) console.log(`  (${name}: SW-intercepted fetch abort artifacts: ${aborts.length})`);
       check(realErrors.length === 0, `${name}: no failed requests/exceptions on cold load + warm`, realErrors.slice(0, 5).join('; '));
+      if (mode === 'normal') {
+        await client.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+        try {
+          const offSvg = await client.eval(`(async () => {
+            const r = await fetch('./assets/ui/story_4.svg');
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            const text = await r.text();
+            const img = await new Promise((resolve) => {
+              const el = new Image();
+              el.onload = () => resolve({ nw: el.naturalWidth, nh: el.naturalHeight });
+              el.onerror = () => resolve({ nw: 0, nh: 0 });
+              el.src = './assets/ui/story_4.svg';
+            });
+            return { status: r.status, ok: r.ok, ct, len: text.length, ...img };
+          })()`);
+          check(offSvg && offSvg.ok && offSvg.ct.includes('image/svg+xml') && offSvg.nw > 0 && offSvg.nh > 0, `${name}: offline SVG serves & renders`, JSON.stringify(offSvg));
+          const offRange = await client.eval(`(async () => {
+            const r = await fetch('./assets/sounds/music1.opus', { headers: { Range: 'bytes=0-63' } });
+            const buf = new Uint8Array(await r.arrayBuffer());
+            const head = String.fromCharCode(...buf.slice(0, 4));
+            return { status: r.status, cr: r.headers.get('content-range') || '', len: buf.byteLength, head };
+          })()`);
+          check(offRange && offRange.status === 206 && offRange.cr.startsWith('bytes 0-63/') && offRange.len === 64 && offRange.head === 'OggS', `${name}: offline Range 206 serves OggS slice`, JSON.stringify(offRange));
+        } finally {
+          await client.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+        }
+      }
       errors.length = 0;
+      const nonSwBeforeReload = hits.nonSw;
       await client.eval('window.__gateReload = 1; true').catch(() => {});
       await client.send('Page.reload', { ignoreCache: false }).catch(() => {});
       await waitFor(client, 'typeof window.__gateReload === "undefined" && Boolean(window.__jellygo && window.__jellygo.getSim())', 120000, 'reload');
       await sleep(5000);
-      check(hits.bundle === 1, `${name}: reload on warm cache does not re-download bundle`, `hits=${hits.bundle}`);
+      const reloadNonSw = hits.nonSw - nonSwBeforeReload;
+      check(
+        hits.bundles.core === 1 && hits.bundles.story === 1 && hits.bundles.tail === 1,
+        `${name}: reload on warm cache does not re-download any bundle`,
+        JSON.stringify(hits.bundles),
+      );
+      check(reloadNonSw === 0, `${name}: reload on warm cache makes zero non-SW HTTP requests`, `reloadNonSw=${reloadNonSw}`);
       const postErrors = errors.filter((e) => !/ERR_ABORTED/.test(e));
       check(postErrors.length === 0, `${name}: no failed requests/exceptions after warm reload`, postErrors.slice(0, 5).join('; '));
+    } else if (mode === 'partialTail404') {
+      check(
+        hits.bundles.core === 1 && hits.bundles.story === 1 && hits.bundles.tail === 1,
+        `${name}: core + story cached via bundle, tail attempted once`,
+        JSON.stringify(hits.bundles),
+      );
+      check(
+        hits.files >= 150 && hits.files < 240,
+        `${name}: per-file fallback fetched only tail subset without re-fetching core+story`,
+        `fileHits=${hits.files}`,
+      );
     } else {
-      check(hits.bundle === 1, `${name}: bundle attempted once`, `hits=${hits.bundle}`);
-      check(hits.files > 100, `${name}: per-file fallback fetched individual assets`, `fileHits=${hits.files}`);
+      check(totalBundleHits === 3, `${name}: all 3 corrupt bundles attempted once`, JSON.stringify(hits.bundles));
+      check(hits.files > 200, `${name}: per-file fallback fetched individual assets`, `fileHits=${hits.files}`);
       console.log(`  (${name}: network events during fallback: ${errors.length ? errors.slice(0, 5).join('; ') : 'none'})`);
     }
   } finally {
@@ -167,7 +289,14 @@ async function runScenario(name, mode) {
   }
 }
 
-for (const [name, mode] of [['normal', 'normal'], ['bundle404', '404'], ['bundleCorrupt', 'corrupt']]) {
+for (const [name, mode] of [
+  ['normal', 'normal'],
+  ['returning', 'returning'],
+  ['subpath', 'subpath'],
+  ['gzipEncoding', 'gzipEncoding'],
+  ['partialTail404', 'partialTail404'],
+  ['bundleCorrupt', 'corrupt'],
+]) {
   try { await runScenario(name, mode); }
   catch (e) { check(false, `${name}: scenario error`, String(e).slice(0, 400)); }
 }
