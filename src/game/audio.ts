@@ -550,6 +550,13 @@ export class SoundManager {
 
   public play(name: SfxName, volume = 0.65, playbackRate = 1, retryLeft = 1): void {
     if (!this.sfxEnabled || this.codecUnsupported || this.failedSfx.has(name)) return;
+    if (!this.ctx && !this.unlocked) {
+      this.droppedSuspended++;
+      if (retryLeft > 0) {
+        this.pendingPlays.set(name, { volume, playbackRate, expiresAt: Date.now() + PENDING_EXPIRY_MS });
+      }
+      return;
+    }
     const ctx = this.ensureAudioGraph();
     if (!ctx) return;
     if (this.isCtxPaused(ctx)) {

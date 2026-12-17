@@ -226,18 +226,26 @@ async function runScenario(name, mode) {
         await client.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
         try {
           const offSvg = await client.eval(`(async () => {
-            const r = await fetch('./assets/ui/story_4.svg');
+            const r = await fetch('./assets/ui/story_0.svg');
             const ct = (r.headers.get('content-type') || '').toLowerCase();
             const text = await r.text();
             const img = await new Promise((resolve) => {
               const el = new Image();
               el.onload = () => resolve({ nw: el.naturalWidth, nh: el.naturalHeight });
               el.onerror = () => resolve({ nw: 0, nh: 0 });
-              el.src = './assets/ui/story_4.svg';
+              el.src = './assets/ui/story_0.svg';
             });
-            return { status: r.status, ok: r.ok, ct, len: text.length, ...img };
+            const rw = await fetch('./assets/ui/story_4.webp');
+            const wct = (rw.headers.get('content-type') || '').toLowerCase();
+            const wimg = await new Promise((resolve) => {
+              const el = new Image();
+              el.onload = () => resolve({ nw: el.naturalWidth, nh: el.naturalHeight });
+              el.onerror = () => resolve({ nw: 0, nh: 0 });
+              el.src = './assets/ui/story_4.webp';
+            });
+            return { status: r.status, ok: r.ok, ct, len: text.length, ...img, wOk: rw.ok, wct, wnw: wimg.nw, wnh: wimg.nh };
           })()`);
-          check(offSvg && offSvg.ok && offSvg.ct.includes('image/svg+xml') && offSvg.nw > 0 && offSvg.nh > 0, `${name}: offline SVG serves & renders`, JSON.stringify(offSvg));
+          check(offSvg && offSvg.ok && offSvg.ct.includes('image/svg+xml') && offSvg.nw > 0 && offSvg.nh > 0 && offSvg.wOk && offSvg.wct.includes('image/webp') && offSvg.wnw > 0, `${name}: offline SVG & WebP story serve & render`, JSON.stringify(offSvg));
           const offRange = await client.eval(`(async () => {
             const r = await fetch('./assets/sounds/music1.opus', { headers: { Range: 'bytes=0-63' } });
             const buf = new Uint8Array(await r.arrayBuffer());

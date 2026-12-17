@@ -5,6 +5,17 @@ const BUNDLES = __BUNDLES__;
 const ASSET_SIZES = __ASSET_SIZES__;
 const BUNDLE_PATHS = Object.values(BUNDLES).map((b) => b.url.replace(/^\.\//, ''));
 
+let cacheOpenPromise = null;
+function getCache() {
+  if (!cacheOpenPromise) {
+    cacheOpenPromise = caches.open(CACHE_NAME).catch((err) => {
+      cacheOpenPromise = null;
+      throw err;
+    });
+  }
+  return cacheOpenPromise;
+}
+
 const SCOPE_PATH = new URL('./', self.location.href).pathname.replace(/\/+$/, '') || '/';
 
 const MIME_TYPES = {
@@ -105,7 +116,7 @@ async function sliceRangeResponse(cachedRes, rangeHeader, pathname) {
 
 async function precacheBestEffort(urls) {
   try {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await getCache();
     for (const url of urls) {
       try {
         const res = await fetch(url);
@@ -237,7 +248,7 @@ async function queueCachePut(cache, pending, url, blob, concurrency, onFailure) 
 
 async function warmAssetList(urls) {
   if (!Array.isArray(urls) || urls.length === 0) return 0;
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await getCache();
   let failures = 0;
   let idx = 0;
   const concurrency = 4;
@@ -455,7 +466,7 @@ function isValidBundlePart(rel, parts) {
 async function warmBundleTier(tierName) {
   const tier = BUNDLES[tierName];
   if (!tier) return { ok: false, failures: 1, tier: tierName };
-  const cache = await caches.open(CACHE_NAME);
+  const cache = await getCache();
   if ((await missingAssets(cache, tier.assets)).length === 0) {
     if ((await missingShellAssets(cache)).length === 0) await deleteOldCaches();
     return { ok: true, failures: 0, mode: 'cache', tier: tierName, entries: 0 };
@@ -542,7 +553,7 @@ self.addEventListener('message', (event) => {
           const list = data.type === 'WARM_BOOT' ? BOOT_ASSETS : (tierName ? BUNDLES[tierName].assets : SHELL_ASSETS);
           const failures = await warmAssetList(list);
           if (data.type === 'WARM_SHELL' && failures === 0) {
-            const cache = await caches.open(CACHE_NAME);
+            const cache = await getCache();
             if ((await missingShellAssets(cache)).length === 0) await deleteOldCaches();
           }
           result = { ok: failures === 0, failures, mode: 'files', tier: tierName ?? undefined };
@@ -569,7 +580,7 @@ self.addEventListener('fetch', (event) => {
   const rangeHeader = req.headers.get('range');
   event.respondWith(
     (async () => {
-      const cache = await caches.open(CACHE_NAME);
+      const cache = await getCache();
       const matchOpts = req.mode === 'navigate' ? { ignoreSearch: true, ignoreVary: true } : { ignoreVary: true };
       const cached = await cache.match(req, matchOpts);
       let hadCorruptHit = false;

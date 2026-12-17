@@ -4,6 +4,8 @@ import type { AimPreviewState, WorldRenderer } from '../render/worldRenderer';
 
 export type InputMode = 'mouse' | 'touch';
 
+const EMPTY_CAPTURED_IDS: ReadonlySet<string> = new Set();
+
 export interface InputCallbacks {
   onSelectionChanged: (
     selectedIds: string[],
@@ -186,10 +188,20 @@ export class InputController {
   }
 
   public pruneStaleSelection(events: SimEvent[] = []): void {
-    if (!this.sim) return;
-    const capturedIds = new Set(
-      events.filter((e) => e.type === 'captured' && e.buildingId).map((e) => e.buildingId!),
-    );
+    if (
+      !this.sim ||
+      (this.selectedIds.length === 0 && !this.radialTargetId && !this.peekTargetId && this.chainIds.length === 0)
+    ) {
+      return;
+    }
+    let capturedIds: Set<string> | null = null;
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if (e.type === 'captured' && e.buildingId) {
+        capturedIds ??= new Set();
+        capturedIds.add(e.buildingId);
+      }
+    }
     const next = pruneSelectionState(
       {
         selectedIds: this.selectedIds,
@@ -199,7 +211,7 @@ export class InputController {
       },
       this.sim.buildingMap,
       (b) => !this.cheatSelection && this.sim.isBusy(b),
-      capturedIds,
+      capturedIds ?? EMPTY_CAPTURED_IDS,
     );
     const selectionChanged =
       next.selectedIds.length !== this.selectedIds.length ||
@@ -245,6 +257,10 @@ export class InputController {
     const producers = blue.filter((b) => b.type === 'house' || b.type === 'barracks');
     const chosen = producers.length > 0 ? producers : blue;
     return chosen.map((b) => b.id);
+  }
+
+  public getHoveredTarget(): BuildingEntity | null {
+    return this.hoveredBuilding;
   }
 
   public getPreviewState(): AimPreviewState {

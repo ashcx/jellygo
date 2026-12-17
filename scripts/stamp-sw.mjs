@@ -70,13 +70,12 @@ const bootSet = new Set([
           'assets/atlas/core-atlas.json',
           'assets/atlas/core-atlas-0.webp',
           'assets/backgrounds/bg_559.webp',
-          'assets/backgrounds/bg_1389.webp',
         ].includes(r),
     )
     .map((r) => `./${r}`),
 ]);
 
-const bootRelSet = new Set([...bootSet].filter((u) => u !== './' && u !== './manifest.webmanifest').map((u) => u.slice(2)));
+const bootRelSet = new Set([...bootSet].filter((u) => u !== './').map((u) => u.slice(2)));
 
 // Offline-complete: shell warm covers every shipped base file (fallback path).
 const shellSet = new Set([...bootSet, ...rels.map((r) => `./${r}`)]);
@@ -97,15 +96,16 @@ try {
 
 // Three disjoint bundle tiers after boot:
 //   core  (~410 KB): UI chrome, sprites, all 41 SFX, menu music, L1 tutorial & preview
-//   story (~1.2 MB): 6 story SVG cards + story_music.opus (prioritized for !storySeen)
+//   story (~820 KB): story cards + story bg + story_music.opus (prioritized for !storySeen)
 //   tail  (~5.2 MB): remaining levels, backgrounds, hats, achievements, music1-3, endings
 const STORY_RELS = new Set([
   'assets/ui/story_0.svg',
-  'assets/ui/story_1.svg',
-  'assets/ui/story_2.svg',
-  'assets/ui/story_3.svg',
-  'assets/ui/story_4.svg',
-  'assets/ui/story_after.svg',
+  'assets/ui/story_1.webp',
+  'assets/ui/story_2.webp',
+  'assets/ui/story_3.webp',
+  'assets/ui/story_4.webp',
+  'assets/ui/story_after.webp',
+  'assets/backgrounds/bg_1389.webp',
   'assets/sounds/story_music.opus',
 ]);
 const CORE_EXTRA_RELS = new Set([

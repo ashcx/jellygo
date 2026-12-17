@@ -2,6 +2,12 @@ import { buildingStrength, dist2D } from './pathfinding';
 import { AI_START_DELAY, DECAY_RATE, GameSimulation } from './simulation';
 import type { BotType, BuildingEntity, BuildingType, FactionColor, Rng, UnitEntity, WeaponType } from './types';
 
+function aiFactionBit(c: FactionColor): number {
+  return c === 'red' ? 1 : c === 'green' ? 2 : c === 'black' ? 4 : c === 'orange' ? 8 : c === 'blue' ? 16 : 0;
+}
+
+const ZERO_ATTRITION = { other: 0, tgt: 0 };
+
 type VoronoiProvider = (color: FactionColor) => BuildingEntity[];
 
 function voronoiPartition(buildings: BuildingEntity[]): Map<FactionColor, BuildingEntity[]> {
@@ -45,6 +51,7 @@ abstract class BaseBot {
   private cachedSumsTime = -1;
   private cachedSumsBalanceVer = -1;
   private cachedSums: Record<FactionColor, number> | null = null;
+  private readonly incomingScratch: UnitEntity[] = [];
 
   constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random, voronoi?: VoronoiProvider) {
     this.sim = sim;
@@ -217,23 +224,33 @@ abstract class BaseBot {
   }
 
   protected predictedNetAfterEta(b: BuildingEntity): IncomingPrediction {
-    const etaOf = (u: (typeof this.sim.units)[number]): number => (u.distanceRemaining * 0.8) / Math.max(1, u.speed);
-    const incoming = this.sim.units
-      .filter((u) => u.targetId === b.id && u.phase !== 'dead')
-      .sort((a, c) => a.distanceRemaining - c.distanceRemaining);
+    const incoming = this.incomingScratch;
+    incoming.length = 0;
+    for (let i = 0; i < this.sim.units.length; i++) {
+      const u = this.sim.units[i];
+      if (u.targetId === b.id && u.phase !== 'dead') {
+        incoming.push(u);
+      }
+    }
 
     if (incoming.length === 0) {
       return { color: b.owner, n: b.n, attackStart: 0 };
     }
+    if (incoming.length > 1) {
+      incoming.sort((a, c) => a.distanceRemaining - c.distanceRemaining);
+    }
 
     let n = b.n;
     let owner = b.owner;
-    for (const u of incoming) {
-      n += this.productionDelta(b, etaOf(u));
+    const def = this.sim.getEffectiveDefense(b);
+    for (let i = 0; i < incoming.length; i++) {
+      const u = incoming[i];
+      const eta = (u.distanceRemaining * 0.8) / Math.max(1, u.speed);
+      n += this.productionDelta(b, eta);
       if (owner === u.owner) {
         n += u.n;
       } else {
-        const eff = Math.floor(u.n / this.sim.getEffectiveDefense(b));
+        const eff = Math.floor(u.n / def);
         if (eff > n) {
           owner = u.owner;
         }
@@ -241,7 +258,9 @@ abstract class BaseBot {
       }
     }
 
-    return { color: owner, n, attackStart: etaOf(incoming[0]) };
+    const attackStart = (incoming[0].distanceRemaining * 0.8) / Math.max(1, incoming[0].speed);
+    incoming.length = 0;
+    return { color: owner, n, attackStart };
   }
 
   protected troopsNeededToCapture(target: BuildingEntity): number {
@@ -1824,16 +1843,21 @@ class HybridBot extends BaseBot {
     let etaMax = 0;
     let fold = null;
     let losses = new Map<string, number>();
+    const waves: Array<{ eta: number; raw: number; fortLoss: number }> = [];
     for (const c of cands) {
       selected.push(c);
       // Sync anchor excludes slow fort/boss sources so clustering targets barracks ETAs.
       if (c.src.type === 'barracks' || c.src.type === 'lab') etaMax = Math.max(etaMax, c.eta);
       else if (etaMax === 0) etaMax = Math.max(etaMax, c.eta);
       for (const s of selected) s.delay = Math.max(0, Math.min(maxDelay, sync * (etaMax - s.eta)));
-      losses = forts.length > 0
-        ? this.snipeUnionFortLosses(selected, target, forts, candWindows)
-        : new Map(selected.map((i) => [i.src.id, 0]));
-      const waves = selected.map((s) => ({ eta: s.eta + s.delay, raw: s.raw, fortLoss: losses.get(s.src.id) ?? 0 }));
+      if (forts.length > 0) {
+        losses = this.snipeUnionFortLosses(selected, target, forts, candWindows);
+      }
+      waves.length = 0;
+      for (let i = 0; i < selected.length; i++) {
+        const s = selected[i];
+        waves.push({ eta: s.eta + s.delay, raw: s.raw, fortLoss: forts.length > 0 ? (losses.get(s.src.id) ?? 0) : 0 });
+      }
       fold = this.snipeFoldAttack(target, waves, { cadence });
       if (fold.flip && fold.margin >= marginNeeded) break;
     }
@@ -1946,31 +1970,46 @@ class HybridBot extends BaseBot {
     const P = this.P;
     const own = this.ownBuildings();
     let budget = Math.max(10, this.snipeOwnSendable() * P.defenseBudgetFrac);
-    const valued = own
-      .filter((b) => b.id !== this.boss()?.id)
-      .sort((a, b) => {
-        const rank = (x: BuildingEntity) => (x.type === 'barracks' ? 0 : x.type === 'lab' ? 1 : x.type === 'fort' ? 2 : 3);
-        return rank(a) - rank(b) || this.sim.getEffectiveProduction(b) - this.sim.getEffectiveProduction(a);
-      });
+    const bossId = this.boss()?.id;
     const now = this.sim.elapsedTime;
+    const valued: BuildingEntity[] = [];
+    for (let i = 0; i < own.length; i++) {
+      const b = own[i];
+      if (b.id === bossId || b.infected) continue;
+      if (now - (this.lastDefenseAt.get(b.id) ?? -99) < 4) continue;
+      valued.push(b);
+    }
+    if (valued.length > 1) {
+      const rank = (x: BuildingEntity) => (x.type === 'barracks' ? 0 : x.type === 'lab' ? 1 : x.type === 'fort' ? 2 : 3);
+      valued.sort((a, b) => rank(a) - rank(b) || this.sim.getEffectiveProduction(b) - this.sim.getEffectiveProduction(a));
+    }
+    const cands: Array<{ s: BuildingEntity; eta: number; avail: number }> = [];
     for (const b of valued) {
       if (budget <= 0) break;
-      if (b.infected) continue;
-      if (now - (this.lastDefenseAt.get(b.id) ?? -99) < 4) continue;
       const pred = this.snipePredictedNetAfterEta(b);
       if (pred.color === this.color || pred.color === 'neutral') continue;
       // Troops needed for a reinforcement arriving just before the decisive
       // enemy wave to keep the building ours: roughly pred.n*def + margin.
       const deficit = Math.ceil(pred.n * this.sim.getEffectiveDefense(b)) + 3;
       if (deficit <= 0) continue;
-      const cands = own
-        .filter((s) => s.id !== b.id && !this.sim.isBusy(s) && s.type !== 'boss' && !(s.type === 'lab' && s.labState !== 'idle'))
-        .filter((s) => this.snipeSafeSourceStrength(s) > (s.infected ? 0 : P.keepAbs))
-        .map((s) => ({ s, eta: this.snipeEta(s, b), avail: s.n - (s.infected ? 0 : P.keepAbs) }))
-        .filter((c) => c.avail >= 5 && c.eta <= pred.attackStart + 2.5) // must arrive before the fight
-        .sort((x, y) => x.eta - y.eta);
-      if (!cands.length) continue;
-      if (deficit > cands.reduce((acc, c) => acc + c.avail, 0) * 1.1) continue; // unsavable: don't feed the grinder
+      cands.length = 0;
+      let totalAvail = 0;
+      const maxEta = pred.attackStart + 2.5;
+      for (let i = 0; i < own.length; i++) {
+        const s = own[i];
+        if (s.id === b.id || this.sim.isBusy(s) || s.type === 'boss' || (s.type === 'lab' && s.labState !== 'idle')) {
+          continue;
+        }
+        const avail = s.n - (s.infected ? 0 : P.keepAbs);
+        if (avail < 5) continue;
+        const eta = this.snipeEta(s, b);
+        if (eta > maxEta) continue;
+        if (this.snipeSafeSourceStrength(s) <= (s.infected ? 0 : P.keepAbs)) continue;
+        cands.push({ s, eta, avail });
+        totalAvail += avail;
+      }
+      if (!cands.length || deficit > totalAvail * 1.1) continue; // unsavable: don't feed the grinder
+      if (cands.length > 1) cands.sort((x, y) => x.eta - y.eta);
       let sentHere = 0;
       for (const c of cands) {
         if (sentHere >= deficit || budget <= 0) break;
@@ -2251,9 +2290,9 @@ class HybridBot extends BaseBot {
   // staticPair: when travelling building->building use cached chords.
 
   private swarmAttrition(owner: FactionColor, x1: number, y1: number, target: BuildingEntity, speed: number, srcId /*nullable*/: any): { other: number; tgt: number } {
-    let other = 0, tgt = 0;
     const scale = this.p.fortAttrScale;
-    if (scale <= 0) return { other, tgt };
+    if (scale <= 0) return ZERO_ATTRITION;
+    let other = 0, tgt = 0;
     for (const f of this.sim.buildings) {
       if (f.type !== 'fort' || f.firerate <= 0 || f.frozen) continue;
       if (f.owner === owner) continue;
@@ -2572,7 +2611,7 @@ class HybridBot extends BaseBot {
 
     const st = this.swarmNewState(target);
     const flips = [];
-    const planned = [];
+    const planned: Array<{ src: BuildingEntity; amount: number; eta: number }> = [];
     let eidx = 0;
     const advanceExistingTo = (toT: number) => {
       while (eidx < existing.length && existing[eidx].eta <= toT) {
@@ -2617,26 +2656,34 @@ class HybridBot extends BaseBot {
     }
     // finish existing traffic (only up to the last relevant arrival; advancing
     // to +inf would wrongly fill producers to capacity in the model)
-    const tEnd = Math.max(0, ...existing.map((p) => p.eta), ...planned.map((p) => p.eta));
+    let tEnd = 0;
+    for (let i = 0; i < existing.length; i++) if (existing[i].eta > tEnd) tEnd = existing[i].eta;
+    for (let i = 0; i < planned.length; i++) if (planned[i].eta > tEnd) tEnd = planned[i].eta;
     advanceExistingTo(tEnd);
-    const feasible = st.owner === this.color && flips.some((f) => f.to === this.color);
+    let lastFlip: SwarmFlip | null = null;
+    for (let i = 0; i < flips.length; i++) {
+      if (flips[i].to === this.color) lastFlip = flips[i];
+    }
+    const feasible = st.owner === this.color && lastFlip !== null;
     let flipEta = 0, spread = 0, troopsSent = 0;
     if (feasible) {
-      // last flip to us after which ownership stayed ours
-      let lastFlip = null;
-      for (const f of flips) if (f.to === this.color) lastFlip = f;
-      flipEta = lastFlip ? lastFlip.eta : 0;
-      const contributing = planned.filter((pl) => pl.eta <= flipEta + 1e-9);
-      troopsSent = contributing.reduce((s, pl) => s + pl.amount, 0);
-      if (contributing.length > 0) {
-        const etas = contributing.map((pl) => pl.eta);
-        spread = Math.max(...etas) - Math.min(...etas);
+      flipEta = lastFlip!.eta;
+      let writeIdx = 0;
+      let minEta = Infinity;
+      let maxEta = -Infinity;
+      for (let i = 0; i < planned.length; i++) {
+        const pl = planned[i];
+        if (pl.eta <= flipEta + 1e-9) {
+          planned[writeIdx++] = pl;
+          troopsSent += pl.amount;
+          if (pl.eta < minEta) minEta = pl.eta;
+          if (pl.eta > maxEta) maxEta = pl.eta;
+        }
       }
-      // trim planned to contributing (packets after flip, if any, are dropped)
-      planned.length = 0;
-      planned.push(...contributing);
+      planned.length = writeIdx;
+      if (writeIdx > 0) spread = maxEta - minEta;
     } else {
-      troopsSent = planned.reduce((s, pl) => s + pl.amount, 0);
+      for (let i = 0; i < planned.length; i++) troopsSent += planned[i].amount;
     }
     // raw troops an all-in wave would need (for assembly-hold decisions)
     const needFull = feasible ? troopsSent : troopsSent + Math.ceil(Math.max(0, st.n) * def) + 10;
@@ -3027,6 +3074,9 @@ class HybridBot extends BaseBot {
       this.observeTimer = 0;
       this.snipeObserveBossSends();
       this.sampleBoss();
+      if (this.engine === 'observe' && this.sim.elapsedTime > this.P.startDelay && this.sim.elapsedTime < this.P.classifyAt) {
+        this.maybeEarlyHoard(this.sim.elapsedTime);
+      }
     }
     if (this.sim.elapsedTime <= this.P.startDelay) { this.snipeTimer += dt; return; }
     const now = this.sim.elapsedTime;
@@ -3040,8 +3090,7 @@ class HybridBot extends BaseBot {
       if (now >= this.P.classifyAt) {
         this.commitAtClassification(now);
       } else {
-        this.maybeEarlyHoard(now);
-        if (this.engine === 'observe') this.maybeEarlyStrike(now);
+        this.maybeEarlyStrike(now);
       }
     }
     if (this.engine === 'observe') {
@@ -3120,24 +3169,22 @@ export class AIManager {
       return;
     }
     let aliveMask = 0;
-    const colorBit = (c: FactionColor): number =>
-      c === 'red' ? 1 : c === 'green' ? 2 : c === 'black' ? 4 : c === 'orange' ? 8 : c === 'blue' ? 16 : 0;
     let neededMask = 0;
-    for (const bot of this.bots) neededMask |= colorBit(bot.color);
+    for (const bot of this.bots) neededMask |= aiFactionBit(bot.color);
     for (const b of this.sim.buildings) {
-      aliveMask |= colorBit(b.owner);
+      aliveMask |= aiFactionBit(b.owner);
     }
     if ((aliveMask & neededMask) !== neededMask) {
       for (const u of this.sim.units) {
         if (u.n > 0) {
-          aliveMask |= colorBit(u.owner);
+          aliveMask |= aiFactionBit(u.owner);
           if ((aliveMask & neededMask) === neededMask) break;
         }
       }
     }
     for (let i = this.bots.length - 1; i >= 0; i--) {
       const bot = this.bots[i];
-      if ((aliveMask & colorBit(bot.color)) === 0) {
+      if ((aliveMask & aiFactionBit(bot.color)) === 0) {
         this.bots.splice(i, 1);
         continue;
       }

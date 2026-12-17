@@ -1,5 +1,5 @@
 export const DEFAULT_IMG_TIMEOUT_MS = 6000;
-const MAX_DECODED_IMAGES = 64;
+const MAX_DECODED_IMAGES = 128;
 
 const decodedImages = new Map<string, HTMLImageElement>();
 const pinnedKeys = new Set<string>();
