@@ -69,6 +69,7 @@ export class InputController {
   private tutorialLockActive = false;
   private tutorialLockId: string | null = null;
   private tutorialLockTrigger: string | null = null;
+  private cheatSelection = false;
 
   private activePointerId: number | null = null;
   private dragKind: 'none' | 'chain' | 'marquee' = 'none';
@@ -117,6 +118,11 @@ export class InputController {
 
   public getTutorialLock(): { active: boolean; buildingId: string | null; trigger: string | null } {
     return { active: this.tutorialLockActive, buildingId: this.tutorialLockId, trigger: this.tutorialLockTrigger };
+  }
+
+  /** Dev cheat: keep busy blue buildings selectable. Off by default; normal rules otherwise. */
+  public setCheatSelectionAllowed(on: boolean): void {
+    this.cheatSelection = on;
   }
 
   public getHoveredBuilding(): BuildingEntity | null {
@@ -192,7 +198,7 @@ export class InputController {
         chainIds: this.chainIds,
       },
       this.sim.buildingMap,
-      (b) => this.sim.isBusy(b),
+      (b) => !this.cheatSelection && this.sim.isBusy(b),
       capturedIds,
     );
     const selectionChanged =
@@ -303,7 +309,7 @@ export class InputController {
     const hits: Array<{ id: string; t: number }> = [];
 
     for (const b of this.sim.buildings) {
-      if (b.owner !== 'blue' || b.busyTimer > 0 || this.chainIds.includes(b.id)) continue;
+      if (b.owner !== 'blue' || (!this.cheatSelection && b.busyTimer > 0) || this.chainIds.includes(b.id)) continue;
       if (!this.tutorialAllows(b)) continue;
       const isProducer = b.type === 'house' || b.type === 'barracks' || b.type === 'boss';
       if (!isProducer) continue;
@@ -355,7 +361,7 @@ export class InputController {
       this.peekTargetId = null;
       if (this.selectedIds.includes(hit.id)) {
         this.selectedIds = this.selectedIds.filter((id) => id !== hit.id);
-      } else if (!this.sim.isBusy(hit)) {
+      } else if (this.cheatSelection || !this.sim.isBusy(hit)) {
         this.selectedIds = [...this.selectedIds, hit.id];
       }
       this.dragKind = 'none';
@@ -451,7 +457,7 @@ export class InputController {
         if (!this.chainStartedOnNonProducer) {
           this.collectChainAlongSegment(this.prevPointerWorld ?? pt, pt);
         }
-        if (hit && hit.owner === 'blue' && !(hit.busyTimer > 0) && !this.chainIds.includes(hit.id)) {
+        if (hit && hit.owner === 'blue' && (this.cheatSelection || !(hit.busyTimer > 0)) && !this.chainIds.includes(hit.id)) {
           const isProducer = hit.type === 'house' || hit.type === 'barracks' || hit.type === 'boss';
           if (isProducer && !this.chainStartedOnNonProducer && this.tutorialAllows(hit)) {
             this.chainIds.push(hit.id);
@@ -577,7 +583,13 @@ export class InputController {
     const y1 = Math.max(this.dragStartWorld.y, endPt.y);
 
     const inside = this.sim.buildings.filter(
-      (b) => b.owner === 'blue' && !this.sim.isBusy(b) && b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1,
+      (b) =>
+        b.owner === 'blue' &&
+        (this.cheatSelection || !this.sim.isBusy(b)) &&
+        b.x >= x0 &&
+        b.x <= x1 &&
+        b.y >= y0 &&
+        b.y <= y1,
     );
     this.selectedIds = inside.map((b) => b.id);
     this.radialTargetId = inside.length === 1 ? inside[0].id : null;

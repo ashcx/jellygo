@@ -44,6 +44,7 @@ export const BUSY_UPGRADE_SECONDS = 20 / 35;
 export const BUSY_TRANSFORM_SECONDS = 20 / 35;
 export const BUSY_CAPTURE_SECONDS = 18 / 35;
 export const BUSY_CAPTURE_BOSS_SECONDS = 25 / 35;
+export const LAB_IDLE_CHARGE_DURATION = 15;
 
 const BUILDING_HALF_WIDTHS: Record<BuildingType, number[]> = {
   house: [26.25],
@@ -222,7 +223,7 @@ export class GameSimulation {
         labWeapon: null,
         labWeaponCost: Number.MAX_SAFE_INTEGER,
         labChargeElapsed: 0,
-        labChargeDuration: 15,
+        labChargeDuration: LAB_IDLE_CHARGE_DURATION,
         busyTimer: 0,
         jiggleAmp: 0,
         jigglePhase: this.rng() * Math.PI * 2,
@@ -405,6 +406,36 @@ export class GameSimulation {
       else if (targetType === 'fort') this.bump('created_forts', 1);
       else this.bump('created_labs', 1);
     }
+    this.events.push({ type: 'transform', x: b.x, y: b.y, owner: b.owner, buildingId: b.id });
+    return true;
+  }
+
+  /**
+   * Dev-only cheat: instantly convert a blue-owned building to `targetType` at that type's
+   * final config level for free. Never touches stats, lifetime, achievements, or score.
+   */
+  public devTransformBuilding(b: BuildingEntity, targetType: BuildingType): boolean {
+    if (b.owner !== 'blue') return false;
+    const configs = this.buildingsConfig[targetType];
+    if (!configs || configs.length === 0) return false;
+    const cfg = configs.reduce((best, cur) => (cur.level > best.level ? cur : best), configs[0]);
+
+    b.type = targetType;
+    b.level = cfg.level;
+    this.applyConfig(b, cfg);
+
+    b.frozen = false;
+    b.infected = false;
+    b.shootCooldown = 0;
+    b.prodCarryTime = 0;
+    b.busyTimer = 0;
+    b.wasUpgradable = false;
+    b.labState = 'idle';
+    b.labWeapon = null;
+    b.labWeaponCost = Number.MAX_SAFE_INTEGER;
+    b.labChargeElapsed = 0;
+    b.labChargeDuration = LAB_IDLE_CHARGE_DURATION;
+
     this.events.push({ type: 'transform', x: b.x, y: b.y, owner: b.owner, buildingId: b.id });
     return true;
   }
