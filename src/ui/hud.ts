@@ -111,11 +111,11 @@ const VICTORY_BEAT_MS = 700;
 const STORY_ART_DEADLINE_MS = DEFAULT_IMG_TIMEOUT_MS * 2;
 
 const DEV_CONVERT_TYPES = [
-  { type: 'house', label: 'House', icon: 'icon_house', bulk: false },
-  { type: 'barracks', label: 'Barracks', icon: 'icon_barracks', bulk: false },
-  { type: 'fort', label: 'Fort', icon: 'icon_fort', bulk: true },
-  { type: 'lab', label: 'Lab', icon: 'icon_lab', bulk: true },
-  { type: 'boss', label: 'Giant', icon: 'icon_boss', bulk: true },
+  { type: 'house', label: 'House', icon: 'icon_house.svg', bulk: false },
+  { type: 'barracks', label: 'Barracks', icon: 'icon_barracks.svg', bulk: false },
+  { type: 'fort', label: 'Fort', icon: 'icon_fort.svg', bulk: true },
+  { type: 'lab', label: 'Lab', icon: 'icon_lab.svg', bulk: true },
+  { type: 'boss', label: 'Giant', icon: 'icon_boss.png', bulk: true },
 ] as const satisfies ReadonlyArray<{
   type: BuildingType;
   label: string;
@@ -552,7 +552,7 @@ export class HudController {
       <div class="jg-right-thumb">
         ${devOn ? `<div class="jg-dev-bulk hidden" role="group" aria-label="Convert all player buildings">${DEV_BULK_TYPES.map(
           (t) =>
-            `<button type="button" class="jg-dev-bulk-btn" data-dev-bulk-type="${t.type}" aria-label="Convert all player buildings to ${t.label}"><img src="./assets/sprites/${t.icon}.svg" alt="" /><span>${t.label}</span></button>`,
+            `<button type="button" class="jg-dev-bulk-btn" data-dev-bulk-type="${t.type}" aria-label="Convert all player buildings to ${t.label}"><img src="./assets/sprites/${t.icon}" alt="" /><span>${t.label}</span></button>`,
         ).join('')}</div>` : ''}
         <button
           class="jg-thumb-circle jg-upgrade-all-btn"
@@ -588,7 +588,7 @@ export class HudController {
       <div class="jg-radial-layer"></div>
       ${devOn ? `<div class="jg-dev-convert hidden" role="group" aria-label="Change selected building">${DEV_CONVERT_TYPES.map(
         (t) =>
-          `<button type="button" class="jg-dev-convert-btn" data-convert-type="${t.type}" aria-label="Change to ${t.label}" title="${t.label}" aria-pressed="false"><img src="./assets/sprites/${t.icon}.svg" alt="" /></button>`,
+          `<button type="button" class="jg-dev-convert-btn" data-convert-type="${t.type}" aria-label="Change to ${t.label}" title="${t.label}" aria-pressed="false"><img src="./assets/sprites/${t.icon}" alt="" /></button>`,
       ).join('')}</div>` : ''}
       <div class="jg-tooltip hidden">
         <div class="jg-info-card">
