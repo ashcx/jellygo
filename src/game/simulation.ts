@@ -17,6 +17,8 @@ import type {
 } from './types';
 import { PathFinder, buildingStrength, dist2D } from './pathfinding';
 
+export type DevBulkBuildingType = Extract<BuildingType, 'fort' | 'lab' | 'boss'>;
+
 export const MAX_BUBBLE_JELLIES = 999;
 export const SPLIT_WAVE_STAGGER = 0.78;
 
@@ -477,6 +479,15 @@ export class GameSimulation {
 
     this.events.push({ type: 'transform', x: b.x, y: b.y, owner: b.owner, buildingId: b.id });
     return true;
+  }
+
+  public devTransformBlueBuildings(targetType: DevBulkBuildingType): number {
+    let converted = 0;
+    for (const b of this.buildings) {
+      if (b.owner !== 'blue' || b.type === targetType) continue;
+      if (this.devTransformBuilding(b, targetType)) converted++;
+    }
+    return converted;
   }
 
   public startLabWeapon(b: BuildingEntity, weapon: WeaponType): boolean {
