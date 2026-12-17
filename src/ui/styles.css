@@ -2134,31 +2134,6 @@ html.jg-portrait .jg-ach-close {
   gap: 6px;
 }
 
-.jg-dev-bulk-btn {
-  display: flex;
-  width: 64px;
-  height: 64px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px;
-  border: 1.5px solid rgba(255,255,255,.65);
-  border-radius: 12px;
-  background: rgba(20,10,48,.86);
-  color: #fff;
-  font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-  cursor: pointer;
-  pointer-events: auto;
-  touch-action: manipulation;
-}
-
-.jg-dev-bulk-btn img {
-  width: 32px;
-  height: 32px;
-  object-fit: contain;
-}
-
 .jg-top-left.jg-top-left-dev {
   flex-direction: column;
   align-items: flex-start;

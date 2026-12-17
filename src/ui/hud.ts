@@ -552,7 +552,7 @@ export class HudController {
       <div class="jg-right-thumb">
         ${devOn ? `<div class="jg-dev-bulk hidden" role="group" aria-label="Convert all player buildings">${DEV_BULK_TYPES.map(
           (t) =>
-            `<button type="button" class="jg-dev-bulk-btn" data-dev-bulk-type="${t.type}" aria-label="Convert all player buildings to ${t.label}"><img src="./assets/sprites/${t.icon}" alt="" /><span>${t.label}</span></button>`,
+            `<button type="button" class="jg-thumb-circle jg-dev-bulk-btn ready" data-dev-bulk-type="${t.type}" aria-label="Convert all player buildings to ${t.label}"><img class="jg-upgrade-all-icon" src="./assets/sprites/${t.icon}" alt="" /><span class="jg-thumb-label jg-upgrade-all-label">${t.label}</span></button>`,
         ).join('')}</div>` : ''}
         <button
           class="jg-thumb-circle jg-upgrade-all-btn"
