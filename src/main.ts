@@ -1,3 +1,4 @@
+import { DevModeController } from './dev/devMode';
 import { SoundManager } from './game/audio';
 import { SaveStore } from './game/save';
 import { ensureElementImagesReady, preloadImages } from './ui/assetPreloader';
@@ -147,7 +148,8 @@ async function boot(): Promise<void> {
   }
   const hasDeepLink = isPreviewMode || Boolean(initialParam && LEVEL_PARAM_RE.test(initialParam));
 
-  const save = new SaveStore();
+  const dev = new DevModeController(window.location.search);
+  const save = new SaveStore({ isUnlockAll: () => dev.unlockAll });
   const audio = new SoundManager({
     sfxEnabled: save.state.sfx,
     musicEnabled: save.state.music,
@@ -176,6 +178,7 @@ async function boot(): Promise<void> {
     await startGameplayRuntime({
       mount,
       viewport,
+      dev,
       save,
       audio,
       bootEl,
@@ -323,6 +326,7 @@ async function boot(): Promise<void> {
   await startGameplayRuntime({
     mount,
     viewport,
+    dev,
     save,
     audio,
     bootEl,

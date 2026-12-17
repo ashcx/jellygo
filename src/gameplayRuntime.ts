@@ -1,3 +1,4 @@
+import type { DevFlag, DevModeController } from './dev/devMode';
 import { Container, Ticker, UPDATE_PRIORITY, WebGLRenderer } from 'pixi.js';
 import buildingsRaw from './data/buildings.json';
 import levelsRaw from './data/levels.json';
@@ -6,7 +7,15 @@ import type { SoundManager } from './game/audio';
 import { achievementById, evaluateUnlocks } from './game/achievements';
 import { sanitizeQuality, type SaveStore } from './game/save';
 import { GameSimulation } from './game/simulation';
-import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, QualityLevel, WeaponType } from './game/types';
+import type {
+  BuildingEntity,
+  BuildingsConfigMap,
+  BuildingType,
+  LevelData,
+  LevelStats,
+  QualityLevel,
+  WeaponType,
+} from './game/types';
 import { AssetRegistry } from './render/textures';
 import { WorldRenderer } from './render/worldRenderer';
 import { HudController } from './ui/hud';
@@ -17,6 +26,7 @@ import type { ViewportNormalizer } from './ui/viewport';
 export interface GameplayRuntimeContext {
   mount: HTMLElement;
   viewport: ViewportNormalizer;
+  dev: DevModeController;
   save: SaveStore;
   audio: SoundManager;
   bootEl: HTMLElement | null;
@@ -49,6 +59,7 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
   const {
     mount,
     viewport,
+    dev,
     save,
     audio,
     bootEl,
@@ -269,6 +280,8 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
     onStoryAdvance: () => advanceStory(),
   });
 
+  input.setCheatSelectionAllowed(dev.enabled && dev.cheat);
+
   // Remove pre-runtime Title shell listeners right before wiring HudController so no click fires twice.
   shellAbort?.abort();
 
@@ -363,6 +376,9 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
         }
         void hud.preloadTutorialAssetsForLevel(lid).catch(() => {});
       },
+      getDevState: () => dev.getState(),
+      onDevFlagToggle: (flag) => dev.toggleFlag(flag),
+      onDevConvertBuilding: (b, target) => handleDevConvert(b, target),
     },
     adoptedRoot,
   );
@@ -375,6 +391,28 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
   hud.attachSave(save);
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
   hud.setCurrentHat(playerHat);
+
+  let fpsEl: HTMLDivElement | null = null;
+  let fpsUiAccum = 0;
+  function applyFpsPill(): void {
+    if (dev.fps && !fpsEl) {
+      fpsEl = document.createElement('div');
+      fpsEl.className = 'jg-fps-pill';
+      fpsEl.textContent = '-- FPS';
+      mount.appendChild(fpsEl);
+    } else if (!dev.fps && fpsEl) {
+      fpsEl.remove();
+      fpsEl = null;
+      fpsUiAccum = 0;
+    }
+  }
+
+  dev.subscribe((state) => {
+    applyFpsPill();
+    input.setCheatSelectionAllowed(state.dev && state.cheat);
+    if (!state.cheat && sim) input.pruneStaleSelection();
+    hud.refreshDevMode();
+  });
 
   function shouldRunTicker(): boolean {
     if (webglContextLost || portraitGuardPaused || (typeof document !== 'undefined' && document.hidden)) return false;
@@ -535,6 +573,16 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
     } else {
       input.clearSelection();
     }
+  }
+
+  function handleDevConvert(b: BuildingEntity, target: BuildingType): void {
+    if (!dev.enabled || !dev.cheat || !sim) return;
+    if (!sim.devTransformBuilding(b, target)) {
+      audio.play('error', 0.5);
+      return;
+    }
+    audio.play('transform', 0.75);
+    flushInstantSimEvents();
   }
 
   function clearStoryTimer(): void {
@@ -886,13 +934,7 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
   const PERF_WINDOW = 120;
   const frameDeltas: number[] = [];
   const jsTimes: number[] = [];
-  let fpsEl: HTMLDivElement | null = null;
-  if (urlParams.get('fps') === '1') {
-    fpsEl = document.createElement('div');
-    fpsEl.className = 'jg-fps-pill';
-    fpsEl.textContent = '-- FPS';
-    mount.appendChild(fpsEl);
-  }
+  applyFpsPill();
 
   function getPerfStats() {
     const fSorted = [...frameDeltas].sort((a, b) => a - b);
@@ -924,7 +966,6 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
     };
   }
 
-  let fpsUiAccum = 0;
   ticker.add(
     (t) => {
       const tStart = performance.now();
@@ -995,7 +1036,7 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
   ticker.add(renderStage, undefined, UPDATE_PRIORITY.LOW);
 
   // Clean debug/automation handle for headless browser tests
-  (window as unknown as Record<string, unknown>).__jellygo = {
+  const debugApi: Record<string, unknown> = {
     loadLevel,
     setPlayerHat,
     getSave: () => save,
@@ -1057,6 +1098,11 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
       if (!ticker.started) renderStage();
     },
   };
+  if (dev.enabled) {
+    debugApi.getDevState = () => dev.getState();
+    debugApi.setDevFlag = (flag: string, value: boolean) => dev.setFlag(flag as DevFlag, Boolean(value));
+  }
+  (window as unknown as Record<string, unknown>).__jellygo = debugApi;
 
   syncAudioAndTicker(true);
 

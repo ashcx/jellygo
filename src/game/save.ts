@@ -147,6 +147,8 @@ export interface SaveStoreOptions {
   storage?: StorageAdapter;
   onError?: (error: unknown) => void;
   lifetimeFlushMs?: number;
+  /** Live sandbox override (dev mode). Defaults to the legacy `?unlockAll=1` query check. */
+  isUnlockAll?: () => boolean;
 }
 
 const browserStorage: StorageAdapter = {
@@ -160,6 +162,7 @@ export class SaveStore {
   private readonly storage: StorageAdapter;
   private readonly onError?: (error: unknown) => void;
   private readonly lifetimeFlushMs: number;
+  private readonly isUnlockAllOverride?: () => boolean;
   private futureVersionBlocked = false;
   private legacyReadFailed = false;
   private sfxChoice: boolean | null = null;
@@ -178,6 +181,7 @@ export class SaveStore {
     this.storage = options.storage ?? browserStorage;
     this.onError = options.onError;
     this.lifetimeFlushMs = Math.max(0, options.lifetimeFlushMs ?? 10000);
+    this.isUnlockAllOverride = options.isUnlockAll;
     const legacyReadFailed = this.load();
     const v2Raw = this.safeGet(SAVE_KEY_V2);
     if (!this.futureVersionBlocked && !legacyReadFailed && v2Raw === null) {
@@ -596,7 +600,8 @@ export class SaveStore {
   }
 
   public isSandboxActive(): boolean {
-    return this.state.sandboxUnlock || isUnlockAllQuery();
+    if (this.state.sandboxUnlock) return true;
+    return this.isUnlockAllOverride ? this.isUnlockAllOverride() : isUnlockAllQuery();
   }
 
   public isUnlocked(levelId: string): boolean {
