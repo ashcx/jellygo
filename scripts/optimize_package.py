@@ -24,10 +24,19 @@ import subprocess
 import sys
 import tempfile
 
+import numpy as np
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
 ASSET_PIPELINE = ROOT / "scripts" / "asset-pipeline"
 PSNR_MIN = 42.3
+RGB_PSNR_MIN = 40.0
+WORST_TILE_PSNR_MIN = 33.5
+AVIF_SSIM_MIN = 0.985
+PREVIEW_RGB_PSNR_MIN = 33.5
+PREVIEW_WORST_TILE_PSNR_MIN = 21.5
+PREVIEW_AVIF_SSIM_MIN = 0.970
+WEBP_QUALITY_MIN = 60
 SSIM_MIN = 0.98
 LOG = {"images": {}, "audio": {}, "svgo": {}, "deleted": [], "warnings": []}
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="jellygo-assets-"))
@@ -49,28 +58,82 @@ PREMULT = ("format=rgba,split[s{n}a][s{n}b];[s{n}b]alphaextract[alp{n}];"
            "[s{n}a][alp{n}]premultiply,format=rgba[p{n}]")
 
 
+def _decode_rgba(path):
+    """Decode any raster image to accurate full-range RGBA uint8 HxWx4 array."""
+    pr = run([
+        "ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height", "-of", "csv=p=0", str(path),
+    ])
+    if pr.returncode != 0 or "," not in pr.stdout:
+        raise RuntimeError(f"ffprobe failed {path}: {pr.stderr[-200:]}")
+    w_str, h_str = pr.stdout.strip().splitlines()[0].split(",")[:2]
+    w, h = int(w_str), int(h_str)
+    r = subprocess.run([
+        "ffmpeg", "-v", "error", "-i", str(path),
+        "-vf", "scale=flags=bicubic+accurate_rnd+full_chroma_int",
+        "-f", "rawvideo", "-pix_fmt", "rgba", "-",
+    ], capture_output=True, check=True)
+    return np.frombuffer(r.stdout, dtype=np.uint8).reshape(h, w, 4).astype(np.float32)
+
+
 def metrics(ref, cand, premult=False):
-    """ffmpeg psnr/ssim of cand vs ref. With premult=True, compares
-    alpha-premultiplied luma (for alpha assets, where encoder garbage in
-    fully-transparent RGB must not count as error); note ffmpeg's premultiply
-    filter operates on a single plane, so that path reports luma only.
-    Default path is the standard YUV-average PSNR / SSIM."""
-    out = {}
+    """Accurate RGB24 + worst-64x64-tile PSNR and full-range YUV444 SSIM (or premult RGBA for alpha assets)."""
+    ref_arr = _decode_rgba(ref)
+    cand_arr = _decode_rgba(cand)
+    if premult:
+        ref_rgb = ref_arr[:, :, :3] * (ref_arr[:, :, 3:4] / 255.0)
+        cand_rgb = cand_arr[:, :, :3] * (cand_arr[:, :, 3:4] / 255.0)
+    else:
+        ref_rgb = ref_arr[:, :, :3]
+        cand_rgb = cand_arr[:, :, :3]
+
+    diff_sq = (ref_rgb - cand_rgb) ** 2
+    mse = float(np.mean(diff_sq))
+    rgb_psnr = float("inf") if mse == 0.0 else float(10.0 * np.log10((255.0 ** 2) / mse))
+
+    h, w, _ = ref_rgb.shape
+    ts = min(64, h, w)
+    ys = list(range(0, h - ts + 1, ts))
+    if not ys or ys[-1] != h - ts:
+        ys.append(h - ts)
+    xs = list(range(0, w - ts + 1, ts))
+    if not xs or xs[-1] != w - ts:
+        xs.append(w - ts)
+    max_tile_mse = max(
+        float(np.mean(diff_sq[y:y + ts, x:x + ts]))
+        for y in ys
+        for x in xs
+    )
+    worst_tile_psnr = float("inf") if max_tile_mse == 0.0 else float(10.0 * np.log10((255.0 ** 2) / max_tile_mse))
+
+    out = {"rgb_psnr": rgb_psnr, "worst_tile_psnr": worst_tile_psnr}
     if premult:
         graph = ("[0:v]" + PREMULT.format(n=0) + ";[1:v]" + PREMULT.format(n=1) +
                  ";[p0][p1]{filt}")
+        r_psnr = run(["ffmpeg", "-hide_banner", "-i", str(ref), "-i", str(cand),
+                      "-filter_complex", graph.format(filt="psnr"), "-f", "null", "-"])
+        m_p = re.findall(r"average:\s*([0-9.]+|inf)", r_psnr.stderr)
+        out["psnr"] = float("inf") if m_p and m_p[-1] == "inf" else (float(m_p[-1]) if m_p else rgb_psnr)
+        r_ssim = run(["ffmpeg", "-hide_banner", "-i", str(ref), "-i", str(cand),
+                      "-filter_complex", graph.format(filt="ssim"), "-f", "null", "-"])
+        m_s = re.findall(r"All:\s*([0-9.]+(?:\.[0-9]*)?)", r_ssim.stderr)
+        out["ssim"] = float(m_s[-1]) if m_s else None
     else:
-        graph = "[0:v][1:v]{filt}"
-    for name, filt in (("psnr", "psnr"), ("ssim", "ssim")):
-        r = run(["ffmpeg", "-hide_banner", "-i", str(ref), "-i", str(cand),
-                 "-filter_complex", graph.format(filt=filt), "-f", "null", "-"])
-        txt = r.stderr
-        if name == "psnr":
-            m = re.findall(r"average:\s*([0-9.]+|inf)", txt)
-            out["psnr"] = float("inf") if m and m[-1] == "inf" else (float(m[-1]) if m else None)
+        has_alpha = bool(np.any(ref_arr[:, :, 3] < 255) or np.any(cand_arr[:, :, 3] < 255))
+        if has_alpha:
+            rgba_mse = float(np.mean((ref_arr - cand_arr) ** 2))
+            out["psnr"] = float("inf") if rgba_mse == 0.0 else float(10.0 * np.log10((255.0 ** 2) / rgba_mse))
         else:
-            m = re.findall(r"All:\s*([0-9.]+(?:\.[0-9]*)?)", txt)
-            out["ssim"] = float(m[-1]) if m else None
+            out["psnr"] = rgb_psnr
+        ssim_graph = (
+            "[0:v]scale=out_color_matrix=bt601:out_range=full:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv444p[a];"
+            "[1:v]scale=out_color_matrix=bt601:out_range=full:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv444p[b];"
+            "[a][b]ssim"
+        )
+        r_ssim = run(["ffmpeg", "-hide_banner", "-i", str(ref), "-i", str(cand),
+                      "-filter_complex", ssim_graph, "-f", "null", "-"])
+        m_s = re.findall(r"All:\s*([0-9.]+(?:\.[0-9]*)?)", r_ssim.stderr)
+        out["ssim"] = float(m_s[-1]) if m_s else None
     return out
 
 
@@ -98,6 +161,24 @@ def encode_webp(ref_png, out_path, quality):
              "-quality", str(quality), "-preset", "picture", "-frames:v", "1", str(out_path)])
     if r.returncode != 0:
         raise RuntimeError(f"webp encode failed {out_path}: {r.stderr[-300:]}")
+
+
+def encode_avif(ref_png, out_path, crf, cpu_used=4):
+    """Encode lossless RGBA/RGB PNG to 8-bit 4:2:0 full-range AVIF with explicit BT.601/sRGB CICP."""
+    out_path = pathlib.Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    r = run([
+        "ffmpeg", "-v", "error", "-y", "-i", str(ref_png),
+        "-vf", "scale=out_color_matrix=bt601:out_range=full",
+        "-pix_fmt", "yuv420p",
+        "-color_range", "pc", "-colorspace", "bt470bg",
+        "-color_primaries", "bt709", "-color_trc", "iec61966-2-1",
+        "-c:v", "libaom-av1", "-still-picture", "1",
+        "-crf", str(crf), "-b:v", "0", "-cpu-used", str(cpu_used),
+        "-frames:v", "1", str(out_path),
+    ])
+    if r.returncode != 0:
+        raise RuntimeError(f"avif encode failed {out_path}: {r.stderr[-300:]}")
 
 
 def decode_png(src, out_png):
@@ -140,8 +221,13 @@ def phase_images():
     raster_jobs = []
     ref_png_for = {}
     for rel in manifest:
-        if rel.endswith(".webp") and ("backgrounds/" in rel or rel in
-                                       ("assets/ui/menu_bg.webp", "assets/ui/level_screen_bg.webp")):
+        if rel.endswith(".avif") and "backgrounds/" in rel:
+            svg_rel = rel[:-len(".avif")] + ".svg"
+            out_rel = rel.replace("assets/", "", 1)[:-len(".avif")] + ".png"
+            raster_jobs.append({"src": svg_rel, "out": out_rel, "width": 1600, "height": 1200})
+            ref_png_for[rel] = out_rel
+        elif rel.endswith(".webp") and ("backgrounds/" in rel or rel in
+                                         ("assets/ui/menu_bg.webp", "assets/ui/level_screen_bg.webp")):
             svg_rel = rel[:-len(".webp")] + ".svg"
             out_rel = rel.replace("assets/", "", 1)[:-len(".webp")] + ".png"
             raster_jobs.append({"src": svg_rel, "out": out_rel, "width": 1600, "height": 1200})
@@ -151,21 +237,57 @@ def phase_images():
     refs = rasterize(raster_jobs, "refs-bg")
     print(f"[images] rasterized {len(raster_jobs)} master refs")
 
-    def encode_and_verify(rel, ref_png, quality, note):
+    def encode_and_verify(rel, ref_png, meta, note):
         target = PUBLIC / rel
-        tmp_out = TMP / "enc.webp"
+        is_avif = meta.get("codec") == "avif" or rel.endswith(".avif")
+        is_preview = "previews/" in rel
+        rgb_min = PREVIEW_RGB_PSNR_MIN if is_preview else RGB_PSNR_MIN
+        tile_min = PREVIEW_WORST_TILE_PSNR_MIN if is_preview else WORST_TILE_PSNR_MIN
+        avif_ssim_min = PREVIEW_AVIF_SSIM_MIN if is_preview else AVIF_SSIM_MIN
+        tmp_out = TMP / ("enc.avif" if is_avif else "enc.webp")
+        if is_avif:
+            crf = meta["crf"]
+            encode_avif(ref_png, tmp_out, crf)
+            m = metrics(ref_png, tmp_out)
+            before = target.stat().st_size if target.exists() else None
+            shutil.copyfile(tmp_out, target)
+            target.with_suffix(".webp").unlink(missing_ok=True)
+            LOG["images"][rel] = {
+                "codec": "avif", "crf": crf, "rgb_psnr": m["rgb_psnr"],
+                "worst_tile_psnr": m["worst_tile_psnr"], "ssim": m["ssim"],
+                "bytes_before": before, "bytes_after": target.stat().st_size,
+                "gzip_after": gz_len(target), "sha256": sha256(target), "note": note,
+            }
+            ok = (m["rgb_psnr"] >= rgb_min and
+                  m["worst_tile_psnr"] >= tile_min and
+                  m["ssim"] is not None and m["ssim"] >= avif_ssim_min)
+            if not ok:
+                LOG["warnings"].append(
+                    f"image gate miss {rel}: rgb={m['rgb_psnr']:.2f} w64={m['worst_tile_psnr']:.2f} ssim={m['ssim']}"
+                )
+            print(f"  {rel} crf={crf} rgb={m['rgb_psnr']:.2f} w64={m['worst_tile_psnr']:.2f} ssim={m['ssim']} -> {target.stat().st_size}B")
+            return ok
+
+        quality = meta["quality"]
         encode_webp(ref_png, tmp_out, quality)
         m = metrics(ref_png, tmp_out)
         before = target.stat().st_size if target.exists() else None
         shutil.copyfile(tmp_out, target)
-        LOG["images"][rel] = {"quality": quality, "psnr": m["psnr"], "ssim": m["ssim"],
-                              "bytes_before": before, "bytes_after": target.stat().st_size,
-                              "gzip_after": gz_len(target), "sha256": sha256(target), "note": note}
-        ok = (m["psnr"] is not None and m["psnr"] >= PSNR_MIN and
+        LOG["images"][rel] = {
+            "quality": quality, "psnr": m["psnr"], "rgb_psnr": m["rgb_psnr"],
+            "worst_tile_psnr": m["worst_tile_psnr"], "ssim": m["ssim"],
+            "bytes_before": before, "bytes_after": target.stat().st_size,
+            "gzip_after": gz_len(target), "sha256": sha256(target), "note": note,
+        }
+        ok = (quality >= WEBP_QUALITY_MIN and
+              m["rgb_psnr"] >= rgb_min and
+              m["worst_tile_psnr"] >= tile_min and
               m["ssim"] is not None and m["ssim"] >= SSIM_MIN)
         if not ok:
-            LOG["warnings"].append(f"image gate miss {rel}: psnr={m['psnr']} ssim={m['ssim']}")
-        print(f"  {rel} q={quality} psnr={m['psnr']} ssim={m['ssim']} -> {target.stat().st_size}B")
+            LOG["warnings"].append(
+                f"image gate miss {rel}: q={quality} rgb={m['rgb_psnr']:.2f} w64={m['worst_tile_psnr']:.2f} ssim={m['ssim']}"
+            )
+        print(f"  {rel} q={quality} rgb={m['rgb_psnr']:.2f} w64={m['worst_tile_psnr']:.2f} ssim={m['ssim']} -> {target.stat().st_size}B")
         return ok
 
     done1 = parse_resume_log()
@@ -183,24 +305,25 @@ def phase_images():
     # Master-sourced assets (backgrounds, menu, level_screen)
     for rel, meta in sorted(manifest.items()):
         if rel in ref_png_for and not already(rel, meta, "svg-master"):
-            encode_and_verify(rel, refs / ref_png_for[rel], meta["quality"], "svg-master")
+            encode_and_verify(rel, refs / ref_png_for[rel], meta, "svg-master")
 
     # Previews: reference is the currently shipped WebP decoded (no pristine master in repo).
     for rel, meta in sorted(manifest.items()):
         if rel not in ref_png_for and not already(rel, meta, "decoded-shipped-preview"):
             ref = TMP / "preview-ref.png"
             decode_png(PUBLIC / rel, ref)
-            encode_and_verify(rel, ref, meta["quality"], "decoded-shipped-preview")
+            encode_and_verify(rel, ref, meta, "decoded-shipped-preview")
 
     # end_splash: photographic UI embedding base64 raster; bake to WebP (svg-bake lane winner).
     def search_webp(rel, ref_png, premult=False):
         target = PUBLIC / rel
         best = None
-        for q in (40, 50, 60, 70, 75, 80, 85, 90, 95):  # low->high: first pass = smallest passing
+        for q in (60, 70, 75, 80, 85, 90, 95):  # low->high: first pass = smallest passing above floor
             tmp_out = TMP / "search.webp"
             encode_webp(ref_png, tmp_out, q)
             m = metrics(ref_png, tmp_out, premult)
-            if m["psnr"] is not None and m["psnr"] >= PSNR_MIN and (m["ssim"] or 0) >= SSIM_MIN:
+            if (m["psnr"] is not None and m["psnr"] >= PSNR_MIN and
+                    (premult or m["worst_tile_psnr"] >= WORST_TILE_PSNR_MIN) and (m["ssim"] or 0) >= SSIM_MIN):
                 best = (q, tmp_out.stat().st_size)
                 break
         if best is None:

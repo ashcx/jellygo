@@ -250,17 +250,8 @@ async function main() {
     }
   }
 
-  const bgFiles = (await fs.readdir(path.join(PUBLIC_DIR, 'assets/backgrounds')))
-    .filter((f) => /^bg_\d+\.svg$/.test(f))
-    .sort();
+  // Level backgrounds are encoded from bg_*.svg masters to .avif by scripts/optimize_package.py.
   const webpJobs = [
-    ...bgFiles.map((f) => ({
-      src: `/assets/backgrounds/${f}`,
-      outRel: `assets/backgrounds/${f.replace(/\.svg$/, '.webp')}`,
-      width: 1600,
-      height: 1200,
-      quality: 0.86,
-    })),
     {
       src: '/assets/ui/menu_bg.svg',
       outRel: 'assets/ui/menu_bg.webp',

@@ -42,7 +42,7 @@ if (!['core', 'story', 'tail'].every((t) => [...bundleByRel.values()].includes(t
   throw new Error(`missing tiered bundles in dist (${[...bundleByRel.keys()].join(',')}); run npm run build first`);
 }
 const expected = allFiles.filter((f) => f !== 'sw.js' && !bundleByRel.has(f));
-const mime = (ext) => ext === '.html' ? 'text/html' : ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : ext === '.svg' ? 'image/svg+xml' : ext === '.json' ? 'application/json' : ext === '.webmanifest' ? 'application/manifest+json' : ext === '.webp' ? 'image/webp' : ext === '.opus' ? 'audio/ogg' : ext === '.woff2' ? 'font/woff2' : 'application/octet-stream';
+const mime = (ext) => ext === '.html' ? 'text/html' : ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : ext === '.svg' ? 'image/svg+xml' : ext === '.json' ? 'application/json' : ext === '.webmanifest' ? 'application/manifest+json' : ext === '.avif' ? 'image/avif' : ext === '.webp' ? 'image/webp' : ext === '.opus' ? 'audio/ogg' : ext === '.woff2' ? 'font/woff2' : 'application/octet-stream';
 
 class CDPClient {
   constructor(wsUrl) { this.ws = new WebSocket(wsUrl); this.nextId = 1; this.pending = new Map(); this.listeners = new Map(); }
@@ -253,6 +253,26 @@ async function runScenario(name, mode) {
             return { status: r.status, cr: r.headers.get('content-range') || '', len: buf.byteLength, head };
           })()`);
           check(offRange && offRange.status === 206 && offRange.cr.startsWith('bytes 0-63/') && offRange.len === 64 && offRange.head === 'OggS', `${name}: offline Range 206 serves OggS slice`, JSON.stringify(offRange));
+          const offAvif = await client.eval(`(async () => {
+            const r = await fetch('./assets/backgrounds/bg_559.avif');
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            const b = await r.blob();
+            const bmp = await createImageBitmap(b);
+            const w = bmp.width, h = bmp.height;
+            bmp.close();
+            return { status: r.status, ok: r.ok, ct, bytes: b.size, w, h };
+          })()`);
+          check(offAvif && offAvif.ok && offAvif.ct.includes('image/avif') && offAvif.w === 1600 && offAvif.h === 1200, `${name}: offline AVIF serves & decodes 1600x1200`, JSON.stringify(offAvif));
+          const offPreview = await client.eval(`(async () => {
+            const r = await fetch('./assets/previews/l1.avif');
+            const ct = (r.headers.get('content-type') || '').toLowerCase();
+            const b = await r.blob();
+            const bmp = await createImageBitmap(b);
+            const w = bmp.width, h = bmp.height;
+            bmp.close();
+            return { status: r.status, ok: r.ok, ct, bytes: b.size, w, h };
+          })()`);
+          check(offPreview && offPreview.ok && offPreview.ct.includes('image/avif') && offPreview.w === 560 && offPreview.h === 420, `${name}: offline preview AVIF serves & decodes 560x420`, JSON.stringify(offPreview));
         } finally {
           await client.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
         }

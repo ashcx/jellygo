@@ -1,731 +1,981 @@
 {
- "source": "bg-images lane ladder; smallest WebP with PSNR>42.3dB and SSIM>=0.98 (user floor 42dB + margin)",
+ "source": "backgrounds: 8-bit 4:2:0 full-range AVIF from SVG masters (RGB PSNR>=40dB, worst 64x64 tile>=33.5dB, SSIM>=0.985); previews: 8-bit 4:2:0 full-range AVIF from lossless 560x420 PNG captures (RGB PSNR>=33.5dB, worst 64x64 tile>=21.5dB, SSIM>=0.975); ui: WebP",
  "assets": {
-  "assets/backgrounds/bg_1035.webp": {
-   "quality": 7,
-   "expected_bytes": 10388,
-   "expected_psnr": 42.596724,
-   "expected_ssim": 0.981017
-  },
-  "assets/backgrounds/bg_1091.webp": {
-   "quality": 45,
-   "expected_bytes": 29724,
-   "expected_psnr": 43.355186,
-   "expected_ssim": 0.980042
-  },
-  "assets/backgrounds/bg_1105.webp": {
-   "quality": 28,
-   "expected_bytes": 22784,
-   "expected_psnr": 42.902079,
-   "expected_ssim": 0.980614
-  },
-  "assets/backgrounds/bg_1125.webp": {
-   "quality": 48,
-   "expected_bytes": 37464,
-   "expected_psnr": 42.908796,
-   "expected_ssim": 0.980328
-  },
-  "assets/backgrounds/bg_1133.webp": {
-   "quality": 37,
-   "expected_bytes": 26574,
-   "expected_psnr": 43.148754,
-   "expected_ssim": 0.980249
-  },
-  "assets/backgrounds/bg_1150.webp": {
-   "quality": 26,
-   "expected_bytes": 20762,
-   "expected_psnr": 42.703966,
-   "expected_ssim": 0.980548
-  },
-  "assets/backgrounds/bg_1161.webp": {
-   "quality": 48,
-   "expected_bytes": 40578,
-   "expected_psnr": 42.99751,
-   "expected_ssim": 0.980514
-  },
-  "assets/backgrounds/bg_1169.webp": {
-   "quality": 30,
-   "expected_bytes": 22672,
-   "expected_psnr": 42.883436,
-   "expected_ssim": 0.980454
-  },
-  "assets/backgrounds/bg_1182.webp": {
-   "quality": 32,
-   "expected_bytes": 24478,
-   "expected_psnr": 42.689028,
-   "expected_ssim": 0.980158
-  },
-  "assets/backgrounds/bg_1191.webp": {
-   "quality": 58,
-   "expected_bytes": 47638,
-   "expected_psnr": 42.951897,
-   "expected_ssim": 0.980928
-  },
-  "assets/backgrounds/bg_1197.webp": {
-   "quality": 34,
-   "expected_bytes": 23150,
-   "expected_psnr": 43.215327,
-   "expected_ssim": 0.980278
-  },
-  "assets/backgrounds/bg_1204.webp": {
-   "quality": 37,
-   "expected_bytes": 25430,
-   "expected_psnr": 43.057025,
-   "expected_ssim": 0.980205
-  },
-  "assets/backgrounds/bg_1211.webp": {
-   "quality": 40,
-   "expected_bytes": 28396,
-   "expected_psnr": 42.996798,
-   "expected_ssim": 0.980088
-  },
-  "assets/backgrounds/bg_1213.webp": {
-   "quality": 46,
-   "expected_bytes": 33146,
-   "expected_psnr": 43.310712,
-   "expected_ssim": 0.980382
-  },
-  "assets/backgrounds/bg_1225.webp": {
-   "quality": 50,
-   "expected_bytes": 40296,
-   "expected_psnr": 42.886395,
-   "expected_ssim": 0.98086
-  },
-  "assets/backgrounds/bg_1227.webp": {
-   "quality": 48,
-   "expected_bytes": 34346,
-   "expected_psnr": 43.241768,
-   "expected_ssim": 0.980049
-  },
-  "assets/backgrounds/bg_1236.webp": {
-   "quality": 41,
-   "expected_bytes": 30984,
-   "expected_psnr": 42.803758,
-   "expected_ssim": 0.98021
-  },
-  "assets/backgrounds/bg_1245.webp": {
-   "quality": 43,
-   "expected_bytes": 35714,
-   "expected_psnr": 42.366739,
-   "expected_ssim": 0.981029
-  },
-  "assets/backgrounds/bg_1250.webp": {
-   "quality": 39,
-   "expected_bytes": 27356,
-   "expected_psnr": 42.723754,
-   "expected_ssim": 0.980563
-  },
-  "assets/backgrounds/bg_1257.webp": {
-   "quality": 32,
-   "expected_bytes": 25356,
-   "expected_psnr": 42.611303,
-   "expected_ssim": 0.980763
-  },
-  "assets/backgrounds/bg_1263.webp": {
-   "quality": 50,
-   "expected_bytes": 39314,
-   "expected_psnr": 42.920482,
-   "expected_ssim": 0.980089
-  },
-  "assets/backgrounds/bg_1271.webp": {
-   "quality": 47,
-   "expected_bytes": 34394,
-   "expected_psnr": 43.23968,
-   "expected_ssim": 0.980262
-  },
-  "assets/backgrounds/bg_1280.webp": {
-   "quality": 49,
-   "expected_bytes": 36792,
-   "expected_psnr": 43.211831,
-   "expected_ssim": 0.98007
-  },
-  "assets/backgrounds/bg_1291.webp": {
-   "quality": 43,
-   "expected_bytes": 32640,
-   "expected_psnr": 42.976711,
-   "expected_ssim": 0.98173
-  },
-  "assets/backgrounds/bg_1300.webp": {
-   "quality": 39,
-   "expected_bytes": 27830,
-   "expected_psnr": 43.088649,
-   "expected_ssim": 0.980251
-  },
-  "assets/backgrounds/bg_1310.webp": {
-   "quality": 48,
-   "expected_bytes": 36782,
-   "expected_psnr": 42.986916,
-   "expected_ssim": 0.980161
-  },
-  "assets/backgrounds/bg_1319.webp": {
-   "quality": 50,
-   "expected_bytes": 40222,
-   "expected_psnr": 42.909816,
-   "expected_ssim": 0.980792
-  },
-  "assets/backgrounds/bg_1324.webp": {
-   "quality": 53,
-   "expected_bytes": 45092,
-   "expected_psnr": 42.714463,
-   "expected_ssim": 0.980209
-  },
-  "assets/backgrounds/bg_1331.webp": {
-   "quality": 44,
-   "expected_bytes": 31920,
-   "expected_psnr": 43.359467,
-   "expected_ssim": 0.980145
-  },
-  "assets/backgrounds/bg_1340.webp": {
-   "quality": 55,
-   "expected_bytes": 43618,
-   "expected_psnr": 42.985296,
-   "expected_ssim": 0.980216
-  },
-  "assets/backgrounds/bg_1348.webp": {
-   "quality": 46,
-   "expected_bytes": 36280,
-   "expected_psnr": 42.717883,
-   "expected_ssim": 0.980367
-  },
-  "assets/backgrounds/bg_1357.webp": {
-   "quality": 47,
-   "expected_bytes": 32734,
-   "expected_psnr": 43.130689,
-   "expected_ssim": 0.980226
-  },
-  "assets/backgrounds/bg_1362.webp": {
-   "quality": 46,
-   "expected_bytes": 32040,
-   "expected_psnr": 43.174629,
-   "expected_ssim": 0.980044
-  },
-  "assets/backgrounds/bg_1367.webp": {
-   "quality": 52,
-   "expected_bytes": 41474,
-   "expected_psnr": 42.977557,
-   "expected_ssim": 0.980024
-  },
-  "assets/backgrounds/bg_1375.webp": {
-   "quality": 54,
-   "expected_bytes": 43586,
-   "expected_psnr": 42.900264,
-   "expected_ssim": 0.980123
-  },
-  "assets/backgrounds/bg_1384.webp": {
-   "quality": 43,
-   "expected_bytes": 36656,
-   "expected_psnr": 42.596483,
-   "expected_ssim": 0.980773
-  },
-  "assets/backgrounds/bg_1389.webp": {
-   "quality": 52,
-   "expected_bytes": 39092,
-   "expected_psnr": 43.516799,
-   "expected_ssim": 0.980141
-  },
-  "assets/backgrounds/bg_559.webp": {
-   "quality": 1,
-   "expected_bytes": 8174,
-   "expected_psnr": 42.389893,
-   "expected_ssim": 0.980585
-  },
-  "assets/backgrounds/bg_619.webp": {
-   "quality": 7,
-   "expected_bytes": 10470,
-   "expected_psnr": 42.889923,
-   "expected_ssim": 0.98183
-  },
-  "assets/backgrounds/bg_689.webp": {
-   "quality": 2,
-   "expected_bytes": 8828,
-   "expected_psnr": 42.708493,
-   "expected_ssim": 0.980203
-  },
-  "assets/backgrounds/bg_796.webp": {
-   "quality": 29,
-   "expected_bytes": 20710,
-   "expected_psnr": 43.449448,
-   "expected_ssim": 0.980152
-  },
-  "assets/backgrounds/bg_807.webp": {
-   "quality": 1,
-   "expected_bytes": 7990,
-   "expected_psnr": 42.344497,
-   "expected_ssim": 0.98094
-  },
-  "assets/backgrounds/bg_861.webp": {
-   "quality": 30,
-   "expected_bytes": 24726,
-   "expected_psnr": 42.873194,
-   "expected_ssim": 0.980617
-  },
-  "assets/backgrounds/bg_880.webp": {
-   "quality": 30,
-   "expected_bytes": 22250,
-   "expected_psnr": 42.96547,
-   "expected_ssim": 0.980017
-  },
-  "assets/backgrounds/bg_885.webp": {
-   "quality": 3,
-   "expected_bytes": 8942,
-   "expected_psnr": 42.628231,
-   "expected_ssim": 0.98036
-  },
-  "assets/backgrounds/bg_961.webp": {
-   "quality": 43,
-   "expected_bytes": 28480,
-   "expected_psnr": 43.595324,
-   "expected_ssim": 0.98015
-  },
-  "assets/previews/l1.webp": {
-   "quality": 36,
-   "expected_bytes": 4162,
-   "expected_psnr": 42.855425,
-   "expected_ssim": 0.980786
-  },
-  "assets/previews/l10.webp": {
-   "quality": 50,
-   "expected_bytes": 6544,
-   "expected_psnr": 42.415498,
-   "expected_ssim": 0.981549
-  },
-  "assets/previews/l11.webp": {
-   "quality": 71,
-   "expected_bytes": 16112,
-   "expected_psnr": 42.723789,
-   "expected_ssim": 0.983097
-  },
-  "assets/previews/l12.webp": {
-   "quality": 71,
-   "expected_bytes": 15804,
-   "expected_psnr": 42.879871,
-   "expected_ssim": 0.98537
-  },
-  "assets/previews/l13.webp": {
-   "quality": 76,
-   "expected_bytes": 20400,
-   "expected_psnr": 42.534879,
-   "expected_ssim": 0.983533
-  },
-  "assets/previews/l14.webp": {
-   "quality": 71,
-   "expected_bytes": 16912,
-   "expected_psnr": 42.640987,
-   "expected_ssim": 0.983828
-  },
-  "assets/previews/l15.webp": {
-   "quality": 71,
-   "expected_bytes": 15412,
-   "expected_psnr": 42.850445,
-   "expected_ssim": 0.985629
-  },
-  "assets/previews/l16.webp": {
-   "quality": 77,
-   "expected_bytes": 22934,
-   "expected_psnr": 42.738392,
-   "expected_ssim": 0.985854
-  },
-  "assets/previews/l17.webp": {
-   "quality": 71,
-   "expected_bytes": 16116,
-   "expected_psnr": 42.516409,
-   "expected_ssim": 0.984759
-  },
-  "assets/previews/l18.webp": {
-   "quality": 74,
-   "expected_bytes": 16278,
-   "expected_psnr": 42.46545,
-   "expected_ssim": 0.984689
-  },
-  "assets/previews/l19.webp": {
-   "quality": 77,
-   "expected_bytes": 25440,
-   "expected_psnr": 42.607654,
-   "expected_ssim": 0.986759
-  },
-  "assets/previews/l2.webp": {
-   "quality": 43,
-   "expected_bytes": 5296,
-   "expected_psnr": 42.443121,
-   "expected_ssim": 0.980419
-  },
-  "assets/previews/l20.webp": {
-   "quality": 67,
-   "expected_bytes": 14070,
-   "expected_psnr": 42.458535,
-   "expected_ssim": 0.981899
-  },
-  "assets/previews/l21.webp": {
-   "quality": 71,
-   "expected_bytes": 16596,
-   "expected_psnr": 42.573787,
-   "expected_ssim": 0.984324
-  },
-  "assets/previews/l22.webp": {
-   "quality": 76,
-   "expected_bytes": 19228,
-   "expected_psnr": 42.780343,
-   "expected_ssim": 0.986642
-  },
-  "assets/previews/l23.webp": {
-   "quality": 74,
-   "expected_bytes": 18834,
-   "expected_psnr": 42.466953,
-   "expected_ssim": 0.983739
-  },
-  "assets/previews/l24.webp": {
-   "quality": 76,
-   "expected_bytes": 22554,
-   "expected_psnr": 42.602074,
-   "expected_ssim": 0.985281
-  },
-  "assets/previews/l25.webp": {
-   "quality": 76,
-   "expected_bytes": 21146,
-   "expected_psnr": 42.324427,
-   "expected_ssim": 0.984055
-  },
-  "assets/previews/l26.webp": {
-   "quality": 74,
-   "expected_bytes": 19288,
-   "expected_psnr": 42.586867,
-   "expected_ssim": 0.985179
-  },
-  "assets/previews/l27.webp": {
-   "quality": 77,
-   "expected_bytes": 22014,
-   "expected_psnr": 42.491025,
-   "expected_ssim": 0.987924
-  },
-  "assets/previews/l28.webp": {
-   "quality": 74,
-   "expected_bytes": 17996,
-   "expected_psnr": 42.775383,
-   "expected_ssim": 0.985386
-  },
-  "assets/previews/l29.webp": {
-   "quality": 74,
-   "expected_bytes": 18044,
-   "expected_psnr": 42.319858,
-   "expected_ssim": 0.985105
-  },
-  "assets/previews/l3.webp": {
-   "quality": 40,
-   "expected_bytes": 4404,
-   "expected_psnr": 42.965693,
-   "expected_ssim": 0.98015
-  },
-  "assets/previews/l30.webp": {
-   "quality": 76,
-   "expected_bytes": 20738,
-   "expected_psnr": 42.569366,
-   "expected_ssim": 0.985018
-  },
-  "assets/previews/l31.webp": {
-   "quality": 76,
-   "expected_bytes": 20500,
-   "expected_psnr": 42.720299,
-   "expected_ssim": 0.985106
-  },
-  "assets/previews/l32.webp": {
-   "quality": 76,
-   "expected_bytes": 21964,
-   "expected_psnr": 42.986956,
-   "expected_ssim": 0.985724
-  },
-  "assets/previews/l33.webp": {
-   "quality": 74,
-   "expected_bytes": 20982,
-   "expected_psnr": 42.485502,
-   "expected_ssim": 0.985677
-  },
-  "assets/previews/l34.webp": {
-   "quality": 74,
-   "expected_bytes": 18828,
-   "expected_psnr": 42.55282,
-   "expected_ssim": 0.985176
-  },
-  "assets/previews/l35.webp": {
-   "quality": 76,
-   "expected_bytes": 21954,
-   "expected_psnr": 42.548505,
-   "expected_ssim": 0.985462
-  },
-  "assets/previews/l36.webp": {
-   "quality": 76,
-   "expected_bytes": 21810,
-   "expected_psnr": 42.534499,
-   "expected_ssim": 0.985857
-  },
-  "assets/previews/l37.webp": {
-   "quality": 78,
-   "expected_bytes": 24852,
-   "expected_psnr": 42.749042,
-   "expected_ssim": 0.985961
-  },
-  "assets/previews/l38.webp": {
-   "quality": 75,
-   "expected_bytes": 20114,
-   "expected_psnr": 42.480314,
-   "expected_ssim": 0.983354
-  },
-  "assets/previews/l39.webp": {
-   "quality": 76,
-   "expected_bytes": 23490,
-   "expected_psnr": 42.6299,
-   "expected_ssim": 0.986442
-  },
-  "assets/previews/l4.webp": {
-   "quality": 67,
-   "expected_bytes": 12618,
-   "expected_psnr": 42.663688,
-   "expected_ssim": 0.981128
-  },
-  "assets/previews/l40.webp": {
-   "quality": 76,
-   "expected_bytes": 24490,
-   "expected_psnr": 42.38779,
-   "expected_ssim": 0.987065
-  },
-  "assets/previews/l41.webp": {
-   "quality": 76,
-   "expected_bytes": 22506,
-   "expected_psnr": 42.336403,
-   "expected_ssim": 0.985873
-  },
-  "assets/previews/l42.webp": {
-   "quality": 76,
-   "expected_bytes": 21408,
-   "expected_psnr": 42.706,
-   "expected_ssim": 0.985435
-  },
-  "assets/previews/l43.webp": {
-   "quality": 77,
-   "expected_bytes": 24946,
-   "expected_psnr": 42.739456,
-   "expected_ssim": 0.986911
-  },
-  "assets/previews/l44.webp": {
-   "quality": 76,
-   "expected_bytes": 24876,
-   "expected_psnr": 42.572257,
-   "expected_ssim": 0.987093
-  },
-  "assets/previews/l45.webp": {
-   "quality": 77,
-   "expected_bytes": 26784,
-   "expected_psnr": 42.481521,
-   "expected_ssim": 0.987268
-  },
-  "assets/previews/l46.webp": {
-   "quality": 71,
-   "expected_bytes": 15808,
-   "expected_psnr": 42.933424,
-   "expected_ssim": 0.985385
-  },
-  "assets/previews/l47.webp": {
-   "quality": 71,
-   "expected_bytes": 17040,
-   "expected_psnr": 42.350691,
-   "expected_ssim": 0.983606
-  },
-  "assets/previews/l48.webp": {
-   "quality": 71,
-   "expected_bytes": 15664,
-   "expected_psnr": 42.758515,
-   "expected_ssim": 0.984909
-  },
-  "assets/previews/l49.webp": {
-   "quality": 76,
-   "expected_bytes": 21850,
-   "expected_psnr": 42.522286,
-   "expected_ssim": 0.984848
-  },
-  "assets/previews/l5.webp": {
-   "quality": 38,
-   "expected_bytes": 4052,
-   "expected_psnr": 42.941839,
-   "expected_ssim": 0.980012
-  },
-  "assets/previews/l50.webp": {
-   "quality": 74,
-   "expected_bytes": 18024,
-   "expected_psnr": 42.76382,
-   "expected_ssim": 0.986245
-  },
-  "assets/previews/l51.webp": {
-   "quality": 77,
-   "expected_bytes": 25718,
-   "expected_psnr": 42.42283,
-   "expected_ssim": 0.986809
-  },
-  "assets/previews/l52.webp": {
-   "quality": 71,
-   "expected_bytes": 15334,
-   "expected_psnr": 42.613987,
-   "expected_ssim": 0.98342
-  },
-  "assets/previews/l53.webp": {
-   "quality": 71,
-   "expected_bytes": 16554,
-   "expected_psnr": 42.325362,
-   "expected_ssim": 0.983791
-  },
-  "assets/previews/l54.webp": {
-   "quality": 76,
-   "expected_bytes": 19374,
-   "expected_psnr": 42.933796,
-   "expected_ssim": 0.987
-  },
-  "assets/previews/l55.webp": {
-   "quality": 74,
-   "expected_bytes": 18794,
-   "expected_psnr": 42.337466,
-   "expected_ssim": 0.984322
-  },
-  "assets/previews/l56.webp": {
-   "quality": 76,
-   "expected_bytes": 22500,
-   "expected_psnr": 42.465841,
-   "expected_ssim": 0.98525
-  },
-  "assets/previews/l57.webp": {
-   "quality": 74,
-   "expected_bytes": 19496,
-   "expected_psnr": 42.509049,
-   "expected_ssim": 0.9853
-  },
-  "assets/previews/l58.webp": {
-   "quality": 77,
-   "expected_bytes": 21680,
-   "expected_psnr": 42.43277,
-   "expected_ssim": 0.987274
-  },
-  "assets/previews/l59.webp": {
-   "quality": 74,
-   "expected_bytes": 17922,
-   "expected_psnr": 42.736017,
-   "expected_ssim": 0.985533
-  },
-  "assets/previews/l6.webp": {
-   "quality": 67,
-   "expected_bytes": 15430,
-   "expected_psnr": 42.418427,
-   "expected_ssim": 0.982706
-  },
-  "assets/previews/l60.webp": {
-   "quality": 74,
-   "expected_bytes": 18234,
-   "expected_psnr": 42.343755,
-   "expected_ssim": 0.98532
-  },
-  "assets/previews/l61.webp": {
-   "quality": 76,
-   "expected_bytes": 21110,
-   "expected_psnr": 42.380274,
-   "expected_ssim": 0.983334
-  },
-  "assets/previews/l62.webp": {
-   "quality": 76,
-   "expected_bytes": 20766,
-   "expected_psnr": 42.592393,
-   "expected_ssim": 0.984973
-  },
-  "assets/previews/l63.webp": {
-   "quality": 74,
-   "expected_bytes": 21314,
-   "expected_psnr": 42.35513,
-   "expected_ssim": 0.983763
-  },
-  "assets/previews/l64.webp": {
-   "quality": 74,
-   "expected_bytes": 18976,
-   "expected_psnr": 42.773052,
-   "expected_ssim": 0.985251
-  },
-  "assets/previews/l65.webp": {
-   "quality": 76,
-   "expected_bytes": 21902,
-   "expected_psnr": 42.381722,
-   "expected_ssim": 0.98522
-  },
-  "assets/previews/l66.webp": {
-   "quality": 77,
-   "expected_bytes": 22436,
-   "expected_psnr": 42.806319,
-   "expected_ssim": 0.986562
-  },
-  "assets/previews/l67.webp": {
-   "quality": 78,
-   "expected_bytes": 24508,
-   "expected_psnr": 42.74638,
-   "expected_ssim": 0.987023
-  },
-  "assets/previews/l68.webp": {
-   "quality": 74,
-   "expected_bytes": 20276,
-   "expected_psnr": 42.318718,
-   "expected_ssim": 0.983297
-  },
-  "assets/previews/l69.webp": {
-   "quality": 76,
-   "expected_bytes": 23500,
-   "expected_psnr": 42.64347,
-   "expected_ssim": 0.986549
-  },
-  "assets/previews/l7.webp": {
-   "quality": 71,
-   "expected_bytes": 15642,
-   "expected_psnr": 42.91245,
-   "expected_ssim": 0.985326
-  },
-  "assets/previews/l70.webp": {
-   "quality": 77,
-   "expected_bytes": 25444,
-   "expected_psnr": 42.74106,
-   "expected_ssim": 0.988295
-  },
-  "assets/previews/l71.webp": {
-   "quality": 76,
-   "expected_bytes": 21934,
-   "expected_psnr": 42.53049,
-   "expected_ssim": 0.98597
-  },
-  "assets/previews/l72.webp": {
-   "quality": 76,
-   "expected_bytes": 21474,
-   "expected_psnr": 42.815761,
-   "expected_ssim": 0.985866
-  },
-  "assets/previews/l73.webp": {
-   "quality": 77,
-   "expected_bytes": 25470,
-   "expected_psnr": 42.903601,
-   "expected_ssim": 0.987684
-  },
-  "assets/previews/l74.webp": {
-   "quality": 76,
-   "expected_bytes": 24938,
-   "expected_psnr": 42.557539,
-   "expected_ssim": 0.986891
-  },
-  "assets/previews/l75.webp": {
-   "quality": 77,
-   "expected_bytes": 26694,
-   "expected_psnr": 42.488569,
-   "expected_ssim": 0.985513
-  },
-  "assets/previews/l8.webp": {
-   "quality": 43,
-   "expected_bytes": 5072,
-   "expected_psnr": 42.765548,
-   "expected_ssim": 0.980407
-  },
-  "assets/previews/l9.webp": {
-   "quality": 74,
-   "expected_bytes": 17586,
-   "expected_psnr": 42.488915,
-   "expected_ssim": 0.983446
+  "assets/backgrounds/bg_1035.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 17797,
+   "expected_rgb_psnr": 45.553872,
+   "expected_worst_tile_psnr": 36.828644,
+   "expected_ssim": 0.992924
+  },
+  "assets/backgrounds/bg_1091.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 31456,
+   "expected_rgb_psnr": 42.915774,
+   "expected_worst_tile_psnr": 37.010579,
+   "expected_ssim": 0.988661
+  },
+  "assets/backgrounds/bg_1105.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 25785,
+   "expected_rgb_psnr": 44.061327,
+   "expected_worst_tile_psnr": 35.736236,
+   "expected_ssim": 0.992423
+  },
+  "assets/backgrounds/bg_1125.avif": {
+   "codec": "avif",
+   "crf": 20,
+   "expected_bytes": 40229,
+   "expected_rgb_psnr": 42.476039,
+   "expected_worst_tile_psnr": 34.112937,
+   "expected_ssim": 0.988759
+  },
+  "assets/backgrounds/bg_1133.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 30636,
+   "expected_rgb_psnr": 43.704974,
+   "expected_worst_tile_psnr": 37.167305,
+   "expected_ssim": 0.989931
+  },
+  "assets/backgrounds/bg_1150.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 26166,
+   "expected_rgb_psnr": 44.693705,
+   "expected_worst_tile_psnr": 38.470112,
+   "expected_ssim": 0.993033
+  },
+  "assets/backgrounds/bg_1161.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 38511,
+   "expected_rgb_psnr": 41.968328,
+   "expected_worst_tile_psnr": 34.578081,
+   "expected_ssim": 0.987549
+  },
+  "assets/backgrounds/bg_1169.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 27182,
+   "expected_rgb_psnr": 44.140288,
+   "expected_worst_tile_psnr": 37.05877,
+   "expected_ssim": 0.992006
+  },
+  "assets/backgrounds/bg_1182.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 28270,
+   "expected_rgb_psnr": 43.997631,
+   "expected_worst_tile_psnr": 37.283476,
+   "expected_ssim": 0.991549
+  },
+  "assets/backgrounds/bg_1191.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 44163,
+   "expected_rgb_psnr": 41.407296,
+   "expected_worst_tile_psnr": 34.980015,
+   "expected_ssim": 0.987849
+  },
+  "assets/backgrounds/bg_1197.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 28059,
+   "expected_rgb_psnr": 44.136792,
+   "expected_worst_tile_psnr": 37.849721,
+   "expected_ssim": 0.991076
+  },
+  "assets/backgrounds/bg_1204.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 30523,
+   "expected_rgb_psnr": 44.611253,
+   "expected_worst_tile_psnr": 37.572937,
+   "expected_ssim": 0.991448
+  },
+  "assets/backgrounds/bg_1211.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 32151,
+   "expected_rgb_psnr": 43.776822,
+   "expected_worst_tile_psnr": 36.669372,
+   "expected_ssim": 0.990174
+  },
+  "assets/backgrounds/bg_1213.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 34959,
+   "expected_rgb_psnr": 42.424109,
+   "expected_worst_tile_psnr": 34.903548,
+   "expected_ssim": 0.987584
+  },
+  "assets/backgrounds/bg_1225.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 42156,
+   "expected_rgb_psnr": 42.853061,
+   "expected_worst_tile_psnr": 35.877929,
+   "expected_ssim": 0.989297
+  },
+  "assets/backgrounds/bg_1227.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 36861,
+   "expected_rgb_psnr": 42.137915,
+   "expected_worst_tile_psnr": 34.528472,
+   "expected_ssim": 0.988387
+  },
+  "assets/backgrounds/bg_1236.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 34994,
+   "expected_rgb_psnr": 43.296788,
+   "expected_worst_tile_psnr": 36.721331,
+   "expected_ssim": 0.989687
+  },
+  "assets/backgrounds/bg_1245.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 37628,
+   "expected_rgb_psnr": 42.6185,
+   "expected_worst_tile_psnr": 34.705485,
+   "expected_ssim": 0.98973
+  },
+  "assets/backgrounds/bg_1250.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 34435,
+   "expected_rgb_psnr": 43.806778,
+   "expected_worst_tile_psnr": 37.365728,
+   "expected_ssim": 0.991019
+  },
+  "assets/backgrounds/bg_1257.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 28850,
+   "expected_rgb_psnr": 42.790123,
+   "expected_worst_tile_psnr": 34.789045,
+   "expected_ssim": 0.990214
+  },
+  "assets/backgrounds/bg_1263.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 41765,
+   "expected_rgb_psnr": 42.537762,
+   "expected_worst_tile_psnr": 36.811891,
+   "expected_ssim": 0.989517
+  },
+  "assets/backgrounds/bg_1271.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 35115,
+   "expected_rgb_psnr": 43.142571,
+   "expected_worst_tile_psnr": 37.712573,
+   "expected_ssim": 0.989323
+  },
+  "assets/backgrounds/bg_1280.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 39278,
+   "expected_rgb_psnr": 42.96421,
+   "expected_worst_tile_psnr": 37.482928,
+   "expected_ssim": 0.989798
+  },
+  "assets/backgrounds/bg_1291.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 34350,
+   "expected_rgb_psnr": 43.801666,
+   "expected_worst_tile_psnr": 35.093041,
+   "expected_ssim": 0.990998
+  },
+  "assets/backgrounds/bg_1300.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 33163,
+   "expected_rgb_psnr": 43.595065,
+   "expected_worst_tile_psnr": 38.124552,
+   "expected_ssim": 0.990682
+  },
+  "assets/backgrounds/bg_1310.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 40010,
+   "expected_rgb_psnr": 42.72694,
+   "expected_worst_tile_psnr": 35.486915,
+   "expected_ssim": 0.989255
+  },
+  "assets/backgrounds/bg_1319.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 39383,
+   "expected_rgb_psnr": 43.317766,
+   "expected_worst_tile_psnr": 36.162691,
+   "expected_ssim": 0.989572
+  },
+  "assets/backgrounds/bg_1324.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 44975,
+   "expected_rgb_psnr": 41.173749,
+   "expected_worst_tile_psnr": 34.720415,
+   "expected_ssim": 0.988305
+  },
+  "assets/backgrounds/bg_1331.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 33878,
+   "expected_rgb_psnr": 43.561632,
+   "expected_worst_tile_psnr": 37.737198,
+   "expected_ssim": 0.989597
+  },
+  "assets/backgrounds/bg_1340.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 43934,
+   "expected_rgb_psnr": 42.931742,
+   "expected_worst_tile_psnr": 36.620997,
+   "expected_ssim": 0.98909
+  },
+  "assets/backgrounds/bg_1348.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 38834,
+   "expected_rgb_psnr": 42.177892,
+   "expected_worst_tile_psnr": 35.240365,
+   "expected_ssim": 0.988772
+  },
+  "assets/backgrounds/bg_1357.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 38207,
+   "expected_rgb_psnr": 43.471735,
+   "expected_worst_tile_psnr": 37.908153,
+   "expected_ssim": 0.990909
+  },
+  "assets/backgrounds/bg_1362.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 37537,
+   "expected_rgb_psnr": 43.354744,
+   "expected_worst_tile_psnr": 36.273308,
+   "expected_ssim": 0.990052
+  },
+  "assets/backgrounds/bg_1367.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 44054,
+   "expected_rgb_psnr": 42.939911,
+   "expected_worst_tile_psnr": 37.522381,
+   "expected_ssim": 0.989753
+  },
+  "assets/backgrounds/bg_1375.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 45557,
+   "expected_rgb_psnr": 41.995236,
+   "expected_worst_tile_psnr": 36.151675,
+   "expected_ssim": 0.988794
+  },
+  "assets/backgrounds/bg_1384.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 38031,
+   "expected_rgb_psnr": 42.423081,
+   "expected_worst_tile_psnr": 36.279881,
+   "expected_ssim": 0.989969
+  },
+  "assets/backgrounds/bg_1389.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 35900,
+   "expected_rgb_psnr": 43.338673,
+   "expected_worst_tile_psnr": 37.119918,
+   "expected_ssim": 0.989045
+  },
+  "assets/backgrounds/bg_559.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 12895,
+   "expected_rgb_psnr": 46.823632,
+   "expected_worst_tile_psnr": 39.126448,
+   "expected_ssim": 0.994317
+  },
+  "assets/backgrounds/bg_619.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 15319,
+   "expected_rgb_psnr": 46.123395,
+   "expected_worst_tile_psnr": 37.399374,
+   "expected_ssim": 0.993707
+  },
+  "assets/backgrounds/bg_689.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 13008,
+   "expected_rgb_psnr": 46.041394,
+   "expected_worst_tile_psnr": 36.766788,
+   "expected_ssim": 0.993356
+  },
+  "assets/backgrounds/bg_796.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 25316,
+   "expected_rgb_psnr": 44.659776,
+   "expected_worst_tile_psnr": 36.609379,
+   "expected_ssim": 0.991246
+  },
+  "assets/backgrounds/bg_807.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 13107,
+   "expected_rgb_psnr": 46.414659,
+   "expected_worst_tile_psnr": 36.913289,
+   "expected_ssim": 0.993876
+  },
+  "assets/backgrounds/bg_861.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 25941,
+   "expected_rgb_psnr": 43.25164,
+   "expected_worst_tile_psnr": 35.593283,
+   "expected_ssim": 0.991866
+  },
+  "assets/backgrounds/bg_880.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 26750,
+   "expected_rgb_psnr": 44.37204,
+   "expected_worst_tile_psnr": 38.48416,
+   "expected_ssim": 0.992138
+  },
+  "assets/backgrounds/bg_885.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 15161,
+   "expected_rgb_psnr": 45.449152,
+   "expected_worst_tile_psnr": 36.196994,
+   "expected_ssim": 0.992841
+  },
+  "assets/backgrounds/bg_961.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 29832,
+   "expected_rgb_psnr": 43.406776,
+   "expected_worst_tile_psnr": 37.576513,
+   "expected_ssim": 0.989401
+  },
+  "assets/previews/l1.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 4502,
+   "expected_rgb_psnr": 40.364523,
+   "expected_worst_tile_psnr": 28.843547,
+   "expected_ssim": 0.989339
+  },
+  "assets/previews/l10.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 6393,
+   "expected_rgb_psnr": 36.387481,
+   "expected_worst_tile_psnr": 25.540007,
+   "expected_ssim": 0.985272
+  },
+  "assets/previews/l11.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 12614,
+   "expected_rgb_psnr": 37.533916,
+   "expected_worst_tile_psnr": 31.168204,
+   "expected_ssim": 0.976626
+  },
+  "assets/previews/l12.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11214,
+   "expected_rgb_psnr": 38.059952,
+   "expected_worst_tile_psnr": 29.436543,
+   "expected_ssim": 0.982148
+  },
+  "assets/previews/l13.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 17481,
+   "expected_rgb_psnr": 36.9268,
+   "expected_worst_tile_psnr": 29.929996,
+   "expected_ssim": 0.975926
+  },
+  "assets/previews/l14.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11840,
+   "expected_rgb_psnr": 36.996043,
+   "expected_worst_tile_psnr": 28.302657,
+   "expected_ssim": 0.976994
+  },
+  "assets/previews/l15.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11363,
+   "expected_rgb_psnr": 38.254418,
+   "expected_worst_tile_psnr": 32.570037,
+   "expected_ssim": 0.982343
+  },
+  "assets/previews/l16.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 17583,
+   "expected_rgb_psnr": 36.277285,
+   "expected_worst_tile_psnr": 30.709752,
+   "expected_ssim": 0.975109
+  },
+  "assets/previews/l17.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11997,
+   "expected_rgb_psnr": 36.616063,
+   "expected_worst_tile_psnr": 27.897552,
+   "expected_ssim": 0.979859
+  },
+  "assets/previews/l18.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11582,
+   "expected_rgb_psnr": 37.501324,
+   "expected_worst_tile_psnr": 30.1755,
+   "expected_ssim": 0.97896
+  },
+  "assets/previews/l19.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 19182,
+   "expected_rgb_psnr": 36.316284,
+   "expected_worst_tile_psnr": 30.176184,
+   "expected_ssim": 0.976186
+  },
+  "assets/previews/l2.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 5475,
+   "expected_rgb_psnr": 38.716797,
+   "expected_worst_tile_psnr": 25.012279,
+   "expected_ssim": 0.988299
+  },
+  "assets/previews/l20.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11030,
+   "expected_rgb_psnr": 37.610816,
+   "expected_worst_tile_psnr": 30.725031,
+   "expected_ssim": 0.977773
+  },
+  "assets/previews/l21.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12382,
+   "expected_rgb_psnr": 38.01083,
+   "expected_worst_tile_psnr": 31.46054,
+   "expected_ssim": 0.979569
+  },
+  "assets/previews/l22.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 13437,
+   "expected_rgb_psnr": 36.147448,
+   "expected_worst_tile_psnr": 30.096815,
+   "expected_ssim": 0.976702
+  },
+  "assets/previews/l23.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 15682,
+   "expected_rgb_psnr": 36.751405,
+   "expected_worst_tile_psnr": 31.491938,
+   "expected_ssim": 0.975811
+  },
+  "assets/previews/l24.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15078,
+   "expected_rgb_psnr": 35.628593,
+   "expected_worst_tile_psnr": 26.223755,
+   "expected_ssim": 0.975493
+  },
+  "assets/previews/l25.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 18195,
+   "expected_rgb_psnr": 36.417218,
+   "expected_worst_tile_psnr": 28.756506,
+   "expected_ssim": 0.975096
+  },
+  "assets/previews/l26.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 13444,
+   "expected_rgb_psnr": 36.380525,
+   "expected_worst_tile_psnr": 27.515146,
+   "expected_ssim": 0.976352
+  },
+  "assets/previews/l27.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15400,
+   "expected_rgb_psnr": 35.554259,
+   "expected_worst_tile_psnr": 29.547114,
+   "expected_ssim": 0.976321
+  },
+  "assets/previews/l28.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12857,
+   "expected_rgb_psnr": 37.415063,
+   "expected_worst_tile_psnr": 30.661836,
+   "expected_ssim": 0.977812
+  },
+  "assets/previews/l29.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12500,
+   "expected_rgb_psnr": 36.17821,
+   "expected_worst_tile_psnr": 25.817185,
+   "expected_ssim": 0.977257
+  },
+  "assets/previews/l3.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 4418,
+   "expected_rgb_psnr": 39.805685,
+   "expected_worst_tile_psnr": 27.969376,
+   "expected_ssim": 0.987936
+  },
+  "assets/previews/l30.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 14434,
+   "expected_rgb_psnr": 36.717073,
+   "expected_worst_tile_psnr": 30.810002,
+   "expected_ssim": 0.976
+  },
+  "assets/previews/l31.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 16473,
+   "expected_rgb_psnr": 37.578171,
+   "expected_worst_tile_psnr": 29.953663,
+   "expected_ssim": 0.976914
+  },
+  "assets/previews/l32.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 14928,
+   "expected_rgb_psnr": 36.478911,
+   "expected_worst_tile_psnr": 29.86686,
+   "expected_ssim": 0.975114
+  },
+  "assets/previews/l33.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15169,
+   "expected_rgb_psnr": 37.130338,
+   "expected_worst_tile_psnr": 28.629773,
+   "expected_ssim": 0.979292
+  },
+  "assets/previews/l34.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 13739,
+   "expected_rgb_psnr": 37.172195,
+   "expected_worst_tile_psnr": 31.167664,
+   "expected_ssim": 0.978205
+  },
+  "assets/previews/l35.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 16457,
+   "expected_rgb_psnr": 36.710957,
+   "expected_worst_tile_psnr": 28.221573,
+   "expected_ssim": 0.975504
+  },
+  "assets/previews/l36.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15506,
+   "expected_rgb_psnr": 35.637624,
+   "expected_worst_tile_psnr": 25.534037,
+   "expected_ssim": 0.975662
+  },
+  "assets/previews/l37.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 19426,
+   "expected_rgb_psnr": 36.264483,
+   "expected_worst_tile_psnr": 30.715516,
+   "expected_ssim": 0.976346
+  },
+  "assets/previews/l38.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 17098,
+   "expected_rgb_psnr": 36.551166,
+   "expected_worst_tile_psnr": 27.031522,
+   "expected_ssim": 0.976584
+  },
+  "assets/previews/l39.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 16078,
+   "expected_rgb_psnr": 35.050022,
+   "expected_worst_tile_psnr": 24.173924,
+   "expected_ssim": 0.975029
+  },
+  "assets/previews/l4.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 9258,
+   "expected_rgb_psnr": 38.070913,
+   "expected_worst_tile_psnr": 29.146447,
+   "expected_ssim": 0.979792
+  },
+  "assets/previews/l40.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 20570,
+   "expected_rgb_psnr": 35.865434,
+   "expected_worst_tile_psnr": 28.822894,
+   "expected_ssim": 0.976894
+  },
+  "assets/previews/l41.avif": {
+   "codec": "avif",
+   "crf": 22,
+   "expected_bytes": 20122,
+   "expected_rgb_psnr": 33.987314,
+   "expected_worst_tile_psnr": 24.941477,
+   "expected_ssim": 0.979083
+  },
+  "assets/previews/l42.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 16042,
+   "expected_rgb_psnr": 36.135127,
+   "expected_worst_tile_psnr": 29.721862,
+   "expected_ssim": 0.975103
+  },
+  "assets/previews/l43.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 20879,
+   "expected_rgb_psnr": 36.140938,
+   "expected_worst_tile_psnr": 30.170155,
+   "expected_ssim": 0.976289
+  },
+  "assets/previews/l44.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 19302,
+   "expected_rgb_psnr": 34.920466,
+   "expected_worst_tile_psnr": 24.706783,
+   "expected_ssim": 0.975109
+  },
+  "assets/previews/l45.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 21734,
+   "expected_rgb_psnr": 34.94118,
+   "expected_worst_tile_psnr": 23.289446,
+   "expected_ssim": 0.975273
+  },
+  "assets/previews/l46.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11368,
+   "expected_rgb_psnr": 38.120428,
+   "expected_worst_tile_psnr": 28.635081,
+   "expected_ssim": 0.982182
+  },
+  "assets/previews/l47.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12041,
+   "expected_rgb_psnr": 36.402962,
+   "expected_worst_tile_psnr": 25.951982,
+   "expected_ssim": 0.97703
+  },
+  "assets/previews/l48.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11469,
+   "expected_rgb_psnr": 37.744309,
+   "expected_worst_tile_psnr": 30.461269,
+   "expected_ssim": 0.982231
+  },
+  "assets/previews/l49.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 16973,
+   "expected_rgb_psnr": 36.535155,
+   "expected_worst_tile_psnr": 31.929101,
+   "expected_ssim": 0.97583
+  },
+  "assets/previews/l5.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 4314,
+   "expected_rgb_psnr": 41.178401,
+   "expected_worst_tile_psnr": 30.458955,
+   "expected_ssim": 0.988905
+  },
+  "assets/previews/l50.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12493,
+   "expected_rgb_psnr": 35.181784,
+   "expected_worst_tile_psnr": 25.283921,
+   "expected_ssim": 0.978458
+  },
+  "assets/previews/l51.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 19746,
+   "expected_rgb_psnr": 35.694734,
+   "expected_worst_tile_psnr": 29.769324,
+   "expected_ssim": 0.975518
+  },
+  "assets/previews/l52.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11459,
+   "expected_rgb_psnr": 36.781793,
+   "expected_worst_tile_psnr": 28.447304,
+   "expected_ssim": 0.977541
+  },
+  "assets/previews/l53.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12285,
+   "expected_rgb_psnr": 37.666815,
+   "expected_worst_tile_psnr": 31.341432,
+   "expected_ssim": 0.979563
+  },
+  "assets/previews/l54.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 13455,
+   "expected_rgb_psnr": 36.101946,
+   "expected_worst_tile_psnr": 30.083469,
+   "expected_ssim": 0.976542
+  },
+  "assets/previews/l55.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 15860,
+   "expected_rgb_psnr": 36.768391,
+   "expected_worst_tile_psnr": 31.264323,
+   "expected_ssim": 0.976063
+  },
+  "assets/previews/l56.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15213,
+   "expected_rgb_psnr": 35.810602,
+   "expected_worst_tile_psnr": 26.190959,
+   "expected_ssim": 0.975562
+  },
+  "assets/previews/l57.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 13543,
+   "expected_rgb_psnr": 35.589119,
+   "expected_worst_tile_psnr": 24.502898,
+   "expected_ssim": 0.976451
+  },
+  "assets/previews/l58.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15161,
+   "expected_rgb_psnr": 35.692495,
+   "expected_worst_tile_psnr": 29.45164,
+   "expected_ssim": 0.976973
+  },
+  "assets/previews/l59.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12960,
+   "expected_rgb_psnr": 35.699763,
+   "expected_worst_tile_psnr": 24.987116,
+   "expected_ssim": 0.977594
+  },
+  "assets/previews/l6.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 10405,
+   "expected_rgb_psnr": 37.460394,
+   "expected_worst_tile_psnr": 30.270165,
+   "expected_ssim": 0.980861
+  },
+  "assets/previews/l60.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12804,
+   "expected_rgb_psnr": 35.979017,
+   "expected_worst_tile_psnr": 25.821317,
+   "expected_ssim": 0.977318
+  },
+  "assets/previews/l61.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 14454,
+   "expected_rgb_psnr": 36.584521,
+   "expected_worst_tile_psnr": 29.969443,
+   "expected_ssim": 0.975713
+  },
+  "assets/previews/l62.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 16684,
+   "expected_rgb_psnr": 37.195172,
+   "expected_worst_tile_psnr": 29.931115,
+   "expected_ssim": 0.976573
+  },
+  "assets/previews/l63.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 16226,
+   "expected_rgb_psnr": 37.020929,
+   "expected_worst_tile_psnr": 29.160921,
+   "expected_ssim": 0.976718
+  },
+  "assets/previews/l64.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 13860,
+   "expected_rgb_psnr": 36.791098,
+   "expected_worst_tile_psnr": 31.290333,
+   "expected_ssim": 0.977746
+  },
+  "assets/previews/l65.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 18367,
+   "expected_rgb_psnr": 36.514871,
+   "expected_worst_tile_psnr": 28.471695,
+   "expected_ssim": 0.976843
+  },
+  "assets/previews/l66.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15537,
+   "expected_rgb_psnr": 35.588086,
+   "expected_worst_tile_psnr": 25.527766,
+   "expected_ssim": 0.975208
+  },
+  "assets/previews/l67.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 19603,
+   "expected_rgb_psnr": 36.220223,
+   "expected_worst_tile_psnr": 30.08024,
+   "expected_ssim": 0.976376
+  },
+  "assets/previews/l68.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 17404,
+   "expected_rgb_psnr": 36.691182,
+   "expected_worst_tile_psnr": 25.910132,
+   "expected_ssim": 0.976869
+  },
+  "assets/previews/l69.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 15995,
+   "expected_rgb_psnr": 35.258829,
+   "expected_worst_tile_psnr": 24.190664,
+   "expected_ssim": 0.975152
+  },
+  "assets/previews/l7.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 11736,
+   "expected_rgb_psnr": 36.105268,
+   "expected_worst_tile_psnr": 27.264451,
+   "expected_ssim": 0.98008
+  },
+  "assets/previews/l70.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 18796,
+   "expected_rgb_psnr": 35.397858,
+   "expected_worst_tile_psnr": 27.515051,
+   "expected_ssim": 0.975106
+  },
+  "assets/previews/l71.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 16897,
+   "expected_rgb_psnr": 35.192087,
+   "expected_worst_tile_psnr": 28.141791,
+   "expected_ssim": 0.976651
+  },
+  "assets/previews/l72.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 17710,
+   "expected_rgb_psnr": 36.554387,
+   "expected_worst_tile_psnr": 29.844714,
+   "expected_ssim": 0.976924
+  },
+  "assets/previews/l73.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 20976,
+   "expected_rgb_psnr": 36.15296,
+   "expected_worst_tile_psnr": 30.251804,
+   "expected_ssim": 0.976386
+  },
+  "assets/previews/l74.avif": {
+   "codec": "avif",
+   "crf": 26,
+   "expected_bytes": 19031,
+   "expected_rgb_psnr": 36.087816,
+   "expected_worst_tile_psnr": 28.720209,
+   "expected_ssim": 0.975587
+  },
+  "assets/previews/l75.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 21752,
+   "expected_rgb_psnr": 35.302103,
+   "expected_worst_tile_psnr": 23.30669,
+   "expected_ssim": 0.976048
+  },
+  "assets/previews/l76.avif": {
+   "codec": "avif",
+   "crf": 24,
+   "expected_bytes": 22247,
+   "expected_rgb_psnr": 35.215491,
+   "expected_worst_tile_psnr": 27.993868,
+   "expected_ssim": 0.975319
+  },
+  "assets/previews/l8.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 5009,
+   "expected_rgb_psnr": 38.614602,
+   "expected_worst_tile_psnr": 26.914781,
+   "expected_ssim": 0.985673
+  },
+  "assets/previews/l9.avif": {
+   "codec": "avif",
+   "crf": 28,
+   "expected_bytes": 12092,
+   "expected_rgb_psnr": 36.740464,
+   "expected_worst_tile_psnr": 30.334267,
+   "expected_ssim": 0.975051
   },
   "assets/ui/level_screen_bg.webp": {
    "quality": 63,

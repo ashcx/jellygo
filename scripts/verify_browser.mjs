@@ -1965,9 +1965,9 @@ async function main() {
         previewSrc: previewImg ? previewImg.getAttribute('src') : '',
       };
     })()`);
-    assert(s4lsPage5.count === 15 && !s4lsPage5.l75Class.includes('locked') && s4lsPage5.previewLabel.includes('Level 75') && s4lsPage5.previewSrc.includes('l75.webp'),
+    assert(s4lsPage5.count === 15 && !s4lsPage5.l75Class.includes('locked') && s4lsPage5.previewLabel.includes('Level 75') && s4lsPage5.previewSrc.includes('l75.avif'),
       `S4-T5 sandbox-on l75/preview wrong: ${JSON.stringify(s4lsPage5)}`);
-    console.log('✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 shows real WebP preview:', s4lsPage5);
+    console.log('✓ S4-T5 sandbox ON: all 75 enabled, total 181, l75 shows real AVIF preview:', s4lsPage5);
     await client.screenshot(path.join(SHOT_DIR, 'levelselect.png'));
     await client.setViewport(852, 393, true);
     await sleep(200);

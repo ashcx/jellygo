@@ -25,6 +25,7 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
+  '.avif': 'image/avif',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
@@ -61,7 +62,10 @@ function isStampedValid(res) {
 }
 
 function buildValidatedResponse(buf, pathname, existingContentType) {
-  const ct = existingContentType || mimeForPath(pathname);
+  const isGeneric =
+    !existingContentType ||
+    existingContentType.split(';')[0].trim().toLowerCase() === 'application/octet-stream';
+  const ct = isGeneric ? mimeForPath(pathname) : existingContentType;
   const headers = new Headers({
     'Content-Type': ct,
     'Content-Length': String(buf.byteLength),
@@ -208,6 +212,12 @@ async function validateAndPrepareResponse(res, pathname) {
     const bytes = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
     const isOggS = bytes.length === 4 && bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53;
     if (!isOggS) return null;
+  }
+  if (/\.avif$/i.test(relPath)) {
+    if (buf.byteLength < 12) return null;
+    const bytes = new Uint8Array(buf, 4, 4);
+    const isFtyp = bytes[0] === 0x66 && bytes[1] === 0x74 && bytes[2] === 0x79 && bytes[3] === 0x70;
+    if (!isFtyp) return null;
   }
   if (!isHtmlAsset) {
     const head = new TextDecoder().decode(buf.slice(0, 64)).trimStart().toLowerCase();
