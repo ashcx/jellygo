@@ -165,6 +165,8 @@ export class SaveStore {
   private sfxChoice: boolean | null = null;
   private musicChoice: boolean | null = null;
   private adoptedRaw: string | null = null;
+  private adoptedOnLastSave = false;
+  private mutating = false;
   private lifetimeDirty = false;
   private lifetimeRetryCount = 0;
   private pendingLifetime: LifetimeStats = defaultLifetime();
@@ -346,11 +348,21 @@ export class SaveStore {
   }
 
   private adoptBlob(raw: string | null): boolean {
+    this.adoptedOnLastSave = true;
+    if (raw === null) {
+      this.sfxChoice = null;
+      this.musicChoice = null;
+    }
     this.load(raw);
     this.lastWrittenSave = this.adoptedRaw ?? raw;
+    if (raw === null && !this.mutating) {
+      this.lifetimeDirty = false;
+      this.pendingLifetime = defaultLifetime();
+      this.lifetimeRetryCount = 0;
+      return false;
+    }
     if (this.lifetimeDirty) {
       for (const field of LIFETIME_FIELDS) this.state.lifetime[field] += this.pendingLifetime[field];
-      this.lifetimeRetryCount = 0;
       return this.failSave();
     }
     this.lifetimeRetryCount = 0;
@@ -359,6 +371,7 @@ export class SaveStore {
 
   public save(): boolean {
     this.clearLifetimeSaveTimer();
+    this.adoptedOnLastSave = false;
     if (this.saveTokenUnsynced) {
       this.saveTokenUnsynced = false;
       const unsyncedRaw = this.safeGet(SAVE_KEY_V2);
@@ -376,10 +389,10 @@ export class SaveStore {
     if (this.legacyReadFailed) {
       if (this.migrateLegacy()) return this.failSave();
       this.legacyReadFailed = false;
+      const confirm = this.safeGet(SAVE_KEY_V2);
+      if (confirm === undefined) return this.failSave();
+      if (confirm !== this.lastWrittenSave) return this.adoptBlob(confirm);
     }
-    const confirm = this.safeGet(SAVE_KEY_V2);
-    if (confirm === undefined) return this.failSave();
-    if (confirm !== this.lastWrittenSave) return this.adoptBlob(confirm);
     const serialized = JSON.stringify(this.state);
     try {
       this.storage.setItem(SAVE_KEY_V2, serialized);
@@ -391,7 +404,24 @@ export class SaveStore {
     this.lifetimeDirty = false;
     this.lifetimeRetryCount = 0;
     this.pendingLifetime = defaultLifetime();
+    this.sfxChoice = null;
+    this.musicChoice = null;
     return true;
+  }
+
+  private mutateAndSave(apply: () => void): boolean {
+    this.mutating = true;
+    try {
+      apply();
+      const ok = this.save();
+      if (!ok && this.adoptedOnLastSave && !this.futureVersionBlocked) {
+        apply();
+        return this.save();
+      }
+      return ok;
+    } finally {
+      this.mutating = false;
+    }
   }
 
   public resetProgress(): void {
@@ -414,40 +444,46 @@ export class SaveStore {
   }
 
   public setQuality(quality: QualityLevel): void {
-    this.state.quality = sanitizeQuality(quality);
-    this.save();
+    this.mutateAndSave(() => {
+      this.state.quality = sanitizeQuality(quality);
+    });
   }
 
   public setHat(hat: string): void {
-    this.state.hat = hat;
-    this.save();
+    this.mutateAndSave(() => {
+      this.state.hat = hat;
+    });
   }
 
   public setSandboxUnlock(on: boolean): void {
-    this.state.sandboxUnlock = on;
-    this.save();
+    this.mutateAndSave(() => {
+      this.state.sandboxUnlock = on;
+    });
   }
 
   public setAudioPrefs(prefs: { sfx?: boolean; music?: boolean }): void {
-    if (prefs.sfx !== undefined) {
-      this.state.sfx = prefs.sfx;
-      this.sfxChoice = prefs.sfx;
-    }
-    if (prefs.music !== undefined) {
-      this.state.music = prefs.music;
-      this.musicChoice = prefs.music;
-    }
-    this.save();
+    this.mutateAndSave(() => {
+      if (prefs.sfx !== undefined) {
+        this.state.sfx = prefs.sfx;
+        this.sfxChoice = prefs.sfx;
+      }
+      if (prefs.music !== undefined) {
+        this.state.music = prefs.music;
+        this.musicChoice = prefs.music;
+      }
+    });
   }
 
   public setNewHats(on: boolean): void {
-    this.state.newHats = on;
-    this.save();
+    this.mutateAndSave(() => {
+      this.state.newHats = on;
+    });
   }
 
   public setStorySeen(seen = true): void {
-    this.state.storySeen = seen;
-    this.save();
+    this.mutateAndSave(() => {
+      this.state.storySeen = seen;
+    });
   }
 
   public hasAchievement(name: string): boolean {
@@ -456,9 +492,12 @@ export class SaveStore {
 
   public unlockAchievement(name: string, opts: { mappedHat?: boolean } = {}): boolean {
     if (this.hasAchievement(name)) return false;
-    this.state.achievements.push(name);
-    if (opts.mappedHat) this.state.newHats = true;
-    return this.save();
+    return this.mutateAndSave(() => {
+      if (!this.state.achievements.includes(name)) {
+        this.state.achievements.push(name);
+      }
+      if (opts.mappedHat) this.state.newHats = true;
+    });
   }
 
   public addLifetimeDelta(delta: Partial<LifetimeStats>): void {
@@ -476,8 +515,9 @@ export class SaveStore {
     }
     if (changed) {
       this.lifetimeDirty = true;
-      this.lifetimeRetryCount = 0;
-      this.scheduleLifetimeSave();
+      if (this.lifetimeRetryCount < 5) {
+        this.scheduleLifetimeSave();
+      }
     }
   }
 
@@ -492,22 +532,43 @@ export class SaveStore {
   public recordVictory(levelId: string, score: number, stars: number, timeSec: number, survived: number): void {
     if (!isRecordableLevelId(levelId)) return;
     const cleanScore = num(score, 0);
-    const prevTop = this.state.topScores[levelId];
-    if (prevTop === undefined || cleanScore > prevTop) this.state.topScores[levelId] = cleanScore;
     const cleanStars = Math.min(3, num(stars, 0));
-    if (cleanStars > (this.state.bestStars[levelId] ?? 0)) this.state.bestStars[levelId] = cleanStars;
-    const skipIndex = this.state.skipped.indexOf(levelId);
-    if (skipIndex !== -1) this.state.skipped.splice(skipIndex, 1);
-    this.state.lifetime.score += cleanScore;
-    this.state.lifetime.time += num(timeSec, 0);
-    this.state.lifetime.jellies_survived += num(survived, 0);
-    this.save();
+    const cleanTime = num(timeSec, 0);
+    const cleanSurvived = num(survived, 0);
+    let appliedDelta = false;
+    this.mutateAndSave(() => {
+      const prevTop = this.state.topScores[levelId];
+      if (prevTop === undefined || cleanScore > prevTop) this.state.topScores[levelId] = cleanScore;
+      if (cleanStars > (this.state.bestStars[levelId] ?? 0)) this.state.bestStars[levelId] = cleanStars;
+      const skipIndex = this.state.skipped.indexOf(levelId);
+      if (skipIndex !== -1) this.state.skipped.splice(skipIndex, 1);
+      if (!appliedDelta) {
+        this.pendingLifetime.score += cleanScore;
+        this.pendingLifetime.time += cleanTime;
+        this.pendingLifetime.jellies_survived += cleanSurvived;
+        this.lifetimeDirty = true;
+        this.state.lifetime.score += cleanScore;
+        this.state.lifetime.time += cleanTime;
+        this.state.lifetime.jellies_survived += cleanSurvived;
+        appliedDelta = true;
+      }
+    });
   }
 
   public recordDefeat(timeSec: number, survived: number): void {
-    this.state.lifetime.time += num(timeSec, 0);
-    this.state.lifetime.jellies_survived += num(survived, 0);
-    this.save();
+    const cleanTime = num(timeSec, 0);
+    const cleanSurvived = num(survived, 0);
+    let appliedDelta = false;
+    this.mutateAndSave(() => {
+      if (!appliedDelta) {
+        this.pendingLifetime.time += cleanTime;
+        this.pendingLifetime.jellies_survived += cleanSurvived;
+        this.lifetimeDirty = true;
+        this.state.lifetime.time += cleanTime;
+        this.state.lifetime.jellies_survived += cleanSurvived;
+        appliedDelta = true;
+      }
+    });
   }
 
   public totalScore(): number {
@@ -527,8 +588,11 @@ export class SaveStore {
 
   public skipLevel(levelId: string): boolean {
     if (!this.canSkip(levelId)) return false;
-    this.state.skipped.push(levelId);
-    return this.save();
+    return this.mutateAndSave(() => {
+      if (!this.state.skipped.includes(levelId)) {
+        this.state.skipped.push(levelId);
+      }
+    });
   }
 
   public isSandboxActive(): boolean {

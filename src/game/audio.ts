@@ -39,8 +39,6 @@ const SFX_FILES = [
   'button_error',
   'button_paper_over',
   'button_paper_down',
-  'menu_screen',
-  'level_screen',
   'restart_message',
   'result_tick',
   'achievement',
@@ -56,8 +54,15 @@ const MAX_ACTIVE_VOICES = 14;
 const TARGET_SFX_PEAK = 0.72;
 const MAX_NORM_GAIN = 6.0;
 const MIN_NORM_GAIN = 0.65;
-const MUSIC_FETCH_TIMEOUT_MS = 8000;
+const MUSIC_FETCH_TIMEOUT_MS = 20000;
 const PENDING_EXPIRY_MS = 5000;
+
+function sfxThrottleKey(name: SfxName): string {
+  if (name === 'shoot1' || name === 'shoot2') return 'shoot';
+  if (name === 'fight1' || name === 'fight2') return 'fight';
+  if (name === 'building_help1' || name === 'building_help2') return 'building_help';
+  return name;
+}
 
 export interface SoundManagerOptions {
   sfxEnabled?: boolean;
@@ -85,10 +90,19 @@ export class SoundManager {
   private decodePromise: Promise<void> | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private normGains = new Map<string, number>();
+  private failedSfx = new Set<SfxName>();
+  private codecUnsupported = false;
+  private prefetchedMusic = new Set<MusicTrack>();
   private pendingPlays = new Map<SfxName, { volume: number; playbackRate: number; expiresAt: number }>();
   private pendingRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private musicGain: GainNode | null = null;
   private musicSource: AudioBufferSourceNode | null = null;
+  private musicEl: HTMLAudioElement | null = null;
+  private musicMediaSource: MediaElementAudioSourceNode | null = null;
+  private musicElTrack: MusicTrack | null = null;
+  private musicUsingElement = false;
+  private musicClearingSrc = false;
+  private musicFallbackMode = false;
   private musicBuffer: AudioBuffer | null = null;
   private musicBufferTrack: MusicTrack | null = null;
   private musicTrack: MusicTrack = 'menu';
@@ -110,6 +124,7 @@ export class SoundManager {
   private musicFadeEndTimer: ReturnType<typeof setTimeout> | null = null;
   private musicFadeToken = 0;
   private chargingSource: AudioBufferSourceNode | null = null;
+  private chargingGain: GainNode | null = null;
   private chargingRelease: (() => void) | null = null;
   private chargingStarts = 0;
   private lastPlayAt = new Map<string, number>();
@@ -129,7 +144,7 @@ export class SoundManager {
     this.musicEnabled = options.musicEnabled ?? legacyPref('jg_music');
     this.onSfxChange = options.onSfxChange;
     this.onMusicChange = options.onMusicChange;
-    if (options.autoPrefetch !== false) {
+    if (options.autoPrefetch !== false && this.sfxEnabled) {
       void this.prefetchRaw();
     }
     if (typeof document !== 'undefined') {
@@ -140,19 +155,48 @@ export class SoundManager {
             this.pausedByVisibility = true;
             this.pauseMusicPlayback();
           }
-        } else if (this.pausedByVisibility) {
-          this.pausedByVisibility = false;
-          this.resumeMusicPlayback();
+          this.stopChargingLoop();
+          if (this.ctx && this.ctx.state === 'running') {
+            void this.ctx.suspend().catch(() => {});
+          }
+        } else {
+          if (this.ctx && this.isCtxPaused(this.ctx) && (this.sfxEnabled || this.musicEnabled) && this.unlocked) {
+            void this.ctx.resume().then(() => {
+              this.flushAllPendingPlays();
+              if (this.pausedByVisibility) {
+                this.pausedByVisibility = false;
+                this.resumeMusicPlayback();
+              }
+            }).catch(() => {});
+          } else if (this.pausedByVisibility) {
+            this.pausedByVisibility = false;
+            this.resumeMusicPlayback();
+          }
         }
       });
     }
   }
 
   public startBackgroundPrefetch(): void {
+    if (!this.sfxEnabled) return;
     void this.prefetchRaw();
   }
 
+  public prefetchMusic(track: MusicTrack): void {
+    if (!this.musicEnabled || this.prefetchedMusic.has(track) || typeof fetch !== 'function') return;
+    this.prefetchedMusic.add(track);
+    const url = this.musicUrl(track);
+    void fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : undefined))
+      .catch(() => {
+        this.prefetchedMusic.delete(track);
+      });
+  }
+
   private fetchRaw(name: SfxName): Promise<ArrayBuffer | null> {
+    if (this.buffers.has(name) || this.failedSfx.has(name) || this.codecUnsupported) {
+      return Promise.resolve(null);
+    }
     const cached = this.rawBuffers.get(name);
     if (cached) return Promise.resolve(cached);
     const inflight = this.rawFetches.get(name);
@@ -163,7 +207,9 @@ export class SoundManager {
         const res = await fetch(`./assets/sounds/${name}.opus`);
         if (!res.ok) return null;
         const arr = await res.arrayBuffer();
-        this.rawBuffers.set(name, arr);
+        if (!this.buffers.has(name) && !this.failedSfx.has(name) && !this.codecUnsupported) {
+          this.rawBuffers.set(name, arr);
+        }
         return arr;
       } catch {
         return null;
@@ -176,19 +222,50 @@ export class SoundManager {
   }
 
   private async prefetchRaw(): Promise<void> {
-    if (this.prefetchStarted || typeof window === 'undefined' || typeof fetch !== 'function') return;
+    if (
+      this.prefetchStarted ||
+      !this.sfxEnabled ||
+      this.codecUnsupported ||
+      typeof window === 'undefined' ||
+      typeof fetch !== 'function'
+    ) {
+      return;
+    }
     this.prefetchStarted = true;
     const BATCH_SIZE = 2;
     for (let i = 0; i < SFX_FILES.length; i += BATCH_SIZE) {
+      if (!this.sfxEnabled || this.codecUnsupported) {
+        this.prefetchStarted = false;
+        return;
+      }
       const batch = SFX_FILES.slice(i, i + BATCH_SIZE);
       await Promise.all(batch.map((name) => this.fetchRaw(name)));
       if (i + BATCH_SIZE < SFX_FILES.length) {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
     }
-    if (this.ctx) {
+    if (this.ctx && this.sfxEnabled && !this.codecUnsupported) {
       void this.decodeAll();
     }
+  }
+
+  private isCtxPaused(ctx: AudioContext): boolean {
+    const s = ctx.state as string;
+    return s === 'suspended' || s === 'interrupted';
+  }
+
+  public isRunning(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  private ensureMusicGain(ctx: AudioContext): GainNode {
+    if (!this.musicGain) {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(ctx.destination);
+      this.musicGain = g;
+    }
+    return this.musicGain;
   }
 
   private ensureAudioGraph(): AudioContext | null {
@@ -210,6 +287,7 @@ export class SoundManager {
         this.compressor = compressor;
         ctx.addEventListener?.('statechange', () => {
           if (ctx.state === 'running') {
+            this.unlocked = true;
             this.flushAllPendingPlays();
           }
         });
@@ -222,19 +300,44 @@ export class SoundManager {
     return this.ctx;
   }
 
-  public unlock(): void {
+  public unlock(): Promise<boolean> {
+    if (!this.sfxEnabled && !this.musicEnabled) return Promise.resolve(false);
     const ctx = this.ensureAudioGraph();
-    if (!ctx) return;
+    if (!ctx) return Promise.resolve(false);
     const firstUnlock = !this.unlocked;
-    this.unlocked = true;
-    if (ctx.state === 'suspended') {
-      void ctx.resume().then(() => this.flushAllPendingPlays()).catch(() => {});
+    let resumePromise: Promise<boolean>;
+    if (this.isCtxPaused(ctx)) {
+      resumePromise = ctx
+        .resume()
+        .then(() => {
+          this.unlocked = ctx.state === 'running';
+          this.flushAllPendingPlays();
+          if (
+            this.unlocked &&
+            this.musicEnabled &&
+            this.musicIntended &&
+            !this.musicPlayingState &&
+            !this.musicHidden &&
+            !this.musicLoads.has(this.musicTrack)
+          ) {
+            this.startMusic(this.musicTrack);
+          }
+          return this.unlocked;
+        })
+        .catch(() => false);
+    } else {
+      this.unlocked = ctx.state === 'running';
+      if (this.unlocked) this.flushAllPendingPlays();
+      resumePromise = Promise.resolve(this.unlocked);
     }
-    if (!this.prefetchStarted) {
-      void this.prefetchRaw();
+    if (this.sfxEnabled && !this.codecUnsupported) {
+      if (!this.prefetchStarted) {
+        void this.prefetchRaw();
+      }
+      void this.decodeAll();
     }
-    void this.decodeAll();
     if (
+      this.unlocked &&
       this.musicEnabled &&
       (firstUnlock || this.musicIntended) &&
       !this.musicPlayingState &&
@@ -242,6 +345,7 @@ export class SoundManager {
     ) {
       this.startMusic(this.musicTrack);
     }
+    return resumePromise;
   }
 
   private computePeakGain(buf: AudioBuffer): number {
@@ -292,7 +396,8 @@ export class SoundManager {
     if (!buf) return 'unavailable';
 
     const now = performance.now();
-    const last = this.lastPlayAt.get(name) ?? -Infinity;
+    const tKey = sfxThrottleKey(name);
+    const last = this.lastPlayAt.get(tKey) ?? -Infinity;
     if ((!bypassIntervalThrottle && now - last < MIN_SFX_INTERVAL_MS) || this.activeVoices >= MAX_ACTIVE_VOICES) {
       this.droppedThrottled++;
       return 'throttled';
@@ -311,6 +416,17 @@ export class SoundManager {
       let ended = false;
       src.onended = () => {
         ended = true;
+        src.onended = null;
+        try {
+          src.disconnect();
+        } catch {
+          // Ignore already disconnected node
+        }
+        try {
+          gain.disconnect();
+        } catch {
+          // Ignore already disconnected node
+        }
         if (counted) {
           counted = false;
           this.activeVoices = Math.max(0, this.activeVoices - 1);
@@ -320,7 +436,7 @@ export class SoundManager {
         }
       };
       src.start();
-      this.lastPlayAt.set(name, now);
+      this.lastPlayAt.set(tKey, now);
       if (!ended) {
         counted = true;
         this.activeVoices++;
@@ -344,7 +460,7 @@ export class SoundManager {
       return;
     }
     if (!this.sfxEnabled) return;
-    if (!this.ctx || this.ctx.state === 'suspended') {
+    if (!this.ctx || this.isCtxPaused(this.ctx)) {
       void this.ctx?.resume().then(() => this.flushAllPendingPlays()).catch(() => {});
       return;
     }
@@ -373,7 +489,7 @@ export class SoundManager {
   }
 
   private decodeAll(): Promise<void> {
-    if (!this.ctx) return Promise.resolve();
+    if (!this.ctx || !this.sfxEnabled || this.codecUnsupported) return Promise.resolve();
     if (this.decodePromise) {
       this.decodeNeeded = true;
       return this.decodePromise;
@@ -384,31 +500,41 @@ export class SoundManager {
           this.decodeNeeded = false;
           const CHUNK_SIZE = 6;
           for (let i = 0; i < SFX_FILES.length; i += CHUNK_SIZE) {
+            if (!this.sfxEnabled || this.codecUnsupported) break;
             const chunk = SFX_FILES.slice(i, i + CHUNK_SIZE);
             await Promise.all(
               chunk.map(async (name) => {
-                if (!this.ctx) return;
+                if (!this.ctx || !this.sfxEnabled || this.codecUnsupported) return;
                 if (this.buffers.has(name)) {
+                  this.rawBuffers.delete(name);
                   this.flushPendingPlay(name);
                   return;
                 }
+                if (this.failedSfx.has(name)) return;
                 const raw = await this.fetchRaw(name);
                 if (!raw || !this.ctx) return;
+                this.rawBuffers.delete(name);
                 try {
-                  const buf = await this.ctx.decodeAudioData(raw.slice(0));
+                  const buf = await this.ctx.decodeAudioData(raw);
                   this.buffers.set(name, buf);
                   this.normGains.set(name, this.computePeakGain(buf));
                   this.flushPendingPlay(name);
                 } catch {
+                  this.failedSfx.add(name);
                   this.pendingPlays.delete(name);
+                  if (this.failedSfx.size >= 3 && this.buffers.size === 0) {
+                    this.codecUnsupported = true;
+                    this.rawBuffers.clear();
+                    this.pendingPlays.clear();
+                  }
                 }
               }),
             );
-            if (i + CHUNK_SIZE < SFX_FILES.length) {
+            if (i + CHUNK_SIZE < SFX_FILES.length && this.sfxEnabled && !this.codecUnsupported) {
               await new Promise<void>((resolve) => setTimeout(resolve, 0));
             }
           }
-        } while (this.decodeNeeded);
+        } while (this.decodeNeeded && this.sfxEnabled && !this.codecUnsupported);
       } finally {
         this.decodePromise = null;
         const now = Date.now();
@@ -423,10 +549,10 @@ export class SoundManager {
   public playCounts = new Map<string, number>();
 
   public play(name: SfxName, volume = 0.65, playbackRate = 1, retryLeft = 1): void {
-    if (!this.sfxEnabled) return;
+    if (!this.sfxEnabled || this.codecUnsupported || this.failedSfx.has(name)) return;
     const ctx = this.ensureAudioGraph();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
+    if (this.isCtxPaused(ctx)) {
       this.droppedSuspended++;
       if (retryLeft > 0) {
         this.pendingPlays.set(name, { volume, playbackRate, expiresAt: Date.now() + PENDING_EXPIRY_MS });
@@ -463,41 +589,44 @@ export class SoundManager {
 
   private async fetchAndDecodeMusic(track: MusicTrack, ctx: AudioContext): Promise<AudioBuffer | null> {
     if (typeof fetch !== 'function') return null;
-    const controller = typeof AbortController === 'function' ? new AbortController() : null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    try {
-      const url = this.musicUrl(track);
-      const load = (async () => {
-        const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
-        if (!res.ok) return null;
-        return await res.arrayBuffer();
-      })();
-      void load.catch(() => {});
-      const raw = await Promise.race([
-        load,
-        new Promise<null>((resolve) => {
-          timer = setTimeout(() => {
-            controller?.abort();
-            resolve(null);
-          }, MUSIC_FETCH_TIMEOUT_MS);
-        }),
-      ]);
-      if (!raw || raw.byteLength === 0) return null;
-      if (timer !== null) {
-        clearTimeout(timer);
-        timer = null;
+    const url = this.musicUrl(track);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        const load = (async () => {
+          const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+          if (!res.ok) return null;
+          return await res.arrayBuffer();
+        })();
+        void load.catch(() => {});
+        const raw = await Promise.race([
+          load,
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => {
+              controller?.abort();
+              resolve(null);
+            }, MUSIC_FETCH_TIMEOUT_MS);
+          }),
+        ]);
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (!raw || raw.byteLength === 0) continue;
+        return await Promise.race([
+          ctx.decodeAudioData(raw),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), MUSIC_FETCH_TIMEOUT_MS);
+          }),
+        ]);
+      } catch {
+        // Retry once on transient network failure
+      } finally {
+        if (timer !== null) clearTimeout(timer);
       }
-      return await Promise.race([
-        ctx.decodeAudioData(raw.slice(0)),
-        new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), MUSIC_FETCH_TIMEOUT_MS);
-        }),
-      ]);
-    } catch {
-      return null;
-    } finally {
-      if (timer !== null) clearTimeout(timer);
     }
+    return null;
   }
 
   private loadMusic(track: MusicTrack, ctx: AudioContext): Promise<AudioBuffer | null> {
@@ -516,7 +645,55 @@ export class SoundManager {
     return req;
   }
 
+  private hasActiveMusic(): boolean {
+    return this.musicPlayingState && Boolean(this.musicSource || (this.musicUsingElement && this.musicEl));
+  }
+
+  private ensureMusicElement(ctx: AudioContext): HTMLAudioElement | null {
+    if (this.musicFallbackMode) return null;
+    if (typeof Audio === 'undefined' && typeof document === 'undefined') return null;
+    if (!this.musicEl) {
+      try {
+        const el = typeof document !== 'undefined' ? document.createElement('audio') : new Audio();
+        el.loop = true;
+        el.preload = 'auto';
+        const mediaSrc = ctx.createMediaElementSource(el);
+        const gain = this.ensureMusicGain(ctx);
+        mediaSrc.connect(gain);
+        el.addEventListener('error', () => {
+          if (this.musicClearingSrc || !el.getAttribute('src') || !this.musicUsingElement || this.musicFallbackMode) {
+            return;
+          }
+          const track = this.musicElTrack;
+          this.musicFallbackMode = true;
+          this.musicUsingElement = false;
+          this.musicElTrack = null;
+          if (this.musicMediaSource) {
+            try {
+              this.musicMediaSource.disconnect();
+            } catch {
+              // Ignore disconnect error
+            }
+            this.musicMediaSource = null;
+          }
+          if (track !== null && this.musicIntended && this.musicEnabled && this.unlocked && !this.musicHidden && this.ctx) {
+            this.startDecodedMusicFallback(track, this.ctx, ++this.musicLoadToken, 1.0);
+          }
+        });
+        this.musicEl = el;
+        this.musicMediaSource = mediaSrc;
+      } catch {
+        this.musicFallbackMode = true;
+        return null;
+      }
+    }
+    return this.musicEl;
+  }
+
   private getLiveMusicOffset(): number {
+    if (this.musicUsingElement && this.musicEl) {
+      return Number.isFinite(this.musicEl.currentTime) ? this.musicEl.currentTime : this.musicPausedOffset;
+    }
     if (!this.musicBuffer || this.musicBuffer.duration <= 0) return 0;
     if (!this.musicPlayingState || !this.musicSource || !this.ctx) {
       return this.musicPausedOffset % this.musicBuffer.duration;
@@ -526,7 +703,7 @@ export class SoundManager {
   }
 
   private currentMusicVolume(): number {
-    if (!this.musicPlayingState || !this.musicSource) return 0;
+    if (!this.hasActiveMusic()) return 0;
     if (this.musicFadeDurMs <= 0) return this.musicVolTarget;
     const t = Math.max(0, Math.min(1, (performance.now() - this.musicFadeStartMs) / this.musicFadeDurMs));
     return this.musicVolStart + (this.musicVolTarget - this.musicVolStart) * t;
@@ -536,6 +713,18 @@ export class SoundManager {
     if (this.musicFadeEndTimer !== null) {
       clearTimeout(this.musicFadeEndTimer);
       this.musicFadeEndTimer = null;
+    }
+    if (this.musicUsingElement && this.musicEl) {
+      if (preserveOffset && Number.isFinite(this.musicEl.currentTime)) {
+        this.musicPausedOffset = this.musicEl.currentTime;
+      } else if (!preserveOffset) {
+        this.musicPausedOffset = 0;
+      }
+      try {
+        this.musicEl.pause();
+      } catch {
+        // Ignore pause error
+      }
     }
     if (this.musicSource) {
       if (preserveOffset && this.ctx && this.musicBuffer && this.musicBuffer.duration > 0) {
@@ -565,6 +754,87 @@ export class SoundManager {
     this.musicFadeDurMs = 0;
   }
 
+  private beginElementMusicPlayback(
+    track: MusicTrack,
+    el: HTMLAudioElement,
+    fadeSeconds: number,
+    resetTime: boolean,
+  ): void {
+    const ctx = this.ensureAudioGraph();
+    if (!ctx || !this.musicEnabled || !this.unlocked || this.musicTrack !== track) return;
+    if (this.musicHidden) {
+      this.pausedByVisibility = true;
+      return;
+    }
+    if (this.isCtxPaused(ctx)) {
+      void ctx.resume().catch(() => {});
+    }
+
+    const token = this.musicLoadToken;
+    if (this.musicFadeEndTimer !== null) {
+      clearTimeout(this.musicFadeEndTimer);
+      this.musicFadeEndTimer = null;
+    }
+    this.musicUsingElement = true;
+    const gain = this.ensureMusicGain(ctx);
+    const t0 = ctx.currentTime;
+    gain.gain.cancelScheduledValues(t0);
+    gain.gain.setValueAtTime(0, t0);
+
+    if (resetTime || this.musicElTrack !== track) {
+      try {
+        el.pause();
+      } catch {
+        // Ignore
+      }
+      this.musicPausedOffset = 0;
+      this.musicElTrack = track;
+      el.src = this.musicUrl(track);
+    }
+
+    this.musicActiveTrack = track;
+    this.musicPlayingState = false;
+    this.musicVolStart = 0;
+    this.musicVolTarget = 0;
+    this.musicFadeDurMs = 0;
+
+    void el
+      .play()
+      .then(() => {
+        if (
+          token !== this.musicLoadToken ||
+          !this.musicEnabled ||
+          !this.unlocked ||
+          this.musicTrack !== track ||
+          this.musicHidden ||
+          !this.musicIntended
+        ) {
+          if (!this.musicEnabled || !this.musicIntended || this.musicHidden) {
+            try {
+              el.pause();
+            } catch {
+              // Ignore
+            }
+          }
+          return;
+        }
+        this.musicPlayingState = true;
+        this.fadeMusicTo(MUSIC_BASE_VOLUME * (this.musicDucked ? 0.5 : 1), fadeSeconds);
+      })
+      .catch((err: { name?: string } | undefined) => {
+        if (token !== this.musicLoadToken || err?.name === 'AbortError') return;
+        if (err?.name === 'NotAllowedError') {
+          this.unlocked = false;
+          this.musicPlayingState = false;
+          return;
+        }
+        this.musicFallbackMode = true;
+        this.musicUsingElement = false;
+        this.musicElTrack = null;
+        this.startDecodedMusicFallback(track, ctx, token, fadeSeconds);
+      });
+  }
+
   private beginMusicPlayback(track: MusicTrack, buf: AudioBuffer, fadeSeconds: number): void {
     const ctx = this.ensureAudioGraph();
     if (!ctx || !this.musicEnabled || !this.unlocked || this.musicTrack !== track) return;
@@ -572,17 +842,13 @@ export class SoundManager {
       this.pausedByVisibility = true;
       return;
     }
-    if (ctx.state === 'suspended') {
+    if (this.isCtxPaused(ctx)) {
       void ctx.resume().catch(() => {});
     }
 
     this.stopMusicNode(true);
-    if (!this.musicGain) {
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      g.connect(this.compressor ?? ctx.destination);
-      this.musicGain = g;
-    }
+    this.musicUsingElement = false;
+    const gain = this.ensureMusicGain(ctx);
 
     const dur = buf.duration > 0 ? buf.duration : 0;
     const offset = dur > 0 ? this.musicPausedOffset % dur : 0;
@@ -590,10 +856,10 @@ export class SoundManager {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      src.connect(this.musicGain);
+      src.connect(gain);
       const t0 = ctx.currentTime;
-      this.musicGain.gain.cancelScheduledValues(t0);
-      this.musicGain.gain.setValueAtTime(0, t0);
+      gain.gain.cancelScheduledValues(t0);
+      gain.gain.setValueAtTime(0, t0);
       this.musicSource = src;
       this.musicActiveTrack = track;
       this.musicStartedCtxTime = t0;
@@ -606,6 +872,33 @@ export class SoundManager {
     } catch {
       this.stopMusicNode(false);
     }
+  }
+
+  private startDecodedMusicFallback(
+    track: MusicTrack,
+    ctx: AudioContext,
+    token: number,
+    fadeSeconds: number,
+  ): void {
+    this.stopMusicNode(false);
+    this.musicUsingElement = false;
+    this.musicBuffer = null;
+    this.musicBufferTrack = null;
+    this.musicActiveTrack = track;
+
+    void this.loadMusic(track, ctx).then((decoded) => {
+      if (token !== this.musicLoadToken || !this.musicEnabled || !this.unlocked || this.musicTrack !== track) {
+        return;
+      }
+      if (!decoded) {
+        if (this.musicActiveTrack === track) this.musicActiveTrack = null;
+        return;
+      }
+      this.musicBuffer = decoded;
+      this.musicBufferTrack = track;
+      this.musicPausedOffset = 0;
+      this.beginMusicPlayback(track, decoded, fadeSeconds);
+    });
   }
 
   public pauseMusicPlayback(): void {
@@ -629,6 +922,25 @@ export class SoundManager {
     const ctx = this.ensureAudioGraph();
     if (!ctx) return;
 
+    const el = this.ensureMusicElement(ctx);
+    if (el && !this.musicFallbackMode) {
+      if (this.musicUsingElement && this.musicElTrack === track) {
+        if (!el.paused && this.musicPlayingState) {
+          this.fadeMusicTo(MUSIC_BASE_VOLUME * (this.musicDucked ? 0.5 : 1), 0.4);
+          return;
+        }
+        ++this.musicLoadToken;
+        this.beginElementMusicPlayback(track, el, 0.4, false);
+        return;
+      }
+      ++this.musicLoadToken;
+      this.stopMusicNode(false);
+      this.musicBuffer = null;
+      this.musicBufferTrack = null;
+      this.beginElementMusicPlayback(track, el, 1.0, true);
+      return;
+    }
+
     if (this.musicSource && this.musicActiveTrack === track) {
       this.fadeMusicTo(MUSIC_BASE_VOLUME * (this.musicDucked ? 0.5 : 1), 0.4);
       return;
@@ -639,26 +951,9 @@ export class SoundManager {
       return;
     }
 
-    // Keep strictly one decoded track buffer in memory at a time.
+    // Fallback when media-element streaming fails or is unavailable.
     const token = ++this.musicLoadToken;
-    this.stopMusicNode(false);
-    this.musicBuffer = null;
-    this.musicBufferTrack = null;
-    this.musicActiveTrack = track;
-
-    void this.loadMusic(track, ctx).then((decoded) => {
-      if (token !== this.musicLoadToken || !this.musicEnabled || !this.unlocked || this.musicTrack !== track) {
-        return;
-      }
-      if (!decoded) {
-        if (this.musicActiveTrack === track) this.musicActiveTrack = null;
-        return;
-      }
-      this.musicBuffer = decoded;
-      this.musicBufferTrack = track;
-      this.musicPausedOffset = 0;
-      this.beginMusicPlayback(track, decoded, 1.0);
-    });
+    this.startDecodedMusicFallback(track, ctx, token, 1.0);
   }
 
   public stopMusic(clearBuffer = true): void {
@@ -669,6 +964,20 @@ export class SoundManager {
     this.pausedByVisibility = false;
     this.stopMusicNode(!clearBuffer);
     if (clearBuffer) {
+      if (this.musicEl) {
+        this.musicClearingSrc = true;
+        try {
+          this.musicEl.pause();
+          this.musicEl.removeAttribute('src');
+          this.musicEl.load();
+        } catch {
+          // Ignore teardown error
+        } finally {
+          this.musicClearingSrc = false;
+        }
+      }
+      this.musicElTrack = null;
+      this.musicUsingElement = false;
       this.musicBuffer = null;
       this.musicBufferTrack = null;
       this.musicActiveTrack = null;
@@ -683,7 +992,7 @@ export class SoundManager {
     }
     const ctx = this.ctx;
     const gain = this.musicGain;
-    if (!ctx || !gain || !this.musicSource || !this.musicPlayingState) return;
+    if (!ctx || !gain || !this.hasActiveMusic()) return;
 
     const cur = this.currentMusicVolume();
     const dur = Math.max(0.01, seconds);
@@ -713,13 +1022,13 @@ export class SoundManager {
     if (this.musicFadingOut) return;
     if (paused === this.musicDucked) return;
     this.musicDucked = paused;
-    if (this.musicPlayingState && this.musicEnabled) {
+    if (this.hasActiveMusic() && this.musicEnabled) {
       this.fadeMusicTo(MUSIC_BASE_VOLUME * (paused ? 0.5 : 1), 0.4);
     }
   }
 
   public fadeOutMusic(seconds: number): void {
-    if (!this.musicPlayingState || !this.musicSource) {
+    if (!this.hasActiveMusic()) {
       this.stopMusic();
       return;
     }
@@ -734,9 +1043,9 @@ export class SoundManager {
       musicEnabled: this.musicEnabled,
       unlocked: this.unlocked,
       musicTrack: String(this.musicActiveTrack ?? this.musicTrack),
-      musicVolume: this.musicPlayingState && this.musicSource ? Number(this.currentMusicVolume().toFixed(4)) : null,
+      musicVolume: this.hasActiveMusic() ? Number(this.currentMusicVolume().toFixed(4)) : null,
       musicPaused: !this.musicPlayingState,
-      musicPlaying: this.musicPlayingState && Boolean(this.musicSource),
+      musicPlaying: this.hasActiveMusic(),
       musicDucked: this.musicDucked,
       musicBufferTrack: this.musicBufferTrack,
       musicOffset: Number(this.getLiveMusicOffset().toFixed(3)),
@@ -759,14 +1068,43 @@ export class SoundManager {
   public setSfxEnabled(on: boolean): void {
     this.sfxEnabled = on;
     this.onSfxChange?.(on);
-    if (!on) this.stopChargingLoop();
+    if (!on) {
+      this.stopChargingLoop();
+      this.pendingPlays.clear();
+      this.clearPendingRetryTimer();
+      if (!this.musicEnabled && this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
+    } else if (!this.codecUnsupported) {
+      if (!this.prefetchStarted) {
+        void this.prefetchRaw();
+      }
+      if (this.ctx) {
+        void this.decodeAll();
+      }
+    }
   }
 
   public setMusicEnabled(on: boolean): void {
     this.musicEnabled = on;
     this.onMusicChange?.(on);
-    if (on) this.startMusic(this.musicTrack);
-    else this.pauseMusicPlayback();
+    if (on) {
+      if (this.ctx && this.isCtxPaused(this.ctx) && this.unlocked) {
+        void this.ctx
+          .resume()
+          .then(() => {
+            this.startMusic(this.musicTrack);
+          })
+          .catch(() => {});
+      } else {
+        this.startMusic(this.musicTrack);
+      }
+    } else {
+      this.pauseMusicPlayback();
+      if (!this.sfxEnabled && this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
+    }
   }
 
   public resetLevelAudio(): void {
@@ -807,6 +1145,18 @@ export class SoundManager {
       src.connect(gain);
       gain.connect(this.compressor ?? this.ctx.destination);
       const release = () => {
+        src.onended = null;
+        try {
+          src.disconnect();
+        } catch {
+          // ignore
+        }
+        try {
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+        if (this.chargingGain === gain) this.chargingGain = null;
         if (!counted) return;
         counted = false;
         if (this.chargingRelease === release) this.chargingRelease = null;
@@ -819,6 +1169,7 @@ export class SoundManager {
       this.activeVoices++;
       this.chargingRelease = release;
       this.chargingSource = src;
+      this.chargingGain = gain;
       this.chargingStarts++;
     } catch {
       // ignore
@@ -829,11 +1180,25 @@ export class SoundManager {
     if (this.chargingSource) {
       const src = this.chargingSource;
       this.chargingSource = null;
+      src.onended = null;
       try {
         src.stop();
       } catch {
         // ignore
       }
+      try {
+        src.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    if (this.chargingGain) {
+      try {
+        this.chargingGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.chargingGain = null;
     }
     if (this.chargingRelease) {
       this.chargingRelease();

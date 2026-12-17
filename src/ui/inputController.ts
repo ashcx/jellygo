@@ -21,6 +21,7 @@ export interface InputCallbacks {
   onInvalidDispatch: () => void;
   onDispatch?: (sourceIds: string[], targetId: string, fraction: number) => void;
   isModalOpen: () => boolean;
+  isGameplayActive?: () => boolean;
   onEscapeModal: () => boolean;
   onStoryAdvance?: () => boolean;
 }
@@ -99,6 +100,8 @@ export class InputController {
     window.addEventListener('pointercancel', this.onPointerCancel);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onWindowBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   public setSimulation(sim: GameSimulation): void {
@@ -136,14 +139,40 @@ export class InputController {
     return this.sim.buildingMap.get(this.peekTargetId) ?? null;
   }
 
+  private releaseActivePointer(): void {
+    if (this.activePointerId !== null) {
+      try {
+        if (this.canvas.hasPointerCapture?.(this.activePointerId)) {
+          this.canvas.releasePointerCapture(this.activePointerId);
+        }
+      } catch {
+        // Ignore synthetic/non-captured pointer ids
+      }
+    }
+    this.activePointerId = null;
+    this.prevPointerWorld = null;
+    this.dragKind = 'none';
+    this.chainIds = [];
+  }
+
+  private onWindowBlur = (): void => {
+    this.shiftHeld = false;
+    this.releaseActivePointer();
+    if (this.hoveredBuilding !== null) {
+      this.hoveredBuilding = null;
+      this.callbacks.onHoverChanged(null);
+    }
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) this.onWindowBlur();
+  };
+
   public resetState(): void {
     this.selectedIds = [];
     this.radialTargetId = null;
     this.peekTargetId = null;
-    this.chainIds = [];
-    this.dragKind = 'none';
-    this.activePointerId = null;
-    this.prevPointerWorld = null;
+    this.releaseActivePointer();
     this.hoveredBuilding = null;
     this.lastAttack = null;
     this.callbacks.onSelectionChanged([], null, null);
@@ -337,7 +366,7 @@ export class InputController {
     // 2. Starting on a friendly blue building begins unified chain-drag (or tap)
     if (hit && hit.owner === 'blue') {
       if (!this.tutorialAllows(hit)) {
-        this.activePointerId = null;
+        this.releaseActivePointer();
         return;
       }
       this.peekTargetId = null;
@@ -352,14 +381,14 @@ export class InputController {
     if (hit && hit.owner !== 'blue') {
       if (this.selectedIds.length > 0) {
         if (!this.tutorialLockActive) this.dispatchFromIds(this.selectedIds, hit);
-        this.dragKind = 'none';
+        this.releaseActivePointer();
         return;
       }
       const now = performance.now();
       if (this.lastAttack && this.lastAttack.targetId === hit.id && now - this.lastAttack.time < 650) {
         this.followUpDump(this.lastAttack.sourceIds, hit);
         this.lastAttack = null;
-        this.dragKind = 'none';
+        this.releaseActivePointer();
         return;
       }
       if (
@@ -368,13 +397,12 @@ export class InputController {
         this.tutorialLockTrigger?.startsWith('sent-')
       ) {
         this.dispatchFromIds(this.readyProducerIds(), hit);
-        this.dragKind = 'none';
+        this.releaseActivePointer();
         return;
       }
       if (this.lastInputMode === 'touch') {
         this.peekTargetId = this.peekTargetId === hit.id ? null : hit.id;
-        this.dragKind = 'none';
-        this.activePointerId = null;
+        this.releaseActivePointer();
         this.callbacks.onSelectionChanged([...this.selectedIds], null, this.getPeekTarget());
         if (this.peekTargetId) {
           this.callbacks.onTapPulse(hit.x, hit.y, 0x38bdf8);
@@ -385,7 +413,7 @@ export class InputController {
 
     // 4. Starting on empty space -> marquee selection drag (or tap to clear)
     if (this.tutorialLockActive) {
-      this.activePointerId = null;
+      this.releaseActivePointer();
       return;
     }
     this.peekTargetId = null;
@@ -396,35 +424,48 @@ export class InputController {
   private onPointerMove = (e: PointerEvent): void => {
     if (!this.sim) return;
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+    const inactive =
+      (this.callbacks.isGameplayActive && !this.callbacks.isGameplayActive()) ||
+      this.callbacks.isModalOpen() ||
+      this.storyGate;
+    if (inactive) {
+      if (this.hoveredBuilding !== null) {
+        this.hoveredBuilding = null;
+        this.callbacks.onHoverChanged(null);
+      }
+      if (this.activePointerId !== null) this.releaseActivePointer();
+      return;
+    }
 
     this.detectInputMode(e);
     const pt = this.renderer.screenToWorld(e.clientX, e.clientY);
     this.pointerWorld = pt;
 
-    const hit = this.hitTestBuilding(pt);
-    if (hit !== this.hoveredBuilding) {
-      this.hoveredBuilding = hit;
-      this.callbacks.onHoverChanged(this.lastInputMode === 'mouse' && this.dragKind === 'none' ? hit : null);
+    if (this.dragKind !== 'marquee') {
+      const hit = this.hitTestBuilding(pt);
+      if (hit !== this.hoveredBuilding) {
+        this.hoveredBuilding = hit;
+        this.callbacks.onHoverChanged(this.lastInputMode === 'mouse' && this.dragKind === 'none' ? hit : null);
+      }
+      if (this.dragKind === 'chain') {
+        if (!this.chainStartedOnNonProducer) {
+          this.collectChainAlongSegment(this.prevPointerWorld ?? pt, pt);
+        }
+        if (hit && hit.owner === 'blue' && !(hit.busyTimer > 0) && !this.chainIds.includes(hit.id)) {
+          const isProducer = hit.type === 'house' || hit.type === 'barracks' || hit.type === 'boss';
+          if (isProducer && !this.chainStartedOnNonProducer && this.tutorialAllows(hit)) {
+            this.chainIds.push(hit.id);
+          }
+        }
+      }
+    } else if (this.hoveredBuilding !== null) {
+      this.hoveredBuilding = null;
+      this.callbacks.onHoverChanged(null);
     }
 
     if (this.activePointerId === null) return;
     if (Math.hypot(pt.x - this.dragStartWorld.x, pt.y - this.dragStartWorld.y) > 10) {
       this.dragMoved = true;
-    }
-
-    // Chain-swipe collection rule (sweeping along fast pointer segments so quick swipes never skip):
-    // - Swiping across friendly houses/barracks (and boss if ever friendly) adds them as senders
-    // - Passing over a Fort or Lab skips adding it unless the chain started on it
-    if (this.dragKind === 'chain') {
-      if (!this.chainStartedOnNonProducer) {
-        this.collectChainAlongSegment(this.prevPointerWorld ?? pt, pt);
-      }
-      if (hit && hit.owner === 'blue' && !(hit.busyTimer > 0) && !this.chainIds.includes(hit.id)) {
-        const isProducer = hit.type === 'house' || hit.type === 'barracks' || hit.type === 'boss';
-        if (isProducer && !this.chainStartedOnNonProducer && this.tutorialAllows(hit)) {
-          this.chainIds.push(hit.id);
-        }
-      }
     }
     this.prevPointerWorld = pt;
   };
@@ -446,20 +487,14 @@ export class InputController {
       this.handleMarqueeRelease(pt);
     }
 
-    this.activePointerId = null;
-    this.prevPointerWorld = null;
-    this.dragKind = 'none';
-    this.chainIds = [];
+    this.releaseActivePointer();
   };
 
   private onPointerCancel = (e: PointerEvent): void => {
     if (this.activePointerId === e.pointerId) {
-      this.activePointerId = null;
-      this.prevPointerWorld = null;
+      this.releaseActivePointer();
       this.pointerWorld = null;
       this.hoveredBuilding = null;
-      this.dragKind = 'none';
-      this.chainIds = [];
     }
   };
 

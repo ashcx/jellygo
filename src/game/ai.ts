@@ -42,6 +42,9 @@ abstract class BaseBot {
   private stateDuration = 0;
   private readonly voronoi: VoronoiProvider;
   private territory: BuildingEntity[] | null = null;
+  private cachedSumsTime = -1;
+  private cachedSumsBalanceVer = -1;
+  private cachedSums: Record<FactionColor, number> | null = null;
 
   constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random, voronoi?: VoronoiProvider) {
     this.sim = sim;
@@ -138,6 +141,13 @@ abstract class BaseBot {
   }
 
   protected getFactionSums(): Record<FactionColor, number> {
+    if (
+      this.cachedSums &&
+      this.cachedSumsTime === this.sim.elapsedTime &&
+      this.cachedSumsBalanceVer === this.sim.balanceVersion
+    ) {
+      return this.cachedSums;
+    }
     const sums: Record<FactionColor, number> = {
       blue: 0,
       neutral: 0,
@@ -148,6 +158,9 @@ abstract class BaseBot {
     };
     for (const b of this.sim.buildings) sums[b.owner] += b.n;
     for (const u of this.sim.units) sums[u.owner] += u.n;
+    this.cachedSums = sums;
+    this.cachedSumsTime = this.sim.elapsedTime;
+    this.cachedSumsBalanceVer = this.sim.balanceVersion;
     return sums;
   }
 
@@ -331,13 +344,18 @@ abstract class BaseBot {
     if (sources.length === 0 || targets.length === 0) return;
     const ref = this.largest(sources);
     if (!ref) return;
-    const keyOf = (b: BuildingEntity): number => dist2D(ref.x, ref.y, b.x, b.y) / 50 + buildingStrength(b);
-    const sortedTargets = [...targets].sort((a, b) => Math.trunc(keyOf(a) - keyOf(b) + 0.5));
+    const targetKey = new Map<string, number>();
+    for (const t of targets) {
+      targetKey.set(t.id, dist2D(ref.x, ref.y, t.x, t.y) / 50 + buildingStrength(t));
+    }
+    const sortedTargets = [...targets].sort((a, b) => Math.trunc(targetKey.get(a.id)! - targetKey.get(b.id)! + 0.5));
     const ownAll = this.ownBuildings();
     const pairSources: BuildingEntity[] = [];
 
+    const ownDist = new Map<string, number>();
     for (const tgt of sortedTargets) {
-      const byDist = [...ownAll].sort((a, b) => Math.trunc(dist2D(a.x, a.y, tgt.x, tgt.y) - dist2D(b.x, b.y, tgt.x, tgt.y) + 0.5));
+      for (const a of ownAll) ownDist.set(a.id, dist2D(a.x, a.y, tgt.x, tgt.y));
+      const byDist = [...ownAll].sort((a, b) => Math.trunc(ownDist.get(a.id)! - ownDist.get(b.id)! + 0.5));
       for (const cand of byDist) {
         if (cand.type !== 'fort' && (!cand.infected || this.excludeInfected(sources).length === 0)) {
           if (cand.n < tgt.n || cand.n < minKeep) {
@@ -1009,8 +1027,11 @@ class BossBot extends BaseBot {
       return;
     }
 
-    const own = [...this.ownBuildings()].sort(
-      (a, b) => Math.trunc(dist2D(a.x, a.y, boss.x, boss.y) - dist2D(b.x, b.y, boss.x, boss.y) + 0.5),
+    const ownRaw = this.ownBuildings();
+    const distBoss = new Map<string, number>();
+    for (const a of ownRaw) distBoss.set(a.id, dist2D(a.x, a.y, boss.x, boss.y));
+    const own = [...ownRaw].sort(
+      (a, b) => Math.trunc(distBoss.get(a.id)! - distBoss.get(b.id)! + 0.5),
     );
     if (own.length === 1 && own[0].id === boss.id) {
       if (this.roarCounter > 15) {
@@ -1284,7 +1305,10 @@ class HybridBot extends BaseBot {
   private _assemblySince = -1;
   private _assemblyTargetId: string | null = null;
   private _assemblyCooldownUntil = -1;
-  private _chordCache = new Map<string, number>();
+  private _chordCache = new Map<number, number>();
+  private readonly buildingIndex = new Map<string, number>();
+  private readonly buildingCount: number;
+  private _swarmPktCache: Map<string, SwarmPacket[]> | null = null;
   private _baitId: string | null = null;
   private engine: 'observe' | 'snipe' | 'swarm' = 'observe';
   private commitAt: number | null = null;
@@ -1314,6 +1338,10 @@ class HybridBot extends BaseBot {
   constructor(sim: GameSimulation, color: FactionColor, rng: Rng = Math.random, voronoi?: VoronoiProvider) {
     super(sim, color, rng, voronoi);
     this.swarmInterval = this.p.tick * (0.85 + 0.3 * this.rng());
+    this.buildingCount = sim.buildings.length;
+    for (let i = 0; i < sim.buildings.length; i++) {
+      this.buildingIndex.set(sim.buildings[i].id, i);
+    }
   }
 
   private enemyBuildings() { return this.sim.buildings.filter((b) => b.owner !== this.color && b.owner !== 'neutral'); }
@@ -1569,27 +1597,47 @@ class HybridBot extends BaseBot {
   // in-range intervals per fort (not per wave), then shared pro-rata by raw size.
   // items: [{src, delay, raw}] -> Map srcId -> estimated loss (troops).
 
-  private snipePlanFortLosses(items: Array<{ src: BuildingEntity; delay: number; raw: number }>, target: BuildingEntity): Map<string, number> {
-    const losses = new Map(items.map((i) => [i.src.id, 0]));
-    const forts = this.sim.buildings.filter(
+  private enemyForts(): BuildingEntity[] {
+    return this.sim.buildings.filter(
       (f) => f.type === 'fort' && f.owner !== this.color && f.owner !== 'neutral' && !f.frozen && f.firerate > 0,
     );
-    for (const f of forts) {
-      const intervals = [];
-      const members = [];
+  }
+
+  private snipeFortBaseWindow(
+    f: BuildingEntity,
+    src: BuildingEntity,
+    target: BuildingEntity,
+  ): { baseEnter: number; baseExit: number } | null {
+    if (src.id === f.id) return null;
+    const routeLen = this.snipeDist(src, target);
+    const { d, t: tc } = this.snipeSegClosest(f.x, f.y, src.x, src.y, target.x, target.y);
+    if (d >= FORT_RANGE) return null;
+    const h = Math.sqrt(FORT_RANGE * FORT_RANGE - d * d);
+    const center = tc * routeLen;
+    const enter = Math.max(0, center - h);
+    let exit = Math.min(routeLen, center + h);
+    if (f.id === target.id) exit = routeLen; // target fort shoots the final approach
+    const speed = Math.max(1, this.sim.getEffectiveSpeed(src));
+    const timeAt = (s: number) => (s <= 22 ? s / 24.4 : LAUNCH_S + (s - 22) / speed);
+    return { baseEnter: timeAt(enter), baseExit: timeAt(exit) };
+  }
+
+  private snipeUnionFortLosses(
+    items: Array<{ src: BuildingEntity; delay: number; raw: number }>,
+    target: BuildingEntity,
+    forts: BuildingEntity[],
+    candWindows?: Map<string, Array<{ baseEnter: number; baseExit: number } | null>>,
+  ): Map<string, number> {
+    const losses = new Map(items.map((i) => [i.src.id, 0]));
+    for (let fi = 0; fi < forts.length; fi++) {
+      const f = forts[fi];
+      const intervals: Array<[number, number]> = [];
+      const members: Array<{ src: BuildingEntity; delay: number; raw: number }> = [];
       for (const it of items) {
         if (it.src.id === f.id) continue;
-        const routeLen = this.snipeDist(it.src, target);
-        const { d, t: tc } = this.snipeSegClosest(f.x, f.y, it.src.x, it.src.y, target.x, target.y);
-        if (d >= FORT_RANGE) continue;
-        const h = Math.sqrt(FORT_RANGE * FORT_RANGE - d * d);
-        const center = tc * routeLen;
-        const enter = Math.max(0, center - h);
-        let exit = Math.min(routeLen, center + h);
-        if (f.id === target.id) exit = routeLen; // target fort shoots the final approach
-        const speed = Math.max(1, this.sim.getEffectiveSpeed(it.src));
-        const timeAt = (s: number) => it.delay + (s <= 22 ? s / 24.4 : LAUNCH_S + (s - 22) / speed);
-        intervals.push([timeAt(enter), timeAt(exit)]);
+        const win = candWindows ? candWindows.get(it.src.id)![fi] : this.snipeFortBaseWindow(f, it.src, target);
+        if (!win) continue;
+        intervals.push([it.delay + win.baseEnter, it.delay + win.baseExit]);
         members.push(it);
       }
       if (!intervals.length) continue;
@@ -1638,7 +1686,11 @@ class HybridBot extends BaseBot {
     }
     for (const w of waves) events.push({ eta: w.eta, owner: this.color, raw: Math.max(0, w.raw - (w.fortLoss ?? 0)) });
     if (cadence && this.P.cadenceFactor > 0) {
-      const evs = this.snipeCadenceEvents(this.boss() === target ? Math.max(...events.map((e) => e.eta), 5) : 5);
+      let horizon = 5;
+      if (this.boss() === target) {
+        for (const e of events) if (e.eta > horizon) horizon = e.eta;
+      }
+      const evs = this.snipeCadenceEvents(horizon);
       for (const e of evs) events.push({ eta: e.eta, owner: target.owner, raw: -(e.n * this.P.cadenceFactor), frac: e.frac });
     }
     events.sort((a, b) => a.eta - b.eta);
@@ -1670,8 +1722,9 @@ class HybridBot extends BaseBot {
         n = Math.max(0, n - eff);
       } else {
         // hostile-to-current-owner third party: approximate as whittling current owner
-        n = Math.abs(n - eff);
-        if (eff > n + eff) owner = e.owner;
+        const prevN = n;
+        n = Math.abs(prevN - eff);
+        if (eff > prevN) owner = e.owner;
       }
     }
     if (!flip) margin = atkEff / Math.max(1, needEff); // continuous progress measure for desperate strikes
@@ -1760,26 +1813,34 @@ class HybridBot extends BaseBot {
     const maxDelay = opts.maxDelay ?? 9;
     const pool = opts.pool ?? null;
     const cands = pool ?? this.snipeStrikeSources(target);
-    const selected = [];
+    const forts = cands.length > 0 ? this.enemyForts() : [];
+    const candWindows = new Map<string, Array<{ baseEnter: number; baseExit: number } | null>>();
+    if (forts.length > 0) {
+      for (const c of cands) {
+        candWindows.set(c.src.id, forts.map((f) => this.snipeFortBaseWindow(f, c.src, target)));
+      }
+    }
+    const selected: Array<{ src: BuildingEntity; eta: number; raw: number; delay: number }> = [];
     let etaMax = 0;
     let fold = null;
+    let losses = new Map<string, number>();
     for (const c of cands) {
       selected.push(c);
       // Sync anchor excludes slow fort/boss sources so clustering targets barracks ETAs.
       if (c.src.type === 'barracks' || c.src.type === 'lab') etaMax = Math.max(etaMax, c.eta);
       else if (etaMax === 0) etaMax = Math.max(etaMax, c.eta);
       for (const s of selected) s.delay = Math.max(0, Math.min(maxDelay, sync * (etaMax - s.eta)));
-      const losses = this.snipePlanFortLosses(selected, target);
+      losses = forts.length > 0
+        ? this.snipeUnionFortLosses(selected, target, forts, candWindows)
+        : new Map(selected.map((i) => [i.src.id, 0]));
       const waves = selected.map((s) => ({ eta: s.eta + s.delay, raw: s.raw, fortLoss: losses.get(s.src.id) ?? 0 }));
       fold = this.snipeFoldAttack(target, waves, { cadence });
       if (fold.flip && fold.margin >= marginNeeded) break;
     }
     if (!fold) {
-      const losses = new Map();
       fold = this.snipeFoldAttack(target, [], { cadence });
       return { selected, etaMax, fold, losses };
     }
-    const losses = this.snipePlanFortLosses(selected, target);
     return { selected, etaMax, fold, losses };
   }
 
@@ -1987,8 +2048,9 @@ class HybridBot extends BaseBot {
       const need = want - lab.n;
       const srcs = this.ownBuildings()
         .filter((s) => s.id !== lab.id && s.type !== 'lab' && !this.sim.isBusy(s) && !this.snipeHasPending(s.id) && s.n >= 18)
-        .sort((a, b) => this.snipeDist(a, lab) - this.snipeDist(b, lab));
-      const s = srcs[0];
+        .map((s) => ({ s, dist: this.snipeDist(s, lab) }))
+        .sort((a, b) => a.dist - b.dist);
+      const s = srcs[0]?.s;
       if (s && this.snipeSendAmount(s, lab, Math.min(need, s.n - 8)) > 0) this.lastLabFeedAt.set(lab.id, now);
     }
   }
@@ -2026,18 +2088,14 @@ class HybridBot extends BaseBot {
     if (weapon === 'freeze') {
       const pool = foes.filter((b) => !b.frozen);
       if (!pool.length) return null;
-      return pool.sort((a, b) => {
-        const va = (a.type === 'lab' ? 10000 : 0) + a.n * this.sim.getEffectiveDefense(a);
-        const vb = (b.type === 'lab' ? 10000 : 0) + b.n * this.sim.getEffectiveDefense(b);
-        return vb - va;
-      })[0] ?? null;
+      return pool
+        .map((b) => ({ b, val: (b.type === 'lab' ? 10000 : 0) + b.n * this.sim.getEffectiveDefense(b) }))
+        .sort((a, b) => b.val - a.val)[0]?.b ?? null;
     }
     if (weapon === 'capture') {
-      return foes.sort((a, b) => {
-        const va = (a.type === 'fort' ? 10000 : a.type === 'lab' ? 5000 : 0) + a.n * this.sim.getEffectiveDefense(a);
-        const vb = (b.type === 'fort' ? 10000 : b.type === 'lab' ? 5000 : 0) + b.n * this.sim.getEffectiveDefense(b);
-        return vb - va;
-      })[0] ?? null;
+      return foes
+        .map((b) => ({ b, val: (b.type === 'fort' ? 10000 : b.type === 'lab' ? 5000 : 0) + b.n * this.sim.getEffectiveDefense(b) }))
+        .sort((a, b) => b.val - a.val)[0]?.b ?? null;
     }
     return foes.sort((a, b) => b.n - a.n)[0] ?? null;
   }
@@ -2172,7 +2230,12 @@ class HybridBot extends BaseBot {
   }
 
   private swarmChordStatic(srcId: string, tgtId: string, fortId: string): number {
-    const k = srcId + '>' + tgtId + '@' + fortId;
+    const si = this.buildingIndex.get(srcId);
+    const ti = this.buildingIndex.get(tgtId);
+    const fi = this.buildingIndex.get(fortId);
+    if (si === undefined || ti === undefined || fi === undefined) return 0;
+    const n = this.buildingCount;
+    const k = (si * n + ti) * n + fi;
     let v = this._chordCache.get(k);
     if (v === undefined) {
       const s = this.sim.buildingMap.get(srcId);
@@ -2255,10 +2318,10 @@ class HybridBot extends BaseBot {
     return null;
   }
 
-  private swarmSimulate(b: BuildingEntity, packets: SwarmPacket[]): SwarmSimResult {
+  private swarmSimulate(b: BuildingEntity, packets: SwarmPacket[], alreadySorted = false): SwarmSimResult {
     const st = this.swarmNewState(b);
     const flips = [];
-    const sorted = [...packets].sort((x, y) => x.eta - y.eta);
+    const sorted = alreadySorted ? packets : [...packets].sort((x, y) => x.eta - y.eta);
     for (const pkt of sorted) {
       if (pkt.n <= 0) continue;
       this.swarmApplyProd(st, b, pkt.eta);
@@ -2270,10 +2333,10 @@ class HybridBot extends BaseBot {
 
   // simulate `packets` starting from a copied state (for remaining-flight checks)
 
-  private swarmSimulateFrom(st0: SwarmState, b: BuildingEntity, packets: SwarmPacket[]): SwarmSimResult {
+  private swarmSimulateFrom(st0: SwarmState, b: BuildingEntity, packets: SwarmPacket[], alreadySorted = false): SwarmSimResult {
     const st = { ...st0 };
     const flips = [];
-    const sorted = [...packets].sort((x, y) => x.eta - y.eta);
+    const sorted = alreadySorted ? packets : [...packets].sort((x, y) => x.eta - y.eta);
     for (const pkt of sorted) {
       if (pkt.n <= 0) continue;
       this.swarmApplyProd(st, b, pkt.eta);
@@ -2283,8 +2346,44 @@ class HybridBot extends BaseBot {
     return { owner: st.owner, n: st.n, flips, state: st };
   }
 
-  private swarmExistingPackets(target: BuildingEntity): SwarmPacket[] {
-    const out = [];
+  private buildSwarmPacketMap(): Map<string, SwarmPacket[]> {
+    const map = new Map<string, SwarmPacket[]>();
+    for (const b of this.sim.buildings) {
+      map.set(b.id, []);
+    }
+    for (const u of this.sim.units) {
+      if (u.phase === 'dead' || u.phase === 'bursting' || u.n <= 0) continue;
+      const target = this.sim.buildingMap.get(u.targetId);
+      if (!target) continue;
+      const sp = u.maxSpeed || 50;
+      const a = this.swarmAttrition(u.owner, u.x, u.y, target, sp, null);
+      map.get(target.id)!.push({ owner: u.owner, eta: this.swarmEtaOfUnit(u), n: u.n, attrOther: a.other, attrTgt: a.tgt, srcId: u.sourceId, existing: true });
+    }
+    const now = this.sim.elapsedTime;
+    for (const p of this.pending) {
+      const srcP = this.sim.buildingMap.get(p.srcId);
+      const tgtP = this.sim.buildingMap.get(p.targetId);
+      if (!srcP || !tgtP) continue;
+      const spP = this.sim.getEffectiveSpeed(srcP);
+      const aP = this.swarmAttrition(this.color, srcP.x, srcP.y, tgtP, spP, srcP.id);
+      map.get(tgtP.id)!.push({ owner: this.color, eta: Math.max(0, p.at - now) + (p.travelEta ?? this.swarmEtaFromTo(srcP, tgtP)), n: p.amount ?? srcP.n, attrOther: aP.other, attrTgt: aP.tgt, srcId: srcP.id, snipePending: true });
+    }
+    for (const s of this.schedule) {
+      const src = this.sim.buildingMap.get(s.srcId);
+      const target = this.sim.buildingMap.get(s.tgtId);
+      if (!src || !target) continue;
+      const sp = this.sim.getEffectiveSpeed(src);
+      const a = this.swarmAttrition(this.color, src.x, src.y, target, sp, src.id);
+      map.get(target.id)!.push({ owner: this.color, eta: Math.max(0, s.sendAt - now) + this.swarmEtaFromTo(src, target), n: s.amount, attrOther: a.other, attrTgt: a.tgt, srcId: src.id, scheduled: true });
+    }
+    for (const arr of map.values()) {
+      if (arr.length > 1) arr.sort((x, y) => x.eta - y.eta);
+    }
+    return map;
+  }
+
+  private computeSwarmPacketsFor(target: BuildingEntity): SwarmPacket[] {
+    const out: SwarmPacket[] = [];
     for (const u of this.sim.units) {
       if (u.targetId !== target.id || u.phase === 'dead' || u.phase === 'bursting' || u.n <= 0) continue;
       const sp = u.maxSpeed || 50;
@@ -2301,14 +2400,26 @@ class HybridBot extends BaseBot {
       const a = this.swarmAttrition(this.color, src.x, src.y, target, sp, src.id);
       out.push({ owner: this.color, eta: Math.max(0, s.sendAt - now) + this.swarmEtaFromTo(src, target), n: s.amount, attrOther: a.other, attrTgt: a.tgt, srcId: src.id, scheduled: true });
     }
-    out.sort((x, y) => x.eta - y.eta);
+    if (out.length > 1) out.sort((x, y) => x.eta - y.eta);
     return out;
+  }
+
+  private swarmExistingPackets(target: BuildingEntity): SwarmPacket[] {
+    if (this._swarmPktCache) {
+      let cached = this._swarmPktCache.get(target.id);
+      if (!cached) {
+        cached = this.computeSwarmPacketsFor(target);
+        this._swarmPktCache.set(target.id, cached);
+      }
+      return cached;
+    }
+    return this.computeSwarmPacketsFor(target);
   }
 
   private swarmPredictedNetAfterEta(b: BuildingEntity): { color: FactionColor; n: number; attackStart: number } {
     const pk = this.swarmExistingPackets(b);
     if (pk.length === 0) return { color: b.owner, n: b.n, attackStart: 0 };
-    const r = this.swarmSimulate(b, pk);
+    const r = this.swarmSimulate(b, pk, true);
     return { color: r.owner, n: Math.floor(Math.max(0, r.n)), attackStart: pk[0].eta };
   }
 
@@ -2336,7 +2447,10 @@ class HybridBot extends BaseBot {
     let amt = Math.min(Math.floor(amount), src.n - this.pendingAmount(src.id));
     if (amt < 2 || amt <= 0) return 0;
     const sent = this.sim.sendTroops(src, tgt, amt / src.n);
-    if (sent > 0) this.swarmAddReserved(src.id, sent);
+    if (sent > 0) {
+      this.swarmAddReserved(src.id, sent);
+      this._swarmPktCache?.delete(tgt.id);
+    }
     return sent;
   }
 
@@ -2344,9 +2458,11 @@ class HybridBot extends BaseBot {
     const sendAt = this.sim.elapsedTime + Math.max(0, delay);
     this.schedule.push({ sendAt, srcId: src.id, tgtId: tgt.id, amount: Math.floor(amount) });
     this._scheduledAmt.set(src.id, (this._scheduledAmt.get(src.id) || 0) + Math.floor(amount));
+    this._swarmPktCache?.delete(tgt.id);
   }
 
   private swarmProcessSchedule() {
+    if (this.schedule.length === 0) return;
     const now = this.sim.elapsedTime;
     const keep = [];
     for (const s of this.schedule) {
@@ -2358,14 +2474,16 @@ class HybridBot extends BaseBot {
       if (this.sim.isBusy(src)) { keep.push(s); continue; }
       // revalidate need: simulate existing real units only; if they suffice, drop
       const realUnits = this.swarmExistingPackets(tgt).filter((p) => p.existing);
-      const simReal = this.swarmSimulate(tgt, realUnits);
+      const simReal = this.swarmSimulate(tgt, realUnits, true);
       if (simReal.owner === this.color) continue;
       if (this.pending.some((p) => p.srcId === src.id)) { keep.push(s); continue; }
       if (src.n < 3) continue;
       const amt = Math.min(s.amount, src.n - this.pendingAmount(src.id));
       const sent = this.sim.sendTroops(src, tgt, amt / src.n);
-      if (sent > 0) this.swarmAddReserved(src.id, sent);
-      else keep.push(s);
+      if (sent > 0) {
+        this.swarmAddReserved(src.id, sent);
+        this._swarmPktCache?.delete(tgt.id);
+      } else keep.push(s);
     }
     this.schedule = keep;
     this._scheduledAmt = new Map();
@@ -2433,7 +2551,7 @@ class HybridBot extends BaseBot {
 
   private swarmPlanWave(target: BuildingEntity, sources: BuildingEntity[]): SwarmPlan {
     const existing = this.swarmExistingPackets(target);
-    const baseSim = this.swarmSimulate(target, existing);
+    const baseSim = this.swarmSimulate(target, existing, true);
     if (baseSim.owner === this.color && baseSim.flips.some((f) => f.to === this.color)) {
       return { target, already: true, feasible: false, planned: [], troopsSent: 0, needFull: 0, flipEta: 0, spread: 0, value: this.swarmTargetValue(target) };
     }
@@ -2471,7 +2589,7 @@ class HybridBot extends BaseBot {
       if (st.owner === this.color) {
         // already flipped by earlier packets; stop only if the rest of the
         // existing traffic cannot flip it back
-        const rest = this.swarmSimulateFrom(st, target, existing.slice(eidx));
+        const rest = this.swarmSimulateFrom(st, target, existing.slice(eidx), true);
         if (rest.owner === this.color) break;
         continue; // reinforcement opportunity missed; later candidates may re-attack after flip-back
       }
@@ -2493,7 +2611,7 @@ class HybridBot extends BaseBot {
       if (f) flips.push(f);
       void beforeOwner;
       if (st.owner === this.color) {
-        const rest = this.swarmSimulateFrom(st, target, existing.slice(eidx));
+        const rest = this.swarmSimulateFrom(st, target, existing.slice(eidx), true);
         if (rest.owner === this.color) break;
       }
     }
@@ -2543,14 +2661,14 @@ class HybridBot extends BaseBot {
       if (b.id === this._baitId) continue; // let the boss spend itself on the bait
       const existing = this.swarmExistingPackets(b); // both owners: friendly reinforcements already count
       if (!existing.some((pk) => pk.owner !== this.color)) continue;
-      const sim = this.swarmSimulate(b, existing);
+      const sim = this.swarmSimulate(b, existing, true);
       const flip = sim.flips.find((f) => f.to !== this.color);
       if (!flip) continue;
       // sweep all traffic; find the decisive enemy packet and own n before it
       const st = this.swarmNewState(b);
       const def = this.sim.getEffectiveDefense(b);
       let decisive = null;
-      for (const pkt of [...existing].sort((x, y) => x.eta - y.eta)) {
+      for (const pkt of existing) {
         this.swarmApplyProd(st, b, pkt.eta);
         if (pkt.owner !== this.color && st.owner === this.color) {
           let adj = pkt.n - (pkt.attrOther || 0);
@@ -2636,7 +2754,9 @@ class HybridBot extends BaseBot {
     if (!this.p.stageEnabled || enemies.length !== 1 || enemies[0].type !== 'boss') return false;
     const boss = enemies[0];
     const bait = this.swarmPickBait(own, boss);
-    const byEtaToBoss = [...own].sort((a, b) => this.swarmEtaFromTo(a, boss) - this.swarmEtaFromTo(b, boss));
+    const etaToBoss = new Map<string, number>();
+    for (const b of own) etaToBoss.set(b.id, this.swarmEtaFromTo(b, boss));
+    const byEtaToBoss = [...own].sort((a, b) => etaToBoss.get(a.id)! - etaToBoss.get(b.id)!);
     const staging = byEtaToBoss.filter((b) => !bait || b.id !== bait.id).slice(0, Math.max(1, Math.floor(this.p.stageStagingCount || 4)));
     const stagingIds = new Set(staging.map((b) => b.id));
     const primaryId = staging.length > 0 ? staging[0].id : null;
@@ -2648,11 +2768,11 @@ class HybridBot extends BaseBot {
     const filled = new Map();
     for (const stg of staging) filled.set(stg.id, stg.n + incomingTo(stg));
     // far sources first
-    const srcOrder = [...own].sort((a, b) => this.swarmEtaFromTo(b, boss) - this.swarmEtaFromTo(a, boss));
+    const srcOrder = [...own].sort((a, b) => etaToBoss.get(b.id)! - etaToBoss.get(a.id)!);
     for (const src of srcOrder) {
       if (this.sim.isBusy(src) || (src.type === 'lab' && src.labState !== 'idle')) continue;
       const isStaging = stagingIds.has(src.id);
-      const srcEtaBoss = this.swarmEtaFromTo(src, boss);
+      const srcEtaBoss = etaToBoss.get(src.id)!;
       let surplus = this.swarmAvailOf(src);
       if (bait && src.id === bait.id) surplus = this.swarmAvailOf(src, this.p.baitN); // hold bait weak
       if (isStaging) {
@@ -2666,10 +2786,11 @@ class HybridBot extends BaseBot {
       for (const stg of staging) {
         if (stg.id === src.id) continue;
         if (filled.get(stg.id) >= stageCapOf(stg)) continue;
-        const closer = this.swarmEtaFromTo(stg, boss) < srcEtaBoss - 0.5;
+        const stgEtaBoss = etaToBoss.get(stg.id)!;
+        const closer = stgEtaBoss < srcEtaBoss - 0.5;
         const overflow = isStaging && src.id === primaryId && src.n > stageCapOf(src);
         if (!closer && !overflow) continue; // must funnel closer to boss (or primary overflow)
-        const cost = this.swarmEtaFromTo(src, stg) + 0.5 * this.swarmEtaFromTo(stg, boss);
+        const cost = this.swarmEtaFromTo(src, stg) + 0.5 * stgEtaBoss;
         if (cost < bestCost) { bestCost = cost; best = stg; }
       }
       if (!best) continue; // everything staged: hold and wait for the boss-spend window
@@ -2684,7 +2805,7 @@ class HybridBot extends BaseBot {
 
   private swarmStateAtTime(b: BuildingEntity, packets: SwarmPacket[], t: number): SwarmState {
     const upto = packets.filter((pk) => pk.eta <= t);
-    const sim = this.swarmSimulate(b, upto);
+    const sim = this.swarmSimulate(b, upto, true);
     const st = { ...sim.state };
     this.swarmApplyProd(st, b, t);
     return st;
@@ -2803,95 +2924,100 @@ class HybridBot extends BaseBot {
     const enemies = this.enemyBuildings();
     const sources = own.filter((b) => !b.infected);
 
-    // infected buildings: dump everything toward the nearest enemy building
-    for (const b of own) {
-      if (!b.infected || this.sim.isBusy(b)) continue;
-      if (b.type === 'lab' && b.labState !== 'idle') continue;
-      let best = null, bestEta = Infinity;
-      for (const t of enemies) { const e = this.swarmEtaFromTo(b, t); if (e < bestEta) { bestEta = e; best = t; } }
-      if (best && b.n >= 3) this.swarmExecuteSend(b, best, b.n);
-    }
-
-    this.swarmFireLoadedLabs();
-    this._baitId = (this.p.stageEnabled && enemies.length === 1 && enemies[0].type === 'boss') ? (this.swarmPickBait(own, enemies[0])?.id ?? null) : null;
-    this.swarmPlanDefense(own, sources);
-
-    const usedSources = new Set(this._reserved.keys());
-    let executedWave = false;
-    let assemblyHold = false;
-    if (enemies.length > 0) {
-      const plans = [];
-      for (const t of enemies) {
-        const plan = this.swarmPlanWave(t, sources);
-        if (plan.already) continue;
-        plan.score = plan.feasible ? this.swarmScorePlan(plan) : -Infinity;
-        plans.push(plan);
+    this._swarmPktCache = this.buildSwarmPacketMap();
+    try {
+      // infected buildings: dump everything toward the nearest enemy building
+      for (const b of own) {
+        if (!b.infected || this.sim.isBusy(b)) continue;
+        if (b.type === 'lab' && b.labState !== 'idle') continue;
+        let best = null, bestEta = Infinity;
+        for (const t of enemies) { const e = this.swarmEtaFromTo(b, t); if (e < bestEta) { bestEta = e; best = t; } }
+        if (best && b.n >= 3) this.swarmExecuteSend(b, best, b.n);
       }
-      const feasible = plans.filter((pl) => pl.feasible).sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
-      if (feasible.length > 0 && (feasible[0].score ?? -Infinity) >= this.p.minScore) {
-        const plan = feasible[0];
-        const sentNow = new Set();
-        for (const pl of plan.planned) {
-          const delay = Math.max(0, plan.flipEta - pl.eta - this.p.simultWindow * 0.5);
-          const useDelay = Math.min(delay, this.p.alignMaxDelay);
-          if (useDelay >= this.p.tick * 1.5) {
-            this.swarmScheduleSend(pl.src, plan.target, pl.amount, useDelay);
-            sentNow.add(pl.src.id);
-          } else {
-            const sent = this.swarmExecuteSend(pl.src, plan.target, pl.amount);
-            if (sent > 0) sentNow.add(pl.src.id);
-          }
+
+      this.swarmFireLoadedLabs();
+      this._baitId = (this.p.stageEnabled && enemies.length === 1 && enemies[0].type === 'boss') ? (this.swarmPickBait(own, enemies[0])?.id ?? null) : null;
+      this.swarmPlanDefense(own, sources);
+
+      const usedSources = new Set(this._reserved.keys());
+      let executedWave = false;
+      let assemblyHold = false;
+      if (enemies.length > 0) {
+        const plans = [];
+        for (const t of enemies) {
+          const plan = this.swarmPlanWave(t, sources);
+          if (plan.already) continue;
+          plan.score = plan.feasible ? this.swarmScorePlan(plan) : -Infinity;
+          plans.push(plan);
         }
-        // refresh _scheduledAmt with newly added schedules
-        this._scheduledAmt = new Map();
-        for (const s of this.schedule) this._scheduledAmt.set(s.srcId, (this._scheduledAmt.get(s.srcId) || 0) + s.amount);
-        executedWave = sentNow.size > 0 || this.schedule.length > 0;
-        if (this.p.debug) this.debugLog.push({ t: now, kind: 'wave', target: plan.target.id, score: Math.round(plan.score ?? 0), sent: plan.troopsSent, flipEta: Math.round(plan.flipEta * 10) / 10, spread: Math.round(plan.spread * 10) / 10 });
-      }
-      if (!executedWave) {
-        // Assembly hold: if some target would become feasible within
-        // assemblyMaxWait seconds of production, hold every source (no drip
-        // pokes) so the burst can be launched together. Guard against the
-        // cap deadlock: if sources are already (near) maximally stocked and
-        // the wave still is not feasible, holding gains nothing.
-        const totalAvail = sources.reduce((s, src) => s + this.swarmAvailOf(src), 0);
-        const maxAvail = sources.reduce((s, src) => s + Math.max(0, src.capacity - this.swarmReserveOf(src)), 0);
-        const prodRate = Math.max(1, own.filter((b) => !b.infected).reduce((s, b) => s + this.sim.getEffectiveProduction(b), 0));
-        if (totalAvail < 0.97 * Math.max(1, maxAvail) && now >= this._assemblyCooldownUntil) {
-          let bestAsmScore = -Infinity;
-          let bestAsm = null;
-          for (const plan of plans) {
-            if (plan.already || !plan.needFull) continue;
-            const waitEst = (plan.needFull - totalAvail) / prodRate;
-            if (waitEst > this.p.assemblyMaxWait) continue;
-            const sc = plan.value - this.p.wNeed * plan.needFull * 0.5;
-            if (sc > bestAsmScore) { bestAsmScore = sc; bestAsm = plan; }
-          }
-          if (bestAsm) {
-            if (this._assemblyTargetId !== bestAsm.target.id) { this._assemblyTargetId = bestAsm.target.id; this._assemblySince = now; }
-            if (now - this._assemblySince > this.p.assemblyMaxWait * 1.2) {
-              // holding too long (e.g. sources pinned at capacity): release and cool down
-              this._assemblySince = -1; this._assemblyTargetId = null;
-              this._assemblyCooldownUntil = now + 5;
+        const feasible = plans.filter((pl) => pl.feasible).sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
+        if (feasible.length > 0 && (feasible[0].score ?? -Infinity) >= this.p.minScore) {
+          const plan = feasible[0];
+          const sentNow = new Set();
+          for (const pl of plan.planned) {
+            const delay = Math.max(0, plan.flipEta - pl.eta - this.p.simultWindow * 0.5);
+            const useDelay = Math.min(delay, this.p.alignMaxDelay);
+            if (useDelay >= this.p.tick * 1.5) {
+              this.swarmScheduleSend(pl.src, plan.target, pl.amount, useDelay);
+              sentNow.add(pl.src.id);
             } else {
-              assemblyHold = true;
+              const sent = this.swarmExecuteSend(pl.src, plan.target, pl.amount);
+              if (sent > 0) sentNow.add(pl.src.id);
             }
-          } else { this._assemblySince = -1; this._assemblyTargetId = null; }
+          }
+          // refresh _scheduledAmt with newly added schedules
+          this._scheduledAmt = new Map();
+          for (const s of this.schedule) this._scheduledAmt.set(s.srcId, (this._scheduledAmt.get(s.srcId) || 0) + s.amount);
+          executedWave = sentNow.size > 0 || this.schedule.length > 0;
+          if (this.p.debug) this.debugLog.push({ t: now, kind: 'wave', target: plan.target.id, score: Math.round(plan.score ?? 0), sent: plan.troopsSent, flipEta: Math.round(plan.flipEta * 10) / 10, spread: Math.round(plan.spread * 10) / 10 });
+        }
+        if (!executedWave) {
+          // Assembly hold: if some target would become feasible within
+          // assemblyMaxWait seconds of production, hold every source (no drip
+          // pokes) so the burst can be launched together. Guard against the
+          // cap deadlock: if sources are already (near) maximally stocked and
+          // the wave still is not feasible, holding gains nothing.
+          const totalAvail = sources.reduce((s, src) => s + this.swarmAvailOf(src), 0);
+          const maxAvail = sources.reduce((s, src) => s + Math.max(0, src.capacity - this.swarmReserveOf(src)), 0);
+          const prodRate = Math.max(1, own.filter((b) => !b.infected).reduce((s, b) => s + this.sim.getEffectiveProduction(b), 0));
+          if (totalAvail < 0.97 * Math.max(1, maxAvail) && now >= this._assemblyCooldownUntil) {
+            let bestAsmScore = -Infinity;
+            let bestAsm = null;
+            for (const plan of plans) {
+              if (plan.already || !plan.needFull) continue;
+              const waitEst = (plan.needFull - totalAvail) / prodRate;
+              if (waitEst > this.p.assemblyMaxWait) continue;
+              const sc = plan.value - this.p.wNeed * plan.needFull * 0.5;
+              if (sc > bestAsmScore) { bestAsmScore = sc; bestAsm = plan; }
+            }
+            if (bestAsm) {
+              if (this._assemblyTargetId !== bestAsm.target.id) { this._assemblyTargetId = bestAsm.target.id; this._assemblySince = now; }
+              if (now - this._assemblySince > this.p.assemblyMaxWait * 1.2) {
+                // holding too long (e.g. sources pinned at capacity): release and cool down
+                this._assemblySince = -1; this._assemblyTargetId = null;
+                this._assemblyCooldownUntil = now + 5;
+              } else {
+                assemblyHold = true;
+              }
+            } else { this._assemblySince = -1; this._assemblyTargetId = null; }
+          }
         }
       }
-    }
 
-    for (const id of this._reserved.keys()) usedSources.add(id);
-    for (const s of this.schedule) usedSources.add(s.srcId);
+      for (const id of this._reserved.keys()) usedSources.add(id);
+      for (const s of this.schedule) usedSources.add(s.srcId);
 
-    if (!executedWave) {
-      const stagedBoss = this.swarmStageBossFinish(own, enemies); // staging always allowed (it is forward accumulation)
-      if (!stagedBoss) this.swarmGarrisonWeak(own, sources);
-      if (!assemblyHold && !stagedBoss) this.swarmPokeFullSources(own, enemies);
+      if (!executedWave) {
+        const stagedBoss = this.swarmStageBossFinish(own, enemies); // staging always allowed (it is forward accumulation)
+        if (!stagedBoss) this.swarmGarrisonWeak(own, sources);
+        if (!assemblyHold && !stagedBoss) this.swarmPokeFullSources(own, enemies);
+      }
+      this.swarmStartIdleLabs(usedSources);
+      this.swarmTryUpgrades();
+      this.setState('evaluate', 0);
+    } finally {
+      this._swarmPktCache = null;
     }
-    this.swarmStartIdleLabs(usedSources);
-    this.swarmTryUpgrades();
-    this.setState('evaluate', 0);
   }
 
   update(dt: number) {
@@ -2990,15 +3116,28 @@ export class AIManager {
   }
 
   public update(dt: number): void {
-    if (this.sim.elapsedTime <= AI_START_DELAY) {
+    if (this.sim.elapsedTime <= AI_START_DELAY || this.bots.length === 0) {
       return;
+    }
+    let aliveMask = 0;
+    const colorBit = (c: FactionColor): number =>
+      c === 'red' ? 1 : c === 'green' ? 2 : c === 'black' ? 4 : c === 'orange' ? 8 : c === 'blue' ? 16 : 0;
+    let neededMask = 0;
+    for (const bot of this.bots) neededMask |= colorBit(bot.color);
+    for (const b of this.sim.buildings) {
+      aliveMask |= colorBit(b.owner);
+    }
+    if ((aliveMask & neededMask) !== neededMask) {
+      for (const u of this.sim.units) {
+        if (u.n > 0) {
+          aliveMask |= colorBit(u.owner);
+          if ((aliveMask & neededMask) === neededMask) break;
+        }
+      }
     }
     for (let i = this.bots.length - 1; i >= 0; i--) {
       const bot = this.bots[i];
-      const alive =
-        this.sim.buildings.some((b) => b.owner === bot.color) ||
-        this.sim.units.some((u) => u.owner === bot.color && u.n > 0);
-      if (!alive) {
+      if ((aliveMask & colorBit(bot.color)) === 0) {
         this.bots.splice(i, 1);
         continue;
       }

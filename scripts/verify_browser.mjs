@@ -1580,7 +1580,7 @@ async function main() {
       await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 8, y: 8, button: 'left', clickCount: 1 });
       for (let i = 0; i < 40; i++) {
         const loaded = await client.eval('window.__jellygo.getAudio().loadedSounds');
-        if (loaded >= 43) break;
+        if (loaded >= 41) break;
         await sleep(50);
       }
     }
@@ -2098,8 +2098,8 @@ async function main() {
       victory: !document.querySelector('.jg-modal-backdrop').classList.contains('hidden') && Boolean(document.querySelector('.jg-victory-card')),
       nextTitle: document.querySelector('[data-act="next"]')?.getAttribute('title') ?? '',
     }))()`);
-    assert(s4secondBeat.victory && s4secondBeat.nextTitle.includes('Victory Summary'), `S4-T6 l45 replay should show Victory -> Victory Summary: ${JSON.stringify(s4secondBeat)}`);
-    console.log('✓ S4-T6 l45 replay flows cleanly through Victory -> Victory Summary:', s4secondBeat);
+    assert(s4secondBeat.victory && s4secondBeat.nextTitle === 'Play Next (46)', `S4-T6 l45 replay should skip finale to Play Next (46): ${JSON.stringify(s4secondBeat)}`);
+    console.log('✓ S4-T6 l45 replay skips finale to Play Next (46):', s4secondBeat);
 
     async function navigateAndWait(url) {
       await client.send('Page.navigate', { url });
@@ -3400,8 +3400,47 @@ async function main() {
       music: window.__jellygo.getAudio().musicEnabled,
     }))()`);
     assert(!t5AudioPersisted.sfx && !t5AudioPersisted.music, `S6-T5 audio prefs did not persist across reload: ${JSON.stringify(t5AudioPersisted)}`);
+    // Regression check: first-click unmute when both SFX and Music start disabled
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(250);
+    const mutedBootMusic = await client.eval(`window.__jellygo.getAudio()`);
+    assert(
+      !mutedBootMusic.sfxEnabled && !mutedBootMusic.musicEnabled && !mutedBootMusic.unlocked && mutedBootMusic.ctxState === 'uninitialized',
+      `Double-muted title boot state unexpected: ${JSON.stringify(mutedBootMusic)}`,
+    );
+    const musicBtnPos = await client.eval(`(() => {
+      const r = document.querySelector('.jg-title-audio[data-k="music"]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await realClickAt(musicBtnPos.x, musicBtnPos.y);
+    let afterMusicUnmute = await client.eval(`window.__jellygo.getAudio()`);
+    for (let i = 0; i < 30 && (!afterMusicUnmute.unlocked || !afterMusicUnmute.musicPlaying); i++) {
+      await sleep(50);
+      afterMusicUnmute = await client.eval(`window.__jellygo.getAudio()`);
+    }
+    assert(
+      afterMusicUnmute.unlocked && afterMusicUnmute.musicEnabled && afterMusicUnmute.musicPlaying && afterMusicUnmute.ctxState === 'running',
+      `Double-muted first-click music unmute failed: ${JSON.stringify(afterMusicUnmute)}`,
+    );
+    await client.eval(`window.__jellygo.getSave().setAudioPrefs({ sfx: false, music: false })`);
+    await navigateAndWait(`http://127.0.0.1:${PREVIEW_PORT}/`);
+    await sleep(250);
+    const sfxBtnPos = await client.eval(`(() => {
+      const r = document.querySelector('.jg-title-audio[data-k="sfx"]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await realClickAt(sfxBtnPos.x, sfxBtnPos.y);
+    let afterSfxUnmute = await client.eval(`window.__jellygo.getAudio()`);
+    for (let i = 0; i < 20 && (!afterSfxUnmute.unlocked || afterSfxUnmute.ctxState !== 'running'); i++) {
+      await sleep(50);
+      afterSfxUnmute = await client.eval(`window.__jellygo.getAudio()`);
+    }
+    assert(
+      afterSfxUnmute.unlocked && afterSfxUnmute.sfxEnabled && !afterSfxUnmute.musicEnabled && afterSfxUnmute.ctxState === 'running',
+      `Double-muted first-click SFX unmute failed: ${JSON.stringify(afterSfxUnmute)}`,
+    );
     await client.eval(`window.__jellygo.getSave().setAudioPrefs({ sfx: true, music: true })`);
-    console.log('✓ S6-T5 Flash Pause Options drawer & persistent SFX/Music verified (no Quality/UnlockAll)');
+    console.log('✓ S6-T5 Flash Pause Options drawer & persistent SFX/Music + double-muted first-click unmute verified (no Quality/UnlockAll)');
 
     // PR 4 HUD scaling, Info_mc centering/clearance, 10000 upgrade filter, tutorial geometry, and portrait water wings
     await client.setViewport(1280, 720, false);

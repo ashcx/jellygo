@@ -145,6 +145,7 @@ export class TutorialController {
   public update(): void {
     const sim = this.sim;
     if (!sim) return;
+    if (sim.status === 'playing' && this.hud.isModalOpen()) return;
     if (sim.status !== 'playing') {
       if (this.isActive()) {
         const def = TUTORIALS[sim.level.id];

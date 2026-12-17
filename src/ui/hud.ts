@@ -16,7 +16,6 @@ import {
   areElementImagesReady,
   awaitImgElement,
   ensureElementImagesReady,
-  preloadImage,
   preloadImages,
 } from './assetPreloader';
 import type { InputController, InputMode } from './inputController';
@@ -57,6 +56,8 @@ export interface HudCallbacks {
   onAdvanceStory?: () => void;
   onResultTick?: () => void;
   onStarChime?: () => void;
+  onModalChange?: (modal: HudModal) => void;
+  onPortraitGuardChange?: (active: boolean) => void;
 }
 
 export type HudModal =
@@ -315,11 +316,44 @@ export class HudController {
   private profRestoreTimer: number | null = null;
   private goodHideTimer: number | null = null;
   private lastTutActualH = 0;
+  private lastTutStripKey = '';
+  private lastTutBubbleKey = '';
   private lastTutInsetKey = '';
+  private lastTutInsetFastKey = '';
   private lastTooltipViewport = '';
   private showingLockedInfo = false;
   private goodAnchorCx = 0;
   private goodAnchorBottom = 0;
+  private topLeftEl!: HTMLElement;
+  private topRightEl!: HTMLElement;
+  private leftThumbEl!: HTMLElement;
+  private rightThumbEl!: HTMLElement;
+  private tipProdEl!: HTMLElement;
+  private tipCapEl!: HTMLElement;
+  private tipDefEl!: HTMLElement;
+  private tipSpdEl!: HTMLElement;
+  private lastPowerFactionsKey = '';
+  private powerSegNodes = new Map<'blue' | 'red' | 'green' | 'black' | 'orange', { seg: HTMLDivElement; span: HTMLSpanElement }>();
+  private powerWinNode: { seg: HTMLDivElement; span: HTMLSpanElement } | null = null;
+  private lastRadialStructKey = '';
+  private radialBtnEntries: Array<{
+    btn: HTMLButtonElement;
+    img: HTMLImageElement;
+    badge: HTMLElement;
+    action: {
+      id: string;
+      label: string;
+      costText: string;
+      enabled: boolean;
+      active: boolean;
+      previewTarget?: { type: BuildingType; level: number };
+      onClick: () => void;
+    };
+  }> = [];
+  private pickerBgEl: HTMLImageElement | null = null;
+  private pickerScrimEl: HTMLDivElement | null = null;
+  private toastRect: DOMRect | null = null;
+  private lastPortraitGuardActive = false;
   private titleEl!: HTMLElement;
   private titlePlayBtn!: HTMLButtonElement;
   private creditsEl!: HTMLElement;
@@ -398,6 +432,12 @@ export class HudController {
     this.cb = cb;
 
     this.buildDOM();
+    this.viewport.onChange(() => {
+      if (this.achToastVisible) {
+        this.toastRect = this.achToastEl.getBoundingClientRect();
+      }
+      this.syncPortraitGuard();
+    });
   }
 
   public attachSave(save: SaveStore): void {
@@ -474,7 +514,7 @@ export class HudController {
         </div>
       </div>
 
-      <div class="jg-restart-pop hidden" role="dialog" aria-label="Restart level">
+      <div class="jg-restart-pop hidden" role="dialog" aria-modal="true" aria-label="Restart level">
         <h3>Restart Level?</h3>
         <div class="jg-restart-pop-btns">
           <button class="jg-rp-yes">Yes</button>
@@ -487,7 +527,15 @@ export class HudController {
         <strong class="jg-ach-name"></strong>
       </div>
       <div class="jg-radial-layer"></div>
-      <div class="jg-tooltip hidden"></div>
+      <div class="jg-tooltip hidden">
+        <div class="jg-info-card">
+          <img src="./assets/ui/info_card.svg" alt="" />
+          <span class="jg-info-val prod"></span>
+          <span class="jg-info-val cap"></span>
+          <span class="jg-info-val def"></span>
+          <span class="jg-info-val spd"></span>
+        </div>
+      </div>
       <div class="jg-tutorial-highlight hidden"></div>
       <div class="jg-tutorial-inset hidden" aria-hidden="true"></div>
       <div class="jg-tutorial-bubble hidden"></div>
@@ -522,7 +570,7 @@ export class HudController {
             </button>
           </div>
         </div>
-        <div class="jg-credits-panel hidden">
+        <div class="jg-credits-panel hidden" role="dialog" aria-modal="true" aria-label="Credits">
           <div class="jg-flash-card jg-credits-frame">
             <img class="jg-panel-bg" src="./assets/ui/credits_panel.svg" alt="Credits" />
             <div class="jg-credits-body">
@@ -561,6 +609,10 @@ export class HudController {
       </div>
     `;
 
+    this.topLeftEl = this.root.querySelector('.jg-top-left')!;
+    this.topRightEl = this.root.querySelector('.jg-top-right')!;
+    this.leftThumbEl = this.root.querySelector('.jg-left-thumb')!;
+    this.rightThumbEl = this.root.querySelector('.jg-right-thumb')!;
     this.levelBtn = this.root.querySelector('.jg-level-pill')!;
     this.speedBtn = this.root.querySelector('.jg-speed-btn')!;
     this.allBtn = this.root.querySelector('.jg-all-btn')!;
@@ -569,6 +621,10 @@ export class HudController {
     this.powerBarEl = this.root.querySelector('.jg-power-bar')!;
     this.radialContainer = this.root.querySelector('.jg-radial-layer')!;
     this.tooltipEl = this.root.querySelector('.jg-tooltip')!;
+    this.tipProdEl = this.tooltipEl.querySelector('.jg-info-val.prod')!;
+    this.tipCapEl = this.tooltipEl.querySelector('.jg-info-val.cap')!;
+    this.tipDefEl = this.tooltipEl.querySelector('.jg-info-val.def')!;
+    this.tipSpdEl = this.tooltipEl.querySelector('.jg-info-val.spd')!;
     this.modalBackdrop = this.root.querySelector('.jg-modal-backdrop')!;
     this.bonusCountdownEl = this.root.querySelector('.jg-bonus-countdown')!;
     this.bonusCdArc = this.root.querySelector('.jg-cd-arc')!;
@@ -657,6 +713,7 @@ export class HudController {
       e.stopPropagation();
       this.cb.onButtonSound();
       this.portraitGuardEl.classList.add('dismissed');
+      this.syncPortraitGuard();
     });
 
     this.levelBtn.addEventListener('click', () => {
@@ -772,13 +829,16 @@ export class HudController {
   }
 
   public async preloadTitleAssets(): Promise<void> {
-    await preloadImages(TITLE_ASSETS, 5);
+    await preloadImages(TITLE_ASSETS, 5, { pin: true });
     await ensureElementImagesReady(this.titleEl);
   }
 
   public async preloadGameplayHudAssets(levelId = 'l1'): Promise<void> {
     const tutUrls = TUTORIAL_ASSETS_BY_LEVEL[levelId] ?? [];
-    await preloadImages([...GAMEPLAY_HUD_ASSETS, ...tutUrls], 6);
+    await Promise.all([
+      preloadImages(GAMEPLAY_HUD_ASSETS, 6, { pin: true }),
+      tutUrls.length > 0 ? preloadImages(tutUrls, 6) : Promise.resolve(),
+    ]);
   }
 
   public async preloadTutorialAssetsForLevel(levelId: string): Promise<void> {
@@ -787,17 +847,17 @@ export class HudController {
       if (this.storyArtEl.getAttribute('src') !== firstCard) {
         this.storyArtEl.src = firstCard;
       }
-      void preloadImages(
+      await preloadImages(
         [
+          firstCard,
           './assets/ui/story_1.svg',
           './assets/ui/story_2.svg',
           './assets/ui/story_3.svg',
           './assets/ui/story_4.svg',
           './assets/ui/story_after.svg',
         ],
-        2,
+        3,
       );
-      void preloadImage(firstCard);
       return;
     }
     const tutUrls = TUTORIAL_ASSETS_BY_LEVEL[levelId];
@@ -809,47 +869,59 @@ export class HudController {
   public async preloadUiShell(): Promise<void> {
     const marker = this.save?.markerLevel() ?? this.sim?.level.id ?? 'l1';
     const previewUrl = marker !== 'story' ? `./assets/previews/${marker}.webp` : './assets/previews/l1.webp';
-    await preloadImages([...PAUSE_ASSETS, ...LEVELS_ASSETS, previewUrl, ...CREDITS_ASSETS], 4);
-    await preloadImages([...GAMEPLAY_HUD_ASSETS, ...RESULT_HATS_CHROME_ASSETS], 4);
+    await Promise.all([
+      preloadImages([...GAMEPLAY_HUD_ASSETS, ...PAUSE_ASSETS], 6, { pin: true }),
+      preloadImages([...LEVELS_ASSETS, previewUrl, ...CREDITS_ASSETS, ...RESULT_HATS_CHROME_ASSETS], 6),
+    ]);
     this.ensurePauseView();
     this.ensureLevelsView();
   }
 
-  public async preloadSecondaryAssets(): Promise<void> {
+  public async preloadSecondaryAssets(opts?: { skipStory?: boolean; skipEnding?: boolean }): Promise<void> {
     const achUrls = ACHIEVEMENT_DISPLAY_ORDER.map(
       (id) => `./assets/ui/ach/${id.toLowerCase().replace(/ /g, '_')}.svg`,
     );
     const hatUrls = HAT_LIST.filter((h) => h.id).map((h) => `./assets/hats/${h.id}.svg`);
     const tutUrls = Object.values(TUTORIAL_ASSETS_BY_LEVEL).flat();
-    await preloadImages(
-      [
-        './assets/tutorial/professor-2.webp',
-        './assets/tutorial/professor-3.webp',
-        ...tutUrls,
-        ...achUrls,
-        ...hatUrls,
+    const list: string[] = [
+      './assets/tutorial/professor-2.webp',
+      './assets/tutorial/professor-3.webp',
+      ...tutUrls,
+      ...achUrls,
+      ...hatUrls,
+    ];
+    if (!opts?.skipStory) {
+      list.push(
         './assets/ui/story_0.svg',
         './assets/ui/story_1.svg',
         './assets/ui/story_2.svg',
         './assets/ui/story_3.svg',
         './assets/ui/story_4.svg',
         './assets/ui/story_after.svg',
-        './assets/ui/end_splash.webp',
-        './assets/ui/end_stats_panel.svg',
-      ],
-      2,
-    );
+      );
+    }
+    if (!opts?.skipEnding) {
+      list.push('./assets/ui/end_splash.webp', './assets/ui/end_stats_panel.svg');
+    }
+    await preloadImages(list, 3);
   }
 
   private makePickerBackdropLayers(): HTMLElement[] {
-    const bg = document.createElement('img');
-    bg.className = 'jg-picker-sub-bg';
-    bg.src = './assets/ui/menu_bg.webp';
-    bg.alt = '';
-    const scrim = document.createElement('div');
-    scrim.className = 'jg-picker-blur-scrim';
-    scrim.setAttribute('aria-hidden', 'true');
-    return [bg, scrim];
+    if (!this.pickerBgEl) {
+      const bg = document.createElement('img');
+      bg.className = 'jg-picker-sub-bg';
+      bg.src = './assets/ui/menu_bg.webp';
+      bg.decoding = 'async';
+      bg.alt = '';
+      this.pickerBgEl = bg;
+    }
+    if (!this.pickerScrimEl) {
+      const scrim = document.createElement('div');
+      scrim.className = 'jg-picker-blur-scrim';
+      scrim.setAttribute('aria-hidden', 'true');
+      this.pickerScrimEl = scrim;
+    }
+    return [this.pickerBgEl, this.pickerScrimEl];
   }
 
   private revealBackdrop(contentEl: HTMLElement, expectedModal: HudModal, onRevealed?: () => void): void {
@@ -886,7 +958,7 @@ export class HudController {
     const wrap = document.createElement('div');
     wrap.className = 'jg-pause-wrap';
     wrap.innerHTML = `
-      <div class="jg-flash-card jg-pause-card">
+      <div class="jg-flash-card jg-pause-card" role="dialog" aria-modal="true" aria-label="Paused">
         <img class="jg-panel-bg" src="./assets/ui/pause_panel.svg" alt="Paused" />
         <div class="jg-pause-btn-stack">
           <button class="jg-swf-btn jg-p-item" data-act="resume" title="Resume">
@@ -988,6 +1060,9 @@ export class HudController {
     this.lsAllLevels = this.levels.filter((l) => l.id !== 'story').sort((a, b) => a.index - b.index);
     const card = document.createElement('div');
     card.className = 'jg-flash-card jg-levels-modal';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', 'Select Level');
     card.innerHTML = `
       <img class="jg-ls-bg" src="./assets/ui/level_screen_bg.webp" alt="" />
       <div class="jg-ls-mobile-head">
@@ -1032,7 +1107,7 @@ export class HudController {
       </div>
       <div class="jg-ls-preview" role="button" tabindex="0" aria-label="Level preview">
         <div class="jg-ls-preview-stage">
-          <img class="jg-ls-preview-img" src="./assets/previews/l1.webp" alt="Level preview" />
+          <img class="jg-ls-preview-img" src="./assets/previews/l1.webp" alt="Level preview" decoding="async" />
           <div class="jg-ls-preview-lock hidden">
             <img src="./assets/ui/ls_lock.svg" alt="Locked" />
           </div>
@@ -1121,6 +1196,12 @@ export class HudController {
       launchLevel(targetId);
     });
     this.lsPreviewBoxEl.addEventListener('click', () => {
+      const targetId = this.lsPreviewBoxEl.getAttribute('data-preview-id') || this.lsSelectedLevelId;
+      launchLevel(targetId);
+    });
+    this.lsPreviewBoxEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
       const targetId = this.lsPreviewBoxEl.getAttribute('data-preview-id') || this.lsSelectedLevelId;
       launchLevel(targetId);
     });
@@ -1240,6 +1321,7 @@ export class HudController {
   private lastHoverBtn: HTMLElement | null = null;
 
   private onHudPointerOver = (e: PointerEvent): void => {
+    if (e.pointerType !== 'mouse') return;
     const btn = (e.target as Element | null)?.closest?.('button') as HTMLElement | null;
     if (btn && btn !== this.lastHoverBtn) {
       this.lastHoverBtn = btn;
@@ -1346,6 +1428,23 @@ export class HudController {
     this.allBtn.setAttribute('aria-disabled', String(disabled));
   }
 
+  public isPortraitGuardActive(): boolean {
+    if (typeof document === 'undefined' || !this.portraitGuardEl) return false;
+    return (
+      document.documentElement.classList.contains('jg-portrait') &&
+      !this.portraitGuardEl.classList.contains('dismissed') &&
+      this.modalOpen === 'none'
+    );
+  }
+
+  private syncPortraitGuard(): void {
+    const active = this.isPortraitGuardActive();
+    if (active !== this.lastPortraitGuardActive) {
+      this.lastPortraitGuardActive = active;
+      this.cb.onPortraitGuardChange?.(active);
+    }
+  }
+
   private setModalState(modal: HudModal): void {
     if (this.modalOpen !== modal) this.clearModalTimers();
     if (modal !== 'none') this.stopUpgradeAllHold();
@@ -1361,10 +1460,19 @@ export class HudController {
     this.modalBackdrop.classList.toggle('jg-backdrop-ending', modal === 'ending');
     if (hideHud) {
       this.tooltipEl.classList.add('hidden');
-      this.radialContainer.innerHTML = '';
+      this.radialContainer.replaceChildren();
+      this.radialBtnEntries.length = 0;
+      this.lastRadialStructKey = '';
       this.lastRadialKey = '';
       this.lastTooltipKey = '';
     }
+    if (modal !== 'none') {
+      this.stopProfSwap();
+    } else if (!this.tutorialStripEl.classList.contains('hidden')) {
+      this.startProfSwap();
+    }
+    this.syncPortraitGuard();
+    this.cb.onModalChange?.(modal);
   }
 
   private storyRevealToken = 0;
@@ -1390,7 +1498,10 @@ export class HudController {
     this.modalBackdrop.classList.add('hidden');
     this.modalBackdrop.replaceChildren();
     this.lastRadialKey = '';
+    this.lastRadialStructKey = '';
+    this.radialBtnEntries.length = 0;
     this.lastPowerKey = '';
+    this.lastPowerFactionsKey = '';
     this.lastBonusVisualKey = '';
     this.lastBonusTickKey = '';
     this.lastRightKey = '';
@@ -1398,13 +1509,14 @@ export class HudController {
     this.syncSelectAllButton();
     this.lastTooltipKey = '';
     this.previewSpec = null;
-    this.radialContainer.innerHTML = '';
+    this.radialContainer.replaceChildren();
     this.tooltipEl.classList.add('hidden');
     this.bonusCountdownEl.classList.add('hidden');
     this.hideTutorial();
     this.levelsOpenedFromTitle = false;
     this.hideTitle();
     this.hideStory();
+    this.syncPortraitGuard();
 
     const label = sim.level.id === 'story' ? 'STORY' : sim.level.id === 'l76' ? 'LVL A' : `LVL ${sim.level.index}`;
     this.levelBtn.querySelector('.jg-level-label')!.textContent = label;
@@ -1646,6 +1758,7 @@ export class HudController {
     this.achToastEl.querySelector('.jg-ach-name')!.textContent = name;
     this.achToastEl.classList.remove('hidden');
     this.achToastEl.style.opacity = '';
+    this.toastRect = this.achToastEl.getBoundingClientRect();
     window.addEventListener('mousemove', this.onToastMouseMove);
     if (this.achToastTimer !== null) window.clearTimeout(this.achToastTimer);
     this.achToastTimer = window.setTimeout(() => this.hideToast(), 6000);
@@ -1653,6 +1766,7 @@ export class HudController {
 
   private hideToast(): void {
     this.achToastVisible = '';
+    this.toastRect = null;
     this.achToastEl.classList.add('hidden');
     window.removeEventListener('mousemove', this.onToastMouseMove);
     if (this.achToastTimer !== null) {
@@ -1663,7 +1777,8 @@ export class HudController {
   }
 
   private onToastMouseMove = (e: MouseEvent): void => {
-    const rect = this.achToastEl.getBoundingClientRect();
+    const rect = this.toastRect ?? this.achToastEl.getBoundingClientRect();
+    this.toastRect = rect;
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const thresh = 100 * this.viewport.inverseZoom;
@@ -1685,7 +1800,7 @@ export class HudController {
       const pageItems = ordered.slice(this.achPage * 9, this.achPage * 9 + 9);
       const wrap = document.createElement('div');
       wrap.innerHTML = `
-        <div class="jg-flash-card jg-ach-modal">
+        <div class="jg-flash-card jg-ach-modal" role="dialog" aria-modal="true" aria-label="Achievements">
           <div class="jg-ach-mobile-title">Achievements</div>
           <div class="jg-ach-grid">
             ${pageItems
@@ -1695,7 +1810,7 @@ export class HudController {
                 return `
                   <div class="jg-ach-card ${got ? 'unlocked' : 'locked'}" data-ach="${def.id}">
                     <span class="jg-ach-icon-box">
-                      <img class="jg-ach-icon" src="./assets/ui/ach/${slug}.svg" alt="${def.id}" />
+                      <img class="jg-ach-icon" src="./assets/ui/ach/${slug}.svg" alt="${def.id}" decoding="async" />
                     </span>
                     <div class="jg-ach-meta">
                       <strong>${def.id}</strong>
@@ -1766,35 +1881,49 @@ export class HudController {
     const spec = polaroids[levelId];
     if (!spec) {
       this.tutorialPhotoEl.classList.add('hidden');
-      this.tutorialPhotoEl.innerHTML = '';
+      this.tutorialPhotoEl.replaceChildren();
     } else {
       const cls = spec.wide ? 'jg-tut-polaroid jg-tut-polaroid-wide' : 'jg-tut-polaroid';
-      this.tutorialPhotoEl.innerHTML = `<img class="${cls}" src="${spec.src}" alt="${spec.alt}" />`;
+      this.tutorialPhotoEl.innerHTML = `<img class="${cls}" src="${spec.src}" alt="${spec.alt}" decoding="async" />`;
       this.tutorialPhotoEl.classList.remove('hidden');
     }
 
     if (levelId === 'l8') {
       this.tutorialWeaponsEl.innerHTML =
-        '<img src="./assets/tutorial/l8_weapons.svg" alt="Freeze, Capture, Infect" />';
+        '<img src="./assets/tutorial/l8_weapons.svg" alt="Freeze, Capture, Infect" decoding="async" />';
       this.tutorialWeaponsEl.classList.remove('hidden');
     } else {
       this.tutorialWeaponsEl.classList.add('hidden');
-      this.tutorialWeaponsEl.innerHTML = '';
+      this.tutorialWeaponsEl.replaceChildren();
     }
   }
 
+  private cachedStripTop = 0;
+
   private syncTutorialStripHeight(): void {
     if (this.tutorialStripEl.classList.contains('hidden')) {
+      this.lastTutStripKey = '';
+      this.cachedStripTop = 0;
       if (this.lastTutActualH !== 0) {
         this.lastTutActualH = 0;
         this.root.style.removeProperty('--jg-tut-actual-h');
       }
       return;
     }
-    const h = Math.ceil(this.tutorialStripEl.offsetHeight || this.viewport.toLocalRect(this.tutorialStripEl).height);
+    const uiScale = this.root.style.getPropertyValue('--jg-ui-scale');
+    const stripKey = `${this.tutorialTextEl.textContent ?? ''}|${this.lastTutPhotoLevel}|${this.tutorialStrengthPillsEl.dataset.mode ?? ''}|${this.viewport.width}x${this.viewport.height}|${uiScale}`;
+    if (stripKey === this.lastTutStripKey) return;
+    this.lastTutStripKey = stripKey;
+
+    const mRect = this.viewport.getMountRect();
+    const sRect = this.viewport.toLocalRect(this.tutorialStripEl, mRect);
+    const h = Math.ceil(this.tutorialStripEl.offsetHeight || sRect.height);
     if (h > 0 && h !== this.lastTutActualH) {
       this.lastTutActualH = h;
       this.root.style.setProperty('--jg-tut-actual-h', `${h}px`);
+      this.cachedStripTop = Math.round(this.viewport.toLocalRect(this.tutorialStripEl, mRect).top);
+    } else if (sRect.top > 0) {
+      this.cachedStripTop = Math.round(sRect.top);
     }
   }
 
@@ -1849,13 +1978,12 @@ export class HudController {
     }
     const vw = this.viewport.width;
     const vh = this.viewport.height;
-    const topLeftEl = this.root.querySelector('.jg-top-left');
-    const topRightEl = this.root.querySelector('.jg-top-right');
-    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
-    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
-    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const mRect = this.viewport.getMountRect();
+    const topLeftRect = this.viewport.toLocalRect(this.topLeftEl, mRect);
+    const topRightRect = this.viewport.toLocalRect(this.topRightEl, mRect);
+    const topSafe = Math.max(54, Math.max(topLeftRect.bottom, topRightRect.bottom) + 8);
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
+    const stripTop = stripVisible ? (this.cachedStripTop || this.viewport.toLocalRect(this.tutorialStripEl, mRect).top) : vh - 42;
     let cx = vw / 2;
     let bottomY = topSafe + 48;
     if (target) {
@@ -1880,14 +2008,13 @@ export class HudController {
     if (this.tutorialGoodEl.classList.contains('hidden')) return;
     const vw = this.viewport.width;
     const vh = this.viewport.height;
-    const topLeftEl = this.root.querySelector('.jg-top-left');
-    const topRightEl = this.root.querySelector('.jg-top-right');
-    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
-    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
-    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const mRect = this.viewport.getMountRect();
+    const topLeftRect = this.viewport.toLocalRect(this.topLeftEl, mRect);
+    const topRightRect = this.viewport.toLocalRect(this.topRightEl, mRect);
+    const topSafe = Math.max(54, Math.max(topLeftRect.bottom, topRightRect.bottom) + 8);
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
-    const gr = this.viewport.toLocalRect(this.tutorialGoodEl);
+    const stripTop = stripVisible ? (this.cachedStripTop || this.viewport.toLocalRect(this.tutorialStripEl, mRect).top) : vh - 42;
+    const gr = this.viewport.toLocalRect(this.tutorialGoodEl, mRect);
     const gw = Math.max(120, gr.width || 140);
     const gh = Math.max(36, gr.height || 44);
     const prefCx = this.goodAnchorCx || vw / 2;
@@ -1895,11 +2022,11 @@ export class HudController {
 
     const blockers: Array<{ left: number; top: number; right: number; bottom: number }> = [];
     if (!this.tutorialBubbleEl.classList.contains('hidden')) {
-      const br = this.viewport.toLocalRect(this.tutorialBubbleEl);
+      const br = this.viewport.toLocalRect(this.tutorialBubbleEl, mRect);
       if (br.width > 0) blockers.push({ left: br.left - 6, top: br.top - 6, right: br.right + 6, bottom: br.bottom + 6 });
     }
     this.tutorialInsetEl.querySelectorAll<HTMLElement>('.jg-tut-inset-item').forEach((it) => {
-      const ir = this.viewport.toLocalRect(it);
+      const ir = this.viewport.toLocalRect(it, mRect);
       if (ir.width > 0) blockers.push({ left: ir.left - 4, top: ir.top - 4, right: ir.right + 4, bottom: ir.bottom + 4 });
     });
 
@@ -1914,7 +2041,7 @@ export class HudController {
 
     const candidates: Array<{ cx: number; bottomY: number }> = [{ cx: prefCx, bottomY: prefBottom }];
     if (!this.tutorialBubbleEl.classList.contains('hidden')) {
-      const br = this.viewport.toLocalRect(this.tutorialBubbleEl);
+      const br = this.viewport.toLocalRect(this.tutorialBubbleEl, mRect);
       candidates.push({ cx: Math.max(82, Math.min(vw - 82, prefCx)), bottomY: br.top - 8 });
       candidates.push({ cx: Math.max(82, Math.min(vw - 82, br.right + gw * 0.5 + 10)), bottomY: br.bottom });
       candidates.push({ cx: Math.max(82, Math.min(vw - 82, br.left - gw * 0.5 - 10)), bottomY: br.bottom });
@@ -1942,9 +2069,13 @@ export class HudController {
     this.tutorialWeaponsEl.classList.add('hidden');
     this.tutorialWeaponsEl.innerHTML = '';
     this.lastTutPhotoLevel = '';
+    this.lastTutStripKey = '';
+    this.cachedStripTop = 0;
+    this.lastTutBubbleKey = '';
     this.lastTutInsetKey = '';
+    this.lastTutInsetFastKey = '';
     this.tutorialInsetEl.classList.add('hidden');
-    this.tutorialInsetEl.innerHTML = '';
+    this.tutorialInsetEl.replaceChildren();
     this.tutorialBubbleEl.textContent = '';
     this.tutorialBubbleEl.classList.add('hidden');
     this.tutorialHighlightEl.classList.add('hidden');
@@ -1964,9 +2095,10 @@ export class HudController {
   public setTutorialInset(insetId: string | null, target: BuildingEntity | null): void {
     const el = this.tutorialInsetEl;
     if (!insetId || !target || !this.sim) {
+      this.lastTutInsetFastKey = '';
       if (this.lastTutInsetKey !== '') {
         this.lastTutInsetKey = '';
-        el.innerHTML = '';
+        el.replaceChildren();
         el.classList.add('hidden');
       }
       return;
@@ -1978,16 +2110,19 @@ export class HudController {
     const ws = this.renderer.worldScale;
     const sc = this.renderer.worldToScreen(target.x, target.y);
     const tipVisible = !this.tooltipEl.classList.contains('hidden');
-    const tipRect = tipVisible ? this.viewport.toLocalRect(this.tooltipEl) : null;
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
-    const topLeftEl = this.root.querySelector('.jg-top-left');
-    const topRightEl = this.root.querySelector('.jg-top-right');
-    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
-    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
-    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
+    const fastKey = `${insetId}|${target.id}|${vw}x${vh}|${Math.round(sc.x)},${Math.round(sc.y)}|${stripVisible ? this.lastTutActualH : 0}|${tipVisible ? this.lastTooltipKey : 'n'}|${this.lastRadialKey}`;
+    if (fastKey === this.lastTutInsetFastKey) return;
+    this.lastTutInsetFastKey = fastKey;
+
+    const mRect = this.viewport.getMountRect();
+    const tipRect = tipVisible ? this.viewport.toLocalRect(this.tooltipEl, mRect) : null;
+    const stripTop = stripVisible ? (this.cachedStripTop || this.viewport.toLocalRect(this.tutorialStripEl, mRect).top) : vh - 42;
+    const topLeftRect = this.viewport.toLocalRect(this.topLeftEl, mRect);
+    const topRightRect = this.viewport.toLocalRect(this.topRightEl, mRect);
+    const topSafe = Math.max(54, Math.max(topLeftRect.bottom, topRightRect.bottom) + 8);
     const radBtn = this.radialContainer.querySelector<HTMLElement>('.jg-radial-btn[data-action-id="upgrade"]');
-    const radRect = radBtn ? this.viewport.toLocalRect(radBtn) : null;
+    const radRect = radBtn ? this.viewport.toLocalRect(radBtn, mRect) : null;
 
     const key = `${insetId}|${vw}x${vh}|${Math.round(sc.x)},${Math.round(sc.y)}|${Math.round(stripTop)}|${tipRect ? `${Math.round(tipRect.left)},${Math.round(tipRect.top)}` : 'n'}|${radRect ? `${Math.round(radRect.left)},${Math.round(radRect.top)}` : 'n'}`;
     if (key === this.lastTutInsetKey) return;
@@ -2053,7 +2188,7 @@ export class HudController {
     el.innerHTML = items
       .map(
         (it) =>
-          `<img class="jg-tut-inset-item" src="${it.src}" alt="" style="left:${Math.round(it.left)}px;top:${Math.round(it.top)}px;width:${it.w}px;height:${it.h}px;" />`,
+          `<img class="jg-tut-inset-item" src="${it.src}" alt="" decoding="async" style="left:${Math.round(it.left)}px;top:${Math.round(it.top)}px;width:${it.w}px;height:${it.h}px;" />`,
       )
       .join('');
     el.classList.toggle('hidden', items.length === 0);
@@ -2062,11 +2197,23 @@ export class HudController {
 
   public setTutorialBubble(text: string, target: BuildingEntity | null): void {
     const ring = this.tutorialHighlightEl;
+    const bubble = this.tutorialBubbleEl;
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
     let screen = { x: 0, y: 0 };
     let ringSize = 0;
     if (target) {
       screen = this.renderer.worldToScreen(target.x, target.y);
       ringSize = Math.max(76, Math.min(122, this.renderer.worldScale * Math.max(0.85, target.baseScale) * 96));
+    }
+    if (this.sim && target && text) this.syncRadialMenu();
+    const skipHidden = this.tutorialSkipEl.classList.contains('hidden');
+    const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
+    const bubbleKey = `${text}|${target?.id ?? 'none'}|${Math.round(screen.x * 2)},${Math.round(screen.y * 2)}|${Math.round(ringSize)}|${vw}x${vh}|${this.lastRadialKey}|${this.lastTooltipKey}|${stripVisible ? this.lastTutActualH : -1}|${skipHidden}|${this.lastTutInsetKey}`;
+    if (bubbleKey === this.lastTutBubbleKey) return;
+    this.lastTutBubbleKey = bubbleKey;
+
+    if (target) {
       ring.classList.remove('hidden');
       ring.style.left = `${screen.x}px`;
       ring.style.top = `${screen.y}px`;
@@ -2076,7 +2223,6 @@ export class HudController {
       ring.classList.add('hidden');
     }
 
-    const bubble = this.tutorialBubbleEl;
     if (!text) {
       bubble.textContent = '';
       bubble.classList.add('hidden');
@@ -2086,13 +2232,11 @@ export class HudController {
     if (bubble.textContent !== text) bubble.textContent = text;
     bubble.classList.remove('hidden');
 
-    const topLeftEl = this.root.querySelector('.jg-top-left');
-    const topRightEl = this.root.querySelector('.jg-top-right');
-    const topLeftRect = topLeftEl ? this.viewport.toLocalRect(topLeftEl) : undefined;
-    const topRightRect = topRightEl ? this.viewport.toLocalRect(topRightEl) : undefined;
-    const topSafe = Math.max(54, Math.max(topLeftRect?.bottom ?? 0, topRightRect?.bottom ?? 0) + 8);
-    const skipHidden = this.tutorialSkipEl.classList.contains('hidden');
-    const skipRect = !skipHidden ? this.viewport.toLocalRect(this.tutorialSkipEl) : null;
+    const mRect = this.viewport.getMountRect();
+    const topLeftRect = this.viewport.toLocalRect(this.topLeftEl, mRect);
+    const topRightRect = this.viewport.toLocalRect(this.topRightEl, mRect);
+    const topSafe = Math.max(54, Math.max(topLeftRect.bottom, topRightRect.bottom) + 8);
+    const skipRect = !skipHidden ? this.viewport.toLocalRect(this.tutorialSkipEl, mRect) : null;
 
     if (!target) {
       bubble.classList.remove('flip-below');
@@ -2101,8 +2245,8 @@ export class HudController {
       bubble.style.left = '50%';
       const bannerW = Math.max(120, bubble.offsetWidth);
       const bannerH = Math.max(30, bubble.offsetHeight);
-      const bannerLeft = this.viewport.width * 0.5 - bannerW * 0.5;
-      const bannerRight = this.viewport.width * 0.5 + bannerW * 0.5;
+      const bannerLeft = vw * 0.5 - bannerW * 0.5;
+      const bannerRight = vw * 0.5 + bannerW * 0.5;
       let bannerTop = topSafe;
       if (
         skipRect &&
@@ -2120,15 +2264,11 @@ export class HudController {
     }
 
     bubble.classList.remove('is-banner');
-    if (this.sim) this.syncRadialMenu();
-    const vw = this.viewport.width;
-    const vh = this.viewport.height;
-    const bubbleRectNow = this.viewport.toLocalRect(bubble);
+    const bubbleRectNow = this.viewport.toLocalRect(bubble, mRect);
     const bw = Math.max(84, Math.ceil(Math.max(bubble.offsetWidth, bubbleRectNow.width)));
     const bh = Math.max(30, Math.ceil(Math.max(bubble.offsetHeight, bubbleRectNow.height)));
 
-    const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
-    const stripTop = stripVisible ? this.viewport.toLocalRect(this.tutorialStripEl).top : vh - 42;
+    const stripTop = stripVisible ? (this.cachedStripTop || this.viewport.toLocalRect(this.tutorialStripEl, mRect).top) : vh - 42;
     const bottomSafe = Math.max(topSafe + bh + 8, Math.min(vh - 12, stripTop - 8));
 
     type Box = { left: number; top: number; right: number; bottom: number };
@@ -2153,7 +2293,7 @@ export class HudController {
     );
     const radialIsForTarget = this.input.radialTargetId === target.id;
     this.radialContainer.querySelectorAll('.jg-radial-btn, .jg-radial-badge').forEach((el) => {
-      const r = this.viewport.toLocalRect(el);
+      const r = this.viewport.toLocalRect(el, mRect);
       if (r.width > 0 && r.height > 0) {
         blockers.push(padRect(r, 6));
         if (radialIsForTarget) radialMinTop = Math.min(radialMinTop, r.top);
@@ -2173,18 +2313,15 @@ export class HudController {
       }
     }
     if (!this.tooltipEl.classList.contains('hidden')) {
-      const tr = this.viewport.toLocalRect(this.tooltipEl);
+      const tr = this.viewport.toLocalRect(this.tooltipEl, mRect);
       if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
     }
     if (skipRect && skipRect.width > 0 && skipRect.height > 0) {
       blockers.push(padRect(skipRect, 6));
     }
-    for (const thumbSel of ['.jg-left-thumb', '.jg-right-thumb']) {
-      const th = this.root.querySelector(thumbSel);
-      if (th) {
-        const tr = this.viewport.toLocalRect(th);
-        if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
-      }
+    for (const th of [this.leftThumbEl, this.rightThumbEl]) {
+      const tr = this.viewport.toLocalRect(th, mRect);
+      if (tr.width > 0 && tr.height > 0) blockers.push(padRect(tr, 4));
     }
 
     const edgeMargin = 10 * this.viewport.zoomScale;
@@ -2376,7 +2513,7 @@ export class HudController {
     const topOffsetUnits = INFO_CARD_TOP_UNITS + (isSelected ? 10 : 0);
     const stripVisible = !this.tutorialStripEl.classList.contains('hidden');
     const bottomSafeTop = stripVisible
-      ? this.viewport.toLocalRect(this.tutorialStripEl).top
+      ? (this.cachedStripTop || this.viewport.toLocalRect(this.tutorialStripEl).top)
       : vh - Math.round(28 * cardScale) - 10;
     const cardLeft = Math.max(halfW + 6, Math.min(vw - halfW - 6, pos.x));
     const cardTop = Math.max(
@@ -2421,15 +2558,14 @@ export class HudController {
     if (tipKey === this.lastTooltipKey) return;
     this.lastTooltipKey = tipKey;
 
-    this.tooltipEl.innerHTML = `
-      <div class="jg-info-card">
-        <img src="./assets/ui/info_card.svg" alt="" />
-        <span class="jg-info-val prod" style="color:${prodCol}">${prod}</span>
-        <span class="jg-info-val cap" style="color:${capCol}">${cap}</span>
-        <span class="jg-info-val def" style="color:${defCol}">${def}</span>
-        <span class="jg-info-val spd" style="color:${spdCol}">${spd}</span>
-      </div>
-    `;
+    this.tipProdEl.textContent = String(prod);
+    this.tipProdEl.style.color = prodCol;
+    this.tipCapEl.textContent = String(cap);
+    this.tipCapEl.style.color = capCol;
+    this.tipDefEl.textContent = String(def);
+    this.tipDefEl.style.color = defCol;
+    this.tipSpdEl.textContent = String(spd);
+    this.tipSpdEl.style.color = spdCol;
     this.tooltipEl.style.left = `${cardLeft}px`;
     this.tooltipEl.style.top = `${cardTop}px`;
     this.tooltipEl.style.transform = `translateX(-50%) scale(${cardScale})`;
@@ -2460,17 +2596,52 @@ export class HudController {
     if (powerKey !== this.lastPowerKey) {
       this.lastPowerKey = powerKey;
       if (total > 0) {
-        this.powerBarEl.innerHTML = factions
-          .map((f) => {
-            const val = snap.factionTotals[f];
-            const pct = (val / total) * 100;
-            return `<div class="jg-power-seg" style="width:${pct.toFixed(2)}%;background:${FACTION_CSS[f]}"><span>${val}</span></div>`;
-          })
-          .join('');
+        const factionsKey = factions.join(',');
+        if (factionsKey !== this.lastPowerFactionsKey) {
+          this.lastPowerFactionsKey = factionsKey;
+          const nodes = factions.map((f) => {
+            let entry = this.powerSegNodes.get(f as 'blue' | 'red' | 'green' | 'black' | 'orange');
+            if (!entry) {
+              const seg = document.createElement('div');
+              seg.className = 'jg-power-seg';
+              seg.style.background = FACTION_CSS[f];
+              const span = document.createElement('span');
+              seg.appendChild(span);
+              entry = { seg, span };
+              this.powerSegNodes.set(f as 'blue' | 'red' | 'green' | 'black' | 'orange', entry);
+            }
+            return entry.seg;
+          });
+          this.powerBarEl.replaceChildren(...nodes);
+        }
+        for (const f of factions) {
+          const val = snap.factionTotals[f];
+          const pct = (val / total) * 100;
+          const entry = this.powerSegNodes.get(f as 'blue' | 'red' | 'green' | 'black' | 'orange')!;
+          entry.seg.style.width = `${pct.toFixed(2)}%`;
+          const txt = String(val);
+          if (entry.span.textContent !== txt) entry.span.textContent = txt;
+        }
       } else if (snap.status === 'victory') {
-        this.powerBarEl.innerHTML = `<div class="jg-power-seg jg-power-win" style="width:100%;background:${FACTION_CSS.blue}"><span>WIN</span></div>`;
+        if (this.lastPowerFactionsKey !== '__win__') {
+          this.lastPowerFactionsKey = '__win__';
+          if (!this.powerWinNode) {
+            const seg = document.createElement('div');
+            seg.className = 'jg-power-seg jg-power-win';
+            seg.style.width = '100%';
+            seg.style.background = FACTION_CSS.blue;
+            const span = document.createElement('span');
+            span.textContent = 'WIN';
+            seg.appendChild(span);
+            this.powerWinNode = { seg, span };
+          }
+          this.powerBarEl.replaceChildren(this.powerWinNode.seg);
+        }
       } else {
-        this.powerBarEl.innerHTML = '';
+        if (this.lastPowerFactionsKey !== '') {
+          this.lastPowerFactionsKey = '';
+          this.powerBarEl.replaceChildren();
+        }
       }
     }
 
@@ -2509,7 +2680,10 @@ export class HudController {
     this.syncUpgradeAllButton();
     this.syncSelectAllButton();
 
-    // 4. Keep touch peek card live while open
+    // 4. Keep cached tutorial strip height updated before tooltip/bubble checks
+    this.syncTutorialStripHeight();
+
+    // 4a. Keep touch peek card live while open
     if (this.input.lastInputMode === 'touch' && this.lastTooltipKey !== '') {
       const peek = this.input.peekTargetId ? this.sim.buildingMap.get(this.input.peekTargetId) ?? null : null;
       const rad = this.input.radialTargetId ? this.sim.buildingMap.get(this.input.radialTargetId) ?? null : null;
@@ -2541,7 +2715,6 @@ export class HudController {
 
     // 5. Radial Action Ring around tapped/selected single friendly building
     this.syncRadialMenu();
-    this.syncTutorialStripHeight();
 
     if (!this.resultShown) {
       if (snap.status === 'victory' && (this.modalOpen === 'none' || this.modalOpen === 'victory')) {
@@ -2576,9 +2749,11 @@ export class HudController {
     const tid = this.input.radialTargetId;
     const b = tid ? this.sim.buildingMap.get(tid) : undefined;
     if (!b || b.owner !== 'blue' || this.modalOpen !== 'none' || this.sim.status !== 'playing') {
-      if (this.lastRadialKey !== '') {
+      if (this.lastRadialKey !== '' || this.lastRadialStructKey !== '') {
         this.lastRadialKey = '';
-        this.radialContainer.innerHTML = '';
+        this.lastRadialStructKey = '';
+        this.radialBtnEntries.length = 0;
+        this.radialContainer.replaceChildren();
       }
       if (this.previewSpec) {
         this.previewSpec = null;
@@ -2589,55 +2764,88 @@ export class HudController {
 
     const { actions, vw, vh, screen, btnSize, items } = this.computeActionLayout(b);
     if (actions.length === 0) {
-      this.lastRadialKey = '';
-      this.radialContainer.innerHTML = '';
+      if (this.lastRadialKey !== '' || this.lastRadialStructKey !== '') {
+        this.lastRadialKey = '';
+        this.lastRadialStructKey = '';
+        this.radialBtnEntries.length = 0;
+        this.radialContainer.replaceChildren();
+      }
       return;
     }
 
     const tutGlowUpg = Boolean(this.cb.shouldGlowTutorialUpgrade?.(b));
-    const key = `${b.id}|${b.type}|${b.level}|${b.labState}|${b.labWeapon}|${vw}x${vh}|${btnSize}|${Math.round(screen.x)}|${Math.round(screen.y)}|${tutGlowUpg}|${actions.map((a) => `${a.id}:${a.enabled}:${a.active}`).join(',')}`;
+    const structKey = `${b.id}|${b.type}|${b.level}|${actions.map((a) => `${a.id}:${a.icon}:${a.badgePos}`).join(',')}`;
+    const key = `${structKey}|${b.labState}|${b.labWeapon}|${vw}x${vh}|${btnSize}|${Math.round(screen.x)}|${Math.round(screen.y)}|${tutGlowUpg}|${actions.map((a) => `${a.enabled}:${a.active}:${a.costText}`).join(',')}`;
 
     if (key !== this.lastRadialKey) {
       this.lastRadialKey = key;
-      this.radialContainer.innerHTML = '';
+      if (structKey !== this.lastRadialStructKey) {
+        this.lastRadialStructKey = structKey;
+        this.radialBtnEntries = [];
+        const els: HTMLButtonElement[] = [];
+        for (const { act } of items) {
+          const btn = document.createElement('button');
+          btn.className = 'jg-radial-btn';
+          btn.dataset.actionId = act.id;
+          const img = document.createElement('img');
+          img.src = `./assets/sprites/${act.icon}.svg`;
+          img.alt = act.label;
+          img.decoding = 'async';
+          const badge = document.createElement('span');
+          badge.className = `jg-radial-badge badge-${act.badgePos}`;
+          btn.append(img, badge);
 
-      items.forEach(({ act, absX, absY }) => {
-        const btn = document.createElement('button');
-        const glowClass = act.id === 'upgrade' && act.enabled && tutGlowUpg ? 'jg-radial-tut-glow' : '';
-        btn.className = `jg-radial-btn ${act.enabled ? '' : 'disabled'} ${act.active ? 'active' : ''} ${glowClass}`.trim();
-        btn.dataset.actionId = act.id;
-        btn.style.left = `${absX - screen.x}px`;
-        btn.style.top = `${absY - screen.y}px`;
-        btn.style.width = btn.style.height = `${btnSize}px`;
-        btn.style.marginLeft = btn.style.marginTop = `${-btnSize / 2}px`;
-        btn.innerHTML = `
-          <img src="./assets/sprites/${act.icon}.svg" alt="${act.label}" />
-          <span class="jg-radial-badge badge-${act.badgePos}">${act.costText}</span>
-        `;
-        btn.title = act.label;
-        btn.setAttribute('aria-disabled', String(!act.enabled));
-        if (act.previewTarget) {
-          const target = act.previewTarget;
-          btn.addEventListener('pointerenter', () => {
-            this.previewSpec = { buildingId: b.id, ...target };
-            this.updateTooltip(b);
+          const entry = { btn, img, badge, action: act };
+          btn.addEventListener('pointerenter', (e) => {
+            if (e.pointerType !== 'mouse') return;
+            const cur = entry.action;
+            if (!cur.previewTarget || !this.sim) return;
+            const building = this.sim.buildingMap.get(b.id);
+            if (!building) return;
+            this.previewSpec = { buildingId: b.id, ...cur.previewTarget };
+            this.updateTooltip(building);
           });
-          btn.addEventListener('pointerleave', () => {
+          btn.addEventListener('pointerleave', (e) => {
+            if (e.pointerType !== 'mouse') return;
             if (this.previewSpec?.buildingId === b.id) {
               this.previewSpec = null;
               this.updateTooltip(this.input.getPreviewState().hoveredTarget);
             }
           });
+          btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cur = entry.action;
+            if (!cur.enabled) return;
+            this.previewSpec = null;
+            cur.onClick();
+          });
+
+          this.radialBtnEntries.push(entry);
+          els.push(btn);
         }
-        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!act.enabled) return;
-          this.previewSpec = null;
-          act.onClick();
-        });
-        this.radialContainer.appendChild(btn);
-      });
+        this.radialContainer.replaceChildren(...els);
+      }
+
+      for (let i = 0; i < items.length; i++) {
+        const { act, absX, absY } = items[i];
+        const entry = this.radialBtnEntries[i];
+        entry.action = act;
+        const btn = entry.btn;
+        const glow = act.id === 'upgrade' && act.enabled && tutGlowUpg;
+        btn.classList.toggle('disabled', !act.enabled);
+        btn.classList.toggle('active', act.active);
+        btn.classList.toggle('jg-radial-tut-glow', glow);
+        if (btn.title !== act.label) btn.title = act.label;
+        btn.setAttribute('aria-disabled', String(!act.enabled));
+        btn.style.left = `${absX - screen.x}px`;
+        btn.style.top = `${absY - screen.y}px`;
+        btn.style.width = `${btnSize}px`;
+        btn.style.height = `${btnSize}px`;
+        btn.style.marginLeft = `${-btnSize / 2}px`;
+        btn.style.marginTop = `${-btnSize / 2}px`;
+        if (entry.badge.textContent !== act.costText) entry.badge.textContent = act.costText;
+      }
     }
 
     this.radialContainer.style.left = `${screen.x}px`;
@@ -2910,8 +3118,8 @@ export class HudController {
 
     const renderHatFigure = (hatId: string, cls: string) => `
       <div class="${cls}">
-        <img class="jg-hat-jelly-img" src="./assets/ui/hats_jelly.svg" alt="" />
-        ${hatId ? `<img class="jg-hat-overlay-img" src="./assets/hats/${hatId}.svg" alt="" />` : ''}
+        <img class="jg-hat-jelly-img" src="./assets/ui/hats_jelly.svg" alt="" decoding="async" />
+        ${hatId ? `<img class="jg-hat-overlay-img" src="./assets/hats/${hatId}.svg" alt="" decoding="async" />` : ''}
       </div>
     `;
 
@@ -2927,7 +3135,7 @@ export class HudController {
         return `
           <button class="jg-hat-card ${locked ? 'locked' : ''}" data-hat="${item.id}" data-offset="${offset}" aria-label="${item.label}">
             ${renderHatFigure(item.id, 'jg-hat-mini-fig')}
-            ${locked ? '<img class="jg-hat-mini-lock" src="./assets/ui/ls_lock.svg" alt="Locked" />' : ''}
+            ${locked ? '<img class="jg-hat-mini-lock" src="./assets/ui/ls_lock.svg" alt="Locked" decoding="async" />' : ''}
             ${equipped ? '<span class="jg-hat-equipped-star" aria-label="Equipped">★</span>' : ''}
           </button>
         `;
@@ -2935,7 +3143,7 @@ export class HudController {
 
       const wrap = document.createElement('div');
       wrap.innerHTML = `
-        <div class="jg-flash-card jg-hats-modal">
+        <div class="jg-flash-card jg-hats-modal" role="dialog" aria-modal="true" aria-label="Choose Hat">
           <div class="jg-hats-header">Choose Hat</div>
           <div class="jg-hats-strip">
             <div class="jg-hats-strip-group">${slots.slice(0, 3).join('')}</div>
@@ -2984,15 +3192,37 @@ export class HudController {
 
       const swipeZone = card.querySelector<HTMLElement>('.jg-hats-polaroid')!;
       let swipeStartX: number | null = null;
+      let swipePointerId: number | null = null;
+      const resetSwipe = () => {
+        if (swipePointerId !== null) {
+          try {
+            if (swipeZone.hasPointerCapture?.(swipePointerId)) {
+              swipeZone.releasePointerCapture(swipePointerId);
+            }
+          } catch {
+            // Ignore synthetic pointers
+          }
+        }
+        swipeStartX = null;
+        swipePointerId = null;
+      };
       swipeZone.addEventListener('pointerdown', (e) => {
         swipeStartX = e.clientX;
+        swipePointerId = e.pointerId;
+        try {
+          swipeZone.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointers
+        }
       });
       swipeZone.addEventListener('pointerup', (e) => {
         if (swipeStartX === null) return;
         const dx = e.clientX - swipeStartX;
-        swipeStartX = null;
+        resetSwipe();
         if (Math.abs(dx) >= 34) step(dx < 0 ? 1 : -1);
       });
+      swipeZone.addEventListener('pointercancel', resetSwipe);
+      swipeZone.addEventListener('lostpointercapture', resetSwipe);
 
       card.querySelector('[data-act="hats-select"]')!.addEventListener('click', () => {
         const chosen = HAT_LIST[cursor];
@@ -3088,7 +3318,7 @@ export class HudController {
 
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-      <div class="jg-ending-modal">
+      <div class="jg-ending-modal" role="dialog" aria-modal="true" aria-label="Victory summary">
         <div class="jg-ending-stage">
           <img class="jg-end-splash" src="./assets/ui/end_splash.webp" alt="Victory!" />
           <span class="jg-end-continue-hint">Click to continue</span>
@@ -3167,7 +3397,7 @@ export class HudController {
 
       const wrap = document.createElement('div');
       wrap.innerHTML = `
-        <div class="jg-flash-card jg-victory-card">
+        <div class="jg-flash-card jg-victory-card" role="dialog" aria-modal="true" aria-label="Victory">
           <img class="jg-panel-bg" src="./assets/ui/victory_panel.svg" alt="Victory" />
           <div class="jg-v-stat jg-v-left">${shown(snap.factionTotals.blue)}</div>
           <div class="jg-v-stat jg-v-upgrades">${shown(snap.upgradesCost)}</div>
@@ -3292,7 +3522,7 @@ export class HudController {
     const canSkip = Boolean(this.save?.canSkip(this.sim.level.id));
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-      <div class="jg-flash-card jg-defeat-card">
+      <div class="jg-flash-card jg-defeat-card" role="dialog" aria-modal="true" aria-label="Defeat">
         <img class="jg-panel-bg" src="./assets/ui/defeat_panel.svg" alt="Defeat" />
         <div class="jg-defeat-btn-stack">
           <button class="jg-swf-btn jg-d-item" data-act="replay" title="Restart">

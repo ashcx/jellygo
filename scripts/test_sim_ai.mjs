@@ -1887,6 +1887,102 @@ async function saveProbe(G) {
     music: legacyRecovered.state.music,
   };
 
+  const retryStorage = fakeStorage();
+  let retryBooted = false;
+  let retryWrites = 0;
+  retryStorage.setItem = () => {
+    if (retryBooted) retryWrites += 1;
+    throw new Error('quota-permanent');
+  };
+  const retryStore = new G.SaveStore({ storage: retryStorage, lifetimeFlushMs: 1, onError: () => {} });
+  retryBooted = true;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const queuedTimers = new Map();
+  let nextTimerId = 1;
+  let scheduledAfterCap = 0;
+  let pastCap = false;
+  try {
+    globalThis.setTimeout = (fn) => {
+      if (pastCap) scheduledAfterCap += 1;
+      const id = nextTimerId++;
+      queuedTimers.set(id, fn);
+      return id;
+    };
+    globalThis.clearTimeout = (id) => {
+      queuedTimers.delete(id);
+    };
+    retryStore.addLifetimeDelta({ jellies_produced: 1 });
+    for (let iter = 0; iter < 12 && queuedTimers.size > 0; iter++) {
+      const nextId = queuedTimers.keys().next().value;
+      const fn = queuedTimers.get(nextId);
+      queuedTimers.delete(nextId);
+      fn();
+    }
+    pastCap = true;
+    retryStore.addLifetimeDelta({ jellies_produced: 2 });
+    retryStore.addLifetimeDelta({ jellies_produced: 3 });
+    retryStore.addLifetimeDelta({ jellies_produced: 4 });
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+  const retryCapRes = { retryWrites, scheduledAfterCap };
+
+  const xtStorage = fakeStorage({
+    jellygo_save_v2: JSON.stringify({
+      version: 2,
+      topScores: { l1: 100 },
+      bestStars: { l1: 1 },
+      lifetime: { score: 100, time: 10, jellies_survived: 5 },
+    }),
+  });
+  const xtStore = new G.SaveStore({ storage: xtStorage });
+  xtStorage.map.set(
+    'jellygo_save_v2',
+    JSON.stringify({
+      version: 2,
+      topScores: { l1: 100, l2: 400 },
+      bestStars: { l1: 1, l2: 3 },
+      lifetime: { score: 500, time: 40, jellies_survived: 25 },
+    }),
+  );
+  xtStore.recordVictory('l1', 250, 3, 12, 8);
+  const xtWritten = JSON.parse(xtStorage.map.get('jellygo_save_v2'));
+  const crossTabVictoryRes = {
+    l1: xtWritten.topScores.l1,
+    l2: xtWritten.topScores.l2,
+    starsL1: xtWritten.bestStars.l1,
+    starsL2: xtWritten.bestStars.l2,
+    score: xtWritten.lifetime.score,
+  };
+
+  const cuStorage = fakeStorage();
+  const cuStore = new G.SaveStore({ storage: cuStorage });
+  cuStore.setAudioPrefs({ sfx: true });
+  cuStore.addLifetimeDelta({ upgrades: 5 });
+  cuStorage.map.clear();
+  cuStorage.map.set('jellygo_stars_v1', JSON.stringify({ l1: 3 }));
+  cuStorage.map.set('jg_sfx', '0');
+  cuStore.flushLifetimeSave();
+  cuStore.flushLifetimeSave();
+  const cuFresh = new G.SaveStore({ storage: cuStorage });
+  const clearUnloadRes = {
+    noV2DuringUnload: !cuStorage.map.get('jellygo_save_v2') || cuFresh.state.sfx === false,
+    freshSfx: cuFresh.state.sfx,
+    freshL1Star: cuFresh.state.bestStars.l1,
+  };
+  // Specifically assert passive unload did not resurrect pre-clear v2 before cuFresh booted:
+  cuStorage.map.clear();
+  cuStore.setAudioPrefs({ sfx: true });
+  cuStore.addLifetimeDelta({ upgrades: 5 });
+  cuStorage.map.clear();
+  cuStorage.map.set('jellygo_stars_v1', JSON.stringify({ l1: 3 }));
+  cuStorage.map.set('jg_sfx', '0');
+  cuStore.flushLifetimeSave();
+  cuStore.flushLifetimeSave();
+  clearUnloadRes.noV2BeforeBoot = !cuStorage.map.has('jellygo_save_v2');
+
   return {
     afterMig,
     writtenVersion: written.version,
@@ -1910,6 +2006,9 @@ async function saveProbe(G) {
     futureAdoptRes,
     throwGetPreserveRes,
     legacyThrowBootRes,
+    retryCapRes,
+    crossTabVictoryRes,
+    clearUnloadRes,
   };
 }
 
@@ -2547,7 +2646,17 @@ async function main() {
         saveStore.legacyThrowBootRes.legacyIntact &&
         saveStore.legacyThrowBootRes.recovered.l1 === 3 &&
         saveStore.legacyThrowBootRes.recovered.sfx === false &&
-        saveStore.legacyThrowBootRes.recovered.music === false
+        saveStore.legacyThrowBootRes.recovered.music === false &&
+        saveStore.retryCapRes.retryWrites === 6 &&
+        saveStore.retryCapRes.scheduledAfterCap === 0 &&
+        saveStore.crossTabVictoryRes.l1 === 250 &&
+        saveStore.crossTabVictoryRes.l2 === 400 &&
+        saveStore.crossTabVictoryRes.starsL1 === 3 &&
+        saveStore.crossTabVictoryRes.starsL2 === 3 &&
+        saveStore.crossTabVictoryRes.score === 750 &&
+        saveStore.clearUnloadRes.noV2BeforeBoot &&
+        saveStore.clearUnloadRes.freshSfx === false &&
+        saveStore.clearUnloadRes.freshL1Star === 3
       )
     ) {
       failures.push(`saveStore=${JSON.stringify(saveStore)} expected legacy migration {l1:3,l9:2} no fabricated topScores, sfx off, sandboxUnlock false by default, corrupt/quota counted without throwing, reset keeps audio prefs, sandbox toggle leaves earned data untouched, totalScore 125+56=181, victories 3star+1star+replay1star keep bestStars max with lifetime.stars unaccumulated and sumBestStars 4, version>2 blob loads defaults in-memory with legacy migration skipped and every persist a no-op until resetProgress writes v2, sanitize keeps 0 topScore (completed via \`in\`) and drops invalid entries, skipped filters to l1..l76 only, external clear retry persists hat, v3 blob untouched until external v2 adoption retry persists, throwing getItem boot preserves seeded save, legacy-only throwing getItem boot writes no V2 default and recovery reload migrates legacy`);

@@ -43,15 +43,64 @@ export interface BackgroundBundle {
   readonly rightWing: Texture;
   readonly topWing: Texture;
   readonly bottomWing: Texture;
+  destroy(): void;
 }
 
 const DEFAULT_FETCH_TIMEOUT_MS = 6000;
 const ATLAS_PAGE_TIMEOUT_MS = 12000;
 const BG_FETCH_TIMEOUT_MS = 8000;
+const MAX_BG_CACHE = 3;
+const MAX_BAKED_FILLS = 32;
 
 const cache = new Map<string, Texture>();
 const bgCache = new Map<number, BackgroundBundle>();
 const bgPending = new Map<number, Promise<BackgroundBundle>>();
+
+async function fetchBlobWithTimeout(url: string, timeoutMs: number): Promise<Blob> {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  if (!controller) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    return await res.blob();
+  }
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  let capTimer: ReturnType<typeof setTimeout> | null = null;
+  const armStall = () => {
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => controller.abort(new Error(`Stalled after ${timeoutMs}ms loading ${url}`)), timeoutMs);
+  };
+  capTimer = setTimeout(() => controller.abort(new Error(`Timeout after ${timeoutMs * 5}ms loading ${url}`)), timeoutMs * 5);
+  const aborted = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener(
+      'abort',
+      () => reject(controller.signal.reason instanceof Error ? controller.signal.reason : new Error(`Aborted loading ${url}`)),
+      { once: true },
+    );
+  });
+  void aborted.catch(() => {});
+  try {
+    armStall();
+    const res = await Promise.race([fetch(url, { signal: controller.signal }), aborted]);
+    if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+    if (!res.body?.getReader) {
+      return await Promise.race([res.blob(), aborted]);
+    }
+    const reader = res.body.getReader();
+    const chunks: BlobPart[] = [];
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), aborted]);
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(new Uint8Array(value));
+        armStall();
+      }
+    }
+    return new Blob(chunks, { type: res.headers.get('content-type') || undefined });
+  } finally {
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    if (capTimer !== null) clearTimeout(capTimer);
+  }
+}
 
 async function fetchWithTimeout<T>(url: string, timeoutMs: number, parse: (res: Response) => Promise<T>): Promise<T> {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -79,30 +128,7 @@ async function fetchWithTimeout<T>(url: string, timeoutMs: number, parse: (res: 
     armStall();
     const res = await Promise.race([fetch(url, { signal: controller.signal }), aborted]);
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-    if (!res.body?.getReader) {
-      return await Promise.race([parse(res), aborted]);
-    }
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    for (;;) {
-      const { done, value } = await Promise.race([reader.read(), aborted]);
-      if (done) break;
-      if (value && value.byteLength > 0) {
-        chunks.push(value);
-        armStall();
-      }
-    }
-    const total = chunks.reduce((n, c) => n + c.byteLength, 0);
-    const bytes = new Uint8Array(total);
-    let offset = 0;
-    for (const c of chunks) {
-      bytes.set(c, offset);
-      offset += c.byteLength;
-    }
-    const headers = new Headers();
-    const contentType = res.headers.get('content-type');
-    if (contentType) headers.set('content-type', contentType);
-    return await parse(new Response(bytes, { status: res.status, headers }));
+    return await Promise.race([parse(res), aborted]);
   } finally {
     if (stallTimer !== null) clearTimeout(stallTimer);
     if (capTimer !== null) clearTimeout(capTimer);
@@ -143,7 +169,7 @@ function loadImage(url: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<H
 }
 
 async function loadBitmap(url: string, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS): Promise<ImageBitmap | HTMLImageElement> {
-  const blob = await fetchWithTimeout(url, timeoutMs, (res) => res.blob());
+  const blob = await fetchBlobWithTimeout(url, timeoutMs);
   if (typeof createImageBitmap === 'function') {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let timedOut = false;
@@ -197,6 +223,28 @@ export function createSoftGlowTexture(size = 64): Texture {
   return tex;
 }
 
+export function createDotTexture(size = 16): Texture {
+  const key = `__dot_${size}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const r = size / 2;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(r, r, r - 1, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new Texture({
+    source: new CanvasSource({ resource: canvas, resolution: 1, autoDensity: false }),
+  });
+  cache.set(key, tex);
+  return tex;
+}
+
 function resourceDimensions(res: ImageBitmap | HTMLImageElement | HTMLCanvasElement): { w: number; h: number } {
   if (res instanceof HTMLImageElement) {
     return { w: Math.max(1, res.naturalWidth || res.width || 800), h: Math.max(1, res.naturalHeight || res.height || 600) };
@@ -212,6 +260,9 @@ export class AssetRegistry {
   public missiles = new Map<FactionColor, Texture>();
   public missileGloss!: Texture;
   public glowTex: Texture = createSoftGlowTexture(64);
+  public dotTex: Texture = createDotTexture(16);
+  private activeBgId: number | null = null;
+  private bakedFillCanvases = new Map<string, HTMLCanvasElement>();
 
   private coreLoaded = false;
   private corePromise: Promise<void> | null = null;
@@ -366,14 +417,16 @@ export class AssetRegistry {
       );
 
       const s = manifest.scale || 2;
-      const pageSources = pageBitmaps.map(
-        (resource) =>
-          new ImageSource({
-            resource,
-            resolution: s,
-            autoGarbageCollect: false,
-          }),
-      );
+      const pageSources = pageBitmaps.map((resource) => {
+        const src = new ImageSource({
+          resource,
+          resolution: s,
+        });
+        // ImageSource constructor sets autoGarbageCollect = true unconditionally;
+        // pin the core atlas explicitly so it never unloads while sitting in menus.
+        src.autoGarbageCollect = false;
+        return src;
+      });
 
       const slice = (id: string): Texture | null => {
         const f = manifest.frames[id];
@@ -447,9 +500,33 @@ export class AssetRegistry {
     }
   }
 
+  private evictBackgroundCache(preserveId: number): void {
+    if (bgCache.size <= MAX_BG_CACHE) return;
+    for (const [id, bundle] of bgCache) {
+      if (bgCache.size <= MAX_BG_CACHE) break;
+      if (id === preserveId || id === this.activeBgId) continue;
+      bgCache.delete(id);
+      bundle.destroy();
+    }
+  }
+
+  public setActiveBackground(bgId: number): void {
+    this.activeBgId = bgId;
+    const hit = bgCache.get(bgId);
+    if (hit) {
+      bgCache.delete(bgId);
+      bgCache.set(bgId, hit);
+    }
+    this.evictBackgroundCache(bgId);
+  }
+
   public async getBackgroundBundle(bgId: number): Promise<BackgroundBundle> {
     const cached = bgCache.get(bgId);
-    if (cached) return cached;
+    if (cached) {
+      bgCache.delete(bgId);
+      bgCache.set(bgId, cached);
+      return cached;
+    }
 
     const inflight = bgPending.get(bgId);
     if (inflight) return inflight;
@@ -459,6 +536,7 @@ export class AssetRegistry {
 
       const { w: pixW, h: pixH } = resourceDimensions(bgResource);
       const scale = pixW / 800;
+      const createdCanvases: HTMLCanvasElement[] = [];
 
       const center =
         bgResource instanceof HTMLCanvasElement
@@ -469,6 +547,7 @@ export class AssetRegistry {
         const fCanvas = document.createElement('canvas');
         fCanvas.width = pixW;
         fCanvas.height = pixH;
+        createdCanvases.push(fCanvas);
         const fCtx = fCanvas.getContext('2d')!;
         fCtx.drawImage(bgResource, 0, 0, pixW, pixH);
         const fadePx = Math.round(36 * scale);
@@ -530,14 +609,19 @@ export class AssetRegistry {
         s2Ctx.imageSmoothingEnabled = true;
         s2Ctx.imageSmoothingQuality = 'high';
         s2Ctx.drawImage(s1, 0, 0, s2.width, s2.height);
+        s1.width = 0;
+        s1.height = 0;
 
         const out = document.createElement('canvas');
         out.width = wOut;
         out.height = hOut;
+        createdCanvases.push(out);
         const octx = out.getContext('2d')!;
         octx.imageSmoothingEnabled = true;
         octx.imageSmoothingQuality = 'high';
         octx.drawImage(s2, 0, 0, wOut, hOut);
+        s2.width = 0;
+        s2.height = 0;
 
         const vig =
           side === 'left'
@@ -563,6 +647,7 @@ export class AssetRegistry {
       let cachedRight: Texture | null = null;
       let cachedTop: Texture | null = null;
       let cachedBottom: Texture | null = null;
+      let destroyed = false;
 
       const bundle: BackgroundBundle = {
         center,
@@ -584,8 +669,38 @@ export class AssetRegistry {
         get bottomWing() {
           return (cachedBottom ??= makeWing('bottom'));
         },
+        destroy() {
+          if (destroyed) return;
+          destroyed = true;
+          center.destroy(true);
+          cachedFeatheredH?.destroy(true);
+          cachedFeatheredV?.destroy(true);
+          cachedLeft?.destroy(true);
+          cachedRight?.destroy(true);
+          cachedTop?.destroy(true);
+          cachedBottom?.destroy(true);
+          cachedFeatheredH = null;
+          cachedFeatheredV = null;
+          cachedLeft = null;
+          cachedRight = null;
+          cachedTop = null;
+          cachedBottom = null;
+          for (const c of createdCanvases) {
+            c.width = 0;
+            c.height = 0;
+          }
+          createdCanvases.length = 0;
+          if ('close' in bgResource && typeof bgResource.close === 'function') {
+            try {
+              bgResource.close();
+            } catch {
+              // ignore
+            }
+          }
+        },
       };
       bgCache.set(bgId, bundle);
+      this.evictBackgroundCache(bgId);
       return bundle;
     })().finally(() => {
       bgPending.delete(bgId);
@@ -593,6 +708,11 @@ export class AssetRegistry {
 
     bgPending.set(bgId, prom);
     return prom;
+  }
+
+  public prefetchBackground(bgId: number): void {
+    if (bgCache.has(bgId) || bgPending.has(bgId)) return;
+    void this.getBackgroundBundle(bgId).catch(() => {});
   }
 
   public getBuildingAssets(type: BuildingType, level: number): BuildingAssetSet {
@@ -606,11 +726,31 @@ export class AssetRegistry {
    * 2) Composite `_glow.svg` using Canvas 2D `'overlay'`
    * 3) Clip strictly to `_color.svg` (`destination-in`) so exterior glass stays crystal clear
    */
+  public pruneBakedFills(keepKeys: Set<string>, maxEntries = MAX_BAKED_FILLS): void {
+    if (this.bakedFills.size <= maxEntries) return;
+    for (const [key, tex] of this.bakedFills) {
+      if (this.bakedFills.size <= maxEntries) break;
+      if (keepKeys.has(key)) continue;
+      this.bakedFills.delete(key);
+      const canvas = this.bakedFillCanvases.get(key);
+      this.bakedFillCanvases.delete(key);
+      tex.destroy(true);
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+  }
+
   public getBakedBuildingFill(type: BuildingType, level: number, owner: FactionColor): Texture {
     const asset = this.getBuildingAssets(type, level);
     const cacheKey = `${asset.key}_${owner}`;
     const existing = this.bakedFills.get(cacheKey);
-    if (existing) return existing;
+    if (existing) {
+      this.bakedFills.delete(cacheKey);
+      this.bakedFills.set(cacheKey, existing);
+      return existing;
+    }
 
     const canvas = document.createElement('canvas');
     let w: number;
@@ -678,6 +818,7 @@ export class AssetRegistry {
       }),
     });
     this.bakedFills.set(cacheKey, tex);
+    this.bakedFillCanvases.set(cacheKey, canvas);
     return tex;
   }
 }

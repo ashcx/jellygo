@@ -115,36 +115,45 @@ export class GameSimulation {
   }
   public set upgrades(value: number) {
     this.levelStats.upgrades = value;
+    this.statsVersion++;
   }
   public get upgradesCost(): number {
     return this.levelStats.upgrades_cost;
   }
   public set upgradesCost(value: number) {
     this.levelStats.upgrades_cost = value;
+    this.statsVersion++;
   }
   public get enemiesKilled(): number {
     return this.levelStats.jellies_killed;
   }
   public set enemiesKilled(value: number) {
     this.levelStats.jellies_killed = value;
+    this.statsVersion++;
   }
   public get enemiesKilledFort(): number {
     return this.levelStats.jellies_killed_fort;
   }
   public set enemiesKilledFort(value: number) {
     this.levelStats.jellies_killed_fort = value;
+    this.statsVersion++;
   }
   public get capturedNeutral(): number {
     return this.levelStats.captured_neutral;
   }
   public set capturedNeutral(value: number) {
     this.levelStats.captured_neutral = value;
+    this.statsVersion++;
   }
 
   private bump(field: keyof LevelStats, amount: number): void {
     this.levelStats[field] += amount;
+    this.statsVersion++;
   }
 
+  public statsVersion = 0;
+  public balanceVersion = 0;
+  private unitById = new Map<number, UnitEntity>();
   private nextUnitId = 1;
   private nextMissileId = 1;
   private prodAccum = 0;
@@ -507,12 +516,13 @@ export class GameSimulation {
         phaseTimer: 0,
         repathTimer: 0,
         age: 0,
-        waypoints: waypoints.map((wp) => ({ ...wp })),
+        waypoints: waypoints.slice(),
         distanceRemaining: dist,
         radius: 11.5 * Math.min(chunk / 100 + 1, 1.5),
         delayRemaining,
       };
       this.units.push(unit);
+      this.unitById.set(unit.id, unit);
       if (delayRemaining === 0) {
         source.jiggleAmp = 0.16;
         this.emitLaunchEvents(source.owner, source.x, source.y, source.id, target, chunk);
@@ -784,14 +794,16 @@ export class GameSimulation {
   }
 
   private updateMissiles(dt: number): void {
+    let anyRemoved = false;
     for (let i = this.missiles.length - 1; i >= 0; i--) {
       const m = this.missiles[i];
       m.alpha = Math.min(1, m.alpha + dt * 2);
-      const target = this.units.find((u) => u.id === m.targetUnitId);
+      const target = this.unitById.get(m.targetUnitId);
       const source = this.buildingMap.get(m.sourceId);
 
       if (!target || target.phase === 'arriving' || target.phase === 'bursting' || target.phase === 'dead' || target.n <= 0) {
-        this.missiles.splice(i, 1);
+        m.targetUnitId = -1;
+        anyRemoved = true;
         continue;
       }
 
@@ -806,8 +818,15 @@ export class GameSimulation {
       m.y += m.vy * dt;
       m.distanceTraveled += MISSILE_SPEED * dt;
 
-      const curDistSq = (target.x - m.x) ** 2 + (target.y - m.y) ** 2;
-      const srcDistSq = source ? (source.x - m.x) ** 2 + (source.y - m.y) ** 2 : 0;
+      const tdx = target.x - m.x;
+      const tdy = target.y - m.y;
+      const curDistSq = tdx * tdx + tdy * tdy;
+      let srcDistSq = 0;
+      if (source) {
+        const sdx = source.x - m.x;
+        const sdy = source.y - m.y;
+        srcDistSq = sdx * sdx + sdy * sdy;
+      }
 
       let remove = m.distanceTraveled >= FORT_RANGE && srcDistSq >= FORT_RANGE_SQ;
       if (curDistSq < MISSILE_DETECTION_SQ) {
@@ -816,6 +835,7 @@ export class GameSimulation {
       if (!remove && m.enteredRange && curDistSq > m.prevDistSq) {
         remove = true;
         target.n = Math.max(0, target.n - MISSILE_DAMAGE);
+        this.balanceVersion++;
         target.radius = 11.5 * Math.min(target.n / 100 + 1, 1.5);
         if (m.owner === 'blue' && target.owner !== 'blue') {
           this.enemiesKilledFort += MISSILE_DAMAGE;
@@ -831,17 +851,29 @@ export class GameSimulation {
       m.prevDistSq = curDistSq;
 
       if (remove) {
-        this.missiles.splice(i, 1);
+        m.targetUnitId = -1;
+        anyRemoved = true;
       }
+    }
+    if (anyRemoved) {
+      let w = 0;
+      for (let i = 0; i < this.missiles.length; i++) {
+        const m = this.missiles[i];
+        if (m.targetUnitId >= 0) this.missiles[w++] = m;
+      }
+      this.missiles.length = w;
     }
   }
 
   private updateUnits(dt: number): void {
+    let anyRemoved = false;
     for (let i = this.units.length - 1; i >= 0; i--) {
       const u = this.units[i];
       const target = this.buildingMap.get(u.targetId);
       if (!target) {
-        this.units.splice(i, 1);
+        u.phase = 'dead';
+        this.unitById.delete(u.id);
+        anyRemoved = true;
         continue;
       }
 
@@ -859,7 +891,9 @@ export class GameSimulation {
       if (u.phase === 'bursting') {
         u.phaseTimer += dt;
         if (u.phaseTimer >= BURST_DURATION) {
-          this.units.splice(i, 1);
+          u.phase = 'dead';
+          this.unitById.delete(u.id);
+          anyRemoved = true;
         }
         continue;
       }
@@ -879,7 +913,9 @@ export class GameSimulation {
           const wp0 = u.waypoints[0];
           const nextPt = u.waypoints.length > 1 ? u.waypoints[1] : target;
           u.repathTimer += dt;
-          const dWp0Sq = (wp0.x - u.x) ** 2 + (wp0.y - u.y) ** 2;
+          const wdx = wp0.x - u.x;
+          const wdy = wp0.y - u.y;
+          const dWp0Sq = wdx * wdx + wdy * wdy;
           if (
             u.repathTimer >= REPATH_CHECK_INTERVAL &&
             (wp0.isBuilding || dWp0Sq < WAYPOINT_REACH_SQ) &&
@@ -933,7 +969,9 @@ export class GameSimulation {
         u.distanceRemaining = curDist;
       } else {
         u.distanceRemaining = Math.max(0, u.distanceRemaining - u.speed * dt);
-        const distToTargetSq = (target.x - u.x) ** 2 + (target.y - u.y) ** 2;
+        const tdx = target.x - u.x;
+        const tdy = target.y - u.y;
+        const distToTargetSq = tdx * tdx + tdy * tdy;
         if (distToTargetSq < LAUNCH_RADIUS_SQ) {
           u.phase = 'arriving';
           u.phaseTimer = 0;
@@ -941,15 +979,28 @@ export class GameSimulation {
           u.distanceRemaining = Math.sqrt(distToTargetSq);
         } else if (u.age > UNIT_MAX_AGE && (u.x < -50 || u.y < -50 || u.x > 1000 || u.y > 1000)) {
           u.phase = 'dead';
+        } else if (u.age > UNIT_MAX_AGE * 2) {
+          u.n = 0;
+          u.phase = 'dead';
+          this.balanceVersion++;
         }
       }
 
       if (u.phase === 'dead') {
-        this.units.splice(i, 1);
+        this.unitById.delete(u.id);
+        anyRemoved = true;
         if (u.n > 0) {
           this.resolveUnitArrival(u, target);
         }
       }
+    }
+    if (anyRemoved) {
+      let w = 0;
+      for (let i = 0; i < this.units.length; i++) {
+        const u = this.units[i];
+        if (u.phase !== 'dead') this.units[w++] = u;
+      }
+      this.units.length = w;
     }
   }
 
@@ -962,9 +1013,12 @@ export class GameSimulation {
       }
       const rx = u.x - b.x;
       const ry = u.y - b.y;
-      const dSq = rx * rx + ry * ry;
       const rBldg = this.getBuildingVisualRadius(b);
       const sumR = rUnit + rBldg;
+      if (Math.abs(rx) >= sumR || Math.abs(ry) >= sumR) {
+        continue;
+      }
+      const dSq = rx * rx + ry * ry;
       if (dSq > 0.001 && dSq < sumR * sumR) {
         const rep = (50 * rUnit * rBldg) / dSq;
         u.ax += rep * rx;
@@ -1022,6 +1076,7 @@ export class GameSimulation {
   private captureBuilding(b: BuildingEntity, newOwner: FactionColor, hat: string): void {
     const prevOwner = b.owner;
     b.owner = newOwner;
+    this.balanceVersion++;
     b.hat = hat;
     if (b.labState !== 'idle') {
       this.unloadLabWeapon(b);
@@ -1156,6 +1211,7 @@ export class GameSimulation {
 
   private setBuildingCount(b: BuildingEntity, next: number): void {
     b.n = Math.max(0, Math.min(9999, Math.round(next)));
+    this.balanceVersion++;
     if (b.labState !== 'idle' && b.n < b.labWeaponCost) {
       this.unloadLabWeapon(b);
     }
@@ -1234,21 +1290,28 @@ export class GameSimulation {
       black: 0,
       orange: 0,
     };
-    const present = new Set<FactionColor>();
+    const activeFactions: FactionColor[] = [];
+    let seenMask = 0;
+    const markSeen = (c: FactionColor) => {
+      const bit = c === 'blue' ? 1 : c === 'red' ? 2 : c === 'green' ? 4 : c === 'black' ? 8 : c === 'orange' ? 16 : 0;
+      if (bit !== 0 && (seenMask & bit) === 0) {
+        seenMask |= bit;
+        activeFactions.push(c);
+      }
+    };
 
     for (const b of this.buildings) {
       totals[b.owner] += b.n;
-      if (b.owner !== 'neutral' && b.n > 0) present.add(b.owner);
+      if (b.owner !== 'neutral' && b.n > 0) markSeen(b.owner);
     }
     for (const u of this.units) {
       if (u.n > 0) {
         totals[u.owner] += u.n;
-        if (u.owner !== 'neutral') present.add(u.owner);
+        if (u.owner !== 'neutral') markSeen(u.owner);
       }
     }
 
-    const activeFactions = Array.from(present);
-    if (!activeFactions.includes('blue') && this.status === 'playing') {
+    if ((seenMask & 1) === 0 && this.status === 'playing') {
       activeFactions.unshift('blue');
     }
 
