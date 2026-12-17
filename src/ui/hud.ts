@@ -1,6 +1,7 @@
 import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById, endingForVictory } from '../game/achievements';
 import type { DevFlag, DevState } from '../dev/devMode';
-import { FORT_RANGE, type GameSimulation } from '../game/simulation';
+import { findDevMenuPlacement } from './devMenuPlacement';
+import { FORT_RANGE, type DevBulkBuildingType, type GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
   FACTION_CSS,
@@ -70,6 +71,7 @@ export interface HudCallbacks {
   getDevState?: () => DevState;
   onDevFlagToggle?: (flag: DevFlag) => void;
   onDevConvertBuilding?: (b: BuildingEntity, target: BuildingType) => void;
+  onDevConvertAllBuildings?: (target: DevBulkBuildingType) => void;
 }
 
 export type HudModal =
@@ -108,13 +110,23 @@ const INFO_CARD_TOP_UNITS = 34;
 const VICTORY_BEAT_MS = 700;
 const STORY_ART_DEADLINE_MS = DEFAULT_IMG_TIMEOUT_MS * 2;
 
-const DEV_CONVERT_TYPES: ReadonlyArray<{ type: BuildingType; label: string }> = [
-  { type: 'house', label: 'House' },
-  { type: 'barracks', label: 'Barracks' },
-  { type: 'fort', label: 'Fort' },
-  { type: 'lab', label: 'Lab' },
-  { type: 'boss', label: 'Giant' },
-];
+const DEV_CONVERT_TYPES = [
+  { type: 'house', label: 'House', icon: 'icon_house.svg', bulk: false },
+  { type: 'barracks', label: 'Barracks', icon: 'icon_barracks.svg', bulk: false },
+  { type: 'fort', label: 'Fort', icon: 'icon_fort.svg', bulk: true },
+  { type: 'lab', label: 'Lab', icon: 'icon_lab.svg', bulk: true },
+  { type: 'boss', label: 'Giant', icon: 'icon_boss.svg', bulk: true },
+] as const satisfies ReadonlyArray<{
+  type: BuildingType;
+  label: string;
+  icon: string;
+  bulk: boolean;
+}>;
+
+type DevBulkChoice = Extract<(typeof DEV_CONVERT_TYPES)[number], { bulk: true }>;
+const DEV_BULK_TYPES: ReadonlyArray<DevBulkChoice> = DEV_CONVERT_TYPES.filter(
+  (choice): choice is DevBulkChoice => choice.bulk,
+);
 
 const DEV_TOGGLES: ReadonlyArray<{ flag: DevFlag; label: string }> = [
   { flag: 'fps', label: 'FPS' },
@@ -389,11 +401,16 @@ export class HudController {
   private transitionVeilEl!: HTMLElement;
 
   private lastRadialKey = '';
-  private devMenuEl: HTMLElement | null = null;
+  private bottomBarEl!: HTMLElement;
+  private devMenuEl: HTMLDetailsElement | null = null;
   private devToggleBtns: HTMLButtonElement[] = [];
+  private lastDevMenuLayoutKey = '';
+  private lastDevMenuTriggerKey = '';
   private devConvertEl: HTMLElement | null = null;
   private devConvertBtns: HTMLButtonElement[] = [];
+  private devBulkConvertEl: HTMLElement | null = null;
   private devConvertBaseWidth = 0;
+  private lastDevConvertKey = '';
   private lastPowerKey = '';
   private lastBonusVisualKey = '';
   private lastBonusTickKey = '';
@@ -490,20 +507,18 @@ export class HudController {
     const cdCirc = (2 * Math.PI * cdRadius).toFixed(2);
     const devOn = Boolean(this.cb.getDevState?.().dev);
     const devOverlayHtml = devOn
-      ? `<div class="jg-dev-menu" role="group" aria-label="Dev options"><span class="jg-dev-title">DEV</span>${DEV_TOGGLES.map(
+      ? `<details class="jg-dev-menu"><summary>DEV</summary><div class="jg-dev-controls" role="group" aria-label="Dev options">${DEV_TOGGLES.map(
           (t) =>
             `<button type="button" class="jg-dev-toggle" data-dev-flag="${t.flag}" aria-pressed="false">${t.label}</button>`,
-        ).join('')}<div class="jg-dev-convert hidden" role="group" aria-label="Dev convert">${DEV_CONVERT_TYPES.map(
-          (t) =>
-            `<button type="button" data-convert-type="${t.type}" aria-pressed="false">${t.label}</button>`,
-        ).join('')}</div></div>`
+        ).join('')}</div></details>`
       : '';
     const gameplayMarkup = `
-      <div class="jg-top-left">
+      <div class="jg-top-left${devOn ? ' jg-top-left-dev' : ''}">
         <button class="jg-flash-pill jg-level-pill" title="Select Level">
           <span class="jg-level-dot"></span>
           <span class="jg-level-label">LVL 1</span>
         </button>
+        ${devOverlayHtml}
       </div>
 
       <div class="jg-top-right">
@@ -538,6 +553,10 @@ export class HudController {
       </div>
 
       <div class="jg-right-thumb">
+        ${devOn ? `<div class="jg-dev-bulk hidden" role="group" aria-label="Convert all player buildings">${DEV_BULK_TYPES.map(
+          (t) =>
+            `<button type="button" class="jg-thumb-circle jg-dev-bulk-btn ready" data-dev-bulk-type="${t.type}" aria-label="Convert all player buildings to ${t.label}"><img class="jg-upgrade-all-icon" src="./assets/sprites/${t.icon}" alt="" /><span class="jg-thumb-label jg-upgrade-all-label">${t.label}</span></button>`,
+        ).join('')}</div>` : ''}
         <button
           class="jg-thumb-circle jg-upgrade-all-btn"
           type="button"
@@ -570,7 +589,10 @@ export class HudController {
         <strong class="jg-ach-name"></strong>
       </div>
       <div class="jg-radial-layer"></div>
-      ${devOverlayHtml}
+      ${devOn ? `<div class="jg-dev-convert hidden" role="group" aria-label="Change selected building">${DEV_CONVERT_TYPES.map(
+        (t) =>
+          `<button type="button" class="jg-dev-convert-btn" data-convert-type="${t.type}" aria-label="Change to ${t.label}" title="${t.label}" aria-pressed="false"><img src="./assets/sprites/${t.icon}" alt="" /></button>`,
+      ).join('')}</div>` : ''}
       <div class="jg-tooltip hidden">
         <div class="jg-info-card">
           <img data-src="./assets/ui/info_card.svg" alt="" />
@@ -626,8 +648,15 @@ export class HudController {
     this.upgradeAllBtn = this.root.querySelector('.jg-upgrade-all-btn')!;
     this.upgradeAllIconEl = this.upgradeAllBtn.querySelector('.jg-upgrade-all-icon')!;
     this.powerBarEl = this.root.querySelector('.jg-power-bar')!;
+    this.bottomBarEl = this.root.querySelector('.jg-bottom-bar')!;
     this.radialContainer = this.root.querySelector('.jg-radial-layer')!;
     this.devMenuEl = this.root.querySelector('.jg-dev-menu');
+    this.devMenuEl?.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.devMenuEl?.addEventListener('toggle', () => {
+      this.lastDevMenuTriggerKey = '';
+      this.lastDevMenuLayoutKey = '';
+      this.syncDevMenuPosition();
+    });
     this.devToggleBtns = [...(this.devMenuEl?.querySelectorAll<HTMLButtonElement>('[data-dev-flag]') ?? [])];
     for (const btn of this.devToggleBtns) {
       btn.addEventListener('click', (e) => {
@@ -642,6 +671,15 @@ export class HudController {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.triggerDevConvert(btn.dataset.convertType as BuildingType);
+      });
+    }
+    this.devBulkConvertEl = this.root.querySelector('.jg-dev-bulk');
+    for (const btn of this.devBulkConvertEl?.querySelectorAll<HTMLButtonElement>('[data-dev-bulk-type]') ?? []) {
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const choice = DEV_BULK_TYPES.find((candidate) => candidate.type === btn.dataset.devBulkType);
+        if (choice) this.cb.onDevConvertAllBuildings?.(choice.type);
       });
     }
     this.syncDevMenu();
@@ -1558,6 +1596,9 @@ export class HudController {
     this.previewSpec = null;
     this.radialContainer.replaceChildren();
     this.devConvertEl?.classList.add('hidden');
+    this.lastDevConvertKey = '';
+    this.lastDevMenuTriggerKey = '';
+    this.lastDevMenuLayoutKey = '';
     this.syncDevMenu();
     this.tooltipEl.classList.add('hidden');
     this.bonusCountdownEl.classList.add('hidden');
@@ -2811,6 +2852,7 @@ export class HudController {
     // 5. Radial Action Ring around tapped/selected single friendly building
     this.syncRadialMenu();
     this.syncDevConvertMenu();
+    this.syncDevMenuPosition();
 
     if (!this.resultShown) {
       if (snap.status === 'victory' && (this.modalOpen === 'none' || this.modalOpen === 'victory')) {
@@ -2847,6 +2889,10 @@ export class HudController {
 
   private syncDevMenu(): void {
     const state = this.cb.getDevState?.();
+    const cheatOn = Boolean(state?.dev && state.cheat);
+    this.root.classList.toggle('dev-cheat-active', cheatOn);
+    this.devBulkConvertEl?.classList.toggle('hidden', !cheatOn);
+    this.lastDevMenuTriggerKey = '';
     if (!state) return;
     for (const btn of this.devToggleBtns) {
       const flag = btn.dataset.devFlag as DevFlag;
@@ -2854,6 +2900,88 @@ export class HudController {
       btn.setAttribute('aria-pressed', String(on));
       btn.classList.toggle('on', on);
     }
+  }
+
+  private syncDevMenuPosition(): void {
+    const menu = this.devMenuEl;
+    if (!menu || !this.sim || this.modalOpen !== 'none') return;
+    if (!menu.open) {
+      if (this.lastDevMenuLayoutKey) {
+        menu.style.position = '';
+        menu.style.left = '';
+        menu.style.top = '';
+        this.lastDevMenuLayoutKey = '';
+      }
+      this.lastDevMenuTriggerKey = '';
+      return;
+    }
+
+    const width = this.viewport.width;
+    const height = this.viewport.height;
+    const triggerKey = [
+      `${width}x${height}`,
+      this.renderer.worldScale.toFixed(3),
+      this.sim.level.id,
+      this.sim.buildings.map((b) => `${b.id}:${b.type}:${b.level}:${b.baseScale}`).join(','),
+      this.lastDevConvertKey,
+      this.lastRadialKey,
+      this.lastTooltipKey,
+      !this.tutorialStripEl.classList.contains('hidden') ? '1' : '0',
+      this.devCheatActive() ? '1' : '0',
+      this.cb.getDevState?.().fps ? '1' : '0',
+    ].join('|');
+    if (triggerKey === this.lastDevMenuTriggerKey) return;
+
+    const mountRect = this.viewport.getMountRect();
+    const menuRect = this.viewport.toLocalRect(menu, mountRect);
+    const levelRect = this.viewport.toLocalRect(this.levelBtn, mountRect);
+    const circles = this.sim.buildings.map((b) => {
+      const screen = this.renderer.worldToScreen(b.x, b.y);
+      return {
+        x: screen.x,
+        y: screen.y,
+        radius: this.sim.getBuildingVisualRadius(b) * this.renderer.worldScale,
+      };
+    });
+    const elements: Array<Element | null> = [
+      this.topRightEl,
+      this.leftThumbEl,
+      this.rightThumbEl,
+      this.bottomBarEl,
+      this.tutorialStripEl,
+      this.tooltipEl,
+      this.devConvertEl,
+      this.root.parentElement?.querySelector('.jg-fps-pill') ?? null,
+      ...this.radialContainer.querySelectorAll('.jg-radial-btn'),
+    ];
+    const blockers = elements.flatMap((el) => {
+      if (!el || el.classList.contains('hidden')) return [];
+      const rect = this.viewport.toLocalRect(el, mountRect);
+      if (rect.width === 0 || rect.height === 0) return [];
+      return [{ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }];
+    });
+    const geometryKey = [
+      `${width}x${height}:${menuRect.width}x${menuRect.height}:${levelRect.left}:${levelRect.bottom}`,
+      ...circles.map((circle) => `${circle.x}:${circle.y}:${circle.radius}`),
+      ...blockers.map((rect) => `${rect.left}:${rect.top}:${rect.right}:${rect.bottom}`),
+    ].join('|');
+    if (geometryKey === this.lastDevMenuLayoutKey) {
+      this.lastDevMenuTriggerKey = triggerKey;
+      return;
+    }
+
+    const placement = findDevMenuPlacement({
+      preferred: { x: levelRect.left, y: levelRect.bottom + 6 },
+      viewport: { width, height },
+      size: { width: menuRect.width, height: menuRect.height },
+      circles,
+      blockers,
+    });
+    menu.style.position = 'fixed';
+    menu.style.left = `${placement?.x ?? levelRect.left}px`;
+    menu.style.top = `${placement?.y ?? levelRect.bottom + 6}px`;
+    this.lastDevMenuLayoutKey = geometryKey;
+    this.lastDevMenuTriggerKey = triggerKey;
   }
 
   private triggerDevConvert(target: BuildingType): void {
@@ -2879,54 +3007,40 @@ export class HudController {
       this.sim.status !== 'playing'
     ) {
       panel.classList.add('hidden');
+      this.lastDevConvertKey = '';
       return;
     }
     const screen = this.renderer.worldToScreen(b.x, b.y);
     const vw = this.viewport.width;
     const vh = this.viewport.height;
     const baseScale = Math.max(0.9, Math.min(1.8, this.renderer.worldScale * 0.92));
-    const baseMinHeight = `${44.1 / baseScale}px`;
+    const pScale = this.panelScale(b);
     for (const btn of this.devConvertBtns) {
-      if (btn.style.minHeight !== baseMinHeight) btn.style.minHeight = baseMinHeight;
       const on = btn.dataset.convertType === b.type;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', String(on));
     }
-    panel.style.left = `${screen.x}px`;
-    panel.style.top = '8px';
-    panel.style.transform = `translateX(-50%) scale(${baseScale})`;
+    const key = `${b.id}|${b.type}|${Math.round(screen.x)}|${Math.round(screen.y)}|${vw}x${vh}|${baseScale.toFixed(3)}|${pScale.toFixed(2)}`;
+    if (!panel.classList.contains('hidden') && key === this.lastDevConvertKey) return;
+
     panel.classList.remove('hidden');
     if (this.devConvertBaseWidth === 0) {
-      this.devConvertBaseWidth = panel.getBoundingClientRect().width / baseScale;
+      this.devConvertBaseWidth = panel.offsetWidth;
     }
-    const scale = Math.min(baseScale, Math.max(0, (vw - 12) / this.devConvertBaseWidth));
+    const baseH = panel.offsetHeight || 56;
+    const scale = Math.min(baseScale, Math.max(0, (vw - 12) / Math.max(1, this.devConvertBaseWidth)));
     const halfW = (this.devConvertBaseWidth * scale) / 2;
-    const panelH = 44.1 + 15 * scale;
+    const panelH = baseH * scale;
     const left = Math.max(halfW + 6, Math.min(vw - halfW - 6, screen.x));
-    const below = screen.y + (INFO_CARD_TOP_UNITS + 14) * this.panelScale(b);
+    const below = screen.y + (INFO_CARD_TOP_UNITS + 14) * pScale;
     const top = Math.max(8, Math.min(vh - panelH - 8, below));
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
     panel.style.transform = `translateX(-50%) scale(${scale})`;
-    if (scale !== baseScale) {
-      const minHeight = `${44.1 / scale}px`;
-      for (const btn of this.devConvertBtns) {
-        if (btn.style.minHeight !== minHeight) btn.style.minHeight = minHeight;
-      }
-    }
+    this.lastDevConvertKey = key;
   }
 
   private syncRadialMenu(): void {
-    if (this.devCheatActive()) {
-      if (this.lastRadialKey !== '' || this.lastRadialStructKey !== '') {
-        this.lastRadialKey = '';
-        this.lastRadialStructKey = '';
-        this.radialBtnEntries.length = 0;
-        this.radialContainer.replaceChildren();
-      }
-      if (this.previewSpec) this.previewSpec = null;
-      return;
-    }
     const tid = this.input.radialTargetId;
     const b = tid ? this.sim.buildingMap.get(tid) : undefined;
     if (!b || b.owner !== 'blue' || this.modalOpen !== 'none' || this.sim.status !== 'playing') {

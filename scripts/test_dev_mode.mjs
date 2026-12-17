@@ -34,6 +34,7 @@ async function loadGame() {
       entry,
       [
         `export { GameSimulation } from ${JSON.stringify(path.join(ROOT, 'src/game/simulation.ts'))};`,
+        `export { findDevMenuPlacement } from ${JSON.stringify(path.join(ROOT, 'src/ui/devMenuPlacement.ts'))};`,
         `export { AIManager } from ${JSON.stringify(path.join(ROOT, 'src/game/ai.ts'))};`,
         `export { PathFinder } from ${JSON.stringify(path.join(ROOT, 'src/game/pathfinding.ts'))};`,
         `export { SaveStore } from ${JSON.stringify(path.join(ROOT, 'src/game/save.ts'))};`,
@@ -276,6 +277,140 @@ function transformProbe(G) {
     }
     const cfgBoss = finalCfg(G, 'boss');
     check('transform.chainFinal', blue.type === 'boss' && blue.level === cfgBoss.level);
+  }
+  return { cases };
+}
+
+function bulkTransformProbe(G) {
+  const { sim } = makeSim(G, 'l9');
+  const targets = ['fort', 'lab', 'boss'];
+  const blueBuildings = sim.buildings.filter((b) => b.owner === 'blue');
+  const nonBlueBefore = sim.buildings
+    .filter((b) => b.owner !== 'blue')
+    .map((b) => ({ id: b.id, owner: b.owner, type: b.type, level: b.level, n: b.n }));
+  const countsBefore = new Map(blueBuildings.map((b) => [b.id, b.n]));
+  const statsBefore = deepStats(sim);
+  const statsVersionBefore = sim.statsVersion;
+  check('bulk.sourcesFound', blueBuildings.length === 2 && nonBlueBefore.length > 0);
+  if (typeof sim.devTransformBlueBuildings !== 'function') {
+    check('bulk.operation', false, 'GameSimulation lacks devTransformBlueBuildings');
+    return { cases: 0 };
+  }
+
+  let cases = 0;
+  for (const target of targets) {
+    sim.events.length = 0;
+    const expectedCount = blueBuildings.filter((b) => b.type !== target).length;
+    const converted = sim.devTransformBlueBuildings(target);
+    check(`bulk.convert.${target}`, converted === expectedCount, `got ${converted}, expected ${expectedCount}`);
+    check(`bulk.types.${target}`, blueBuildings.every((b) => b.type === target));
+    check(`bulk.counts.${target}`, blueBuildings.every((b) => b.n === countsBefore.get(b.id)));
+    const transformEvents = sim.events.filter((ev) => ev.type === 'transform');
+    check(`bulk.events.${target}`, transformEvents.length === expectedCount);
+    const eventCount = sim.events.length;
+    check(
+      `bulk.repeat.${target}`,
+      sim.devTransformBlueBuildings(target) === 0 && sim.events.length === eventCount,
+    );
+    check(
+      `bulk.nonBlue.${target}`,
+      JSON.stringify(
+        sim.buildings
+          .filter((b) => b.owner !== 'blue')
+          .map((b) => ({ id: b.id, owner: b.owner, type: b.type, level: b.level, n: b.n })),
+      ) === JSON.stringify(nonBlueBefore),
+    );
+    check(`bulk.noStats.${target}`, deepStats(sim) === statsBefore && sim.statsVersion === statsVersionBefore);
+    cases++;
+  }
+  return { cases };
+}
+
+function devMenuLayoutProbe(G) {
+  const base = {
+    preferred: { x: 18, y: 70 },
+    viewport: { width: 844, height: 390 },
+    size: { width: 140, height: 70 },
+    circles: [],
+    blockers: [],
+  };
+  const preferred = G.findDevMenuPlacement(base);
+  check('devMenu.preferred', preferred?.x === 18 && preferred?.y === 70);
+
+  const crowded = {
+    ...base,
+    circles: [{ x: 100, y: 100, radius: 42 }],
+    blockers: [{ left: 260, top: 64, right: 400, bottom: 150 }],
+  };
+  const moved = G.findDevMenuPlacement(crowded);
+  const overlapsCircle = moved && (() => {
+    const dx = Math.max(moved.x - crowded.circles[0].x, 0, crowded.circles[0].x - (moved.x + base.size.width));
+    const dy = Math.max(moved.y - crowded.circles[0].y, 0, crowded.circles[0].y - (moved.y + base.size.height));
+    return dx * dx + dy * dy < (crowded.circles[0].radius + 8) ** 2;
+  })();
+  const overlapsBlocker = moved &&
+    moved.x < crowded.blockers[0].right + 8 &&
+    moved.x + base.size.width > crowded.blockers[0].left - 8 &&
+    moved.y < crowded.blockers[0].bottom + 8 &&
+    moved.y + base.size.height > crowded.blockers[0].top - 8;
+  check('devMenu.avoidsBuildingsAndHud', Boolean(moved) && !overlapsCircle && !overlapsBlocker);
+
+  const noSpace = G.findDevMenuPlacement({
+    ...base,
+    viewport: { width: 120, height: 90 },
+  });
+  check('devMenu.noSpace', noSpace === null);
+
+  const viewportCases = [
+    {
+      name: 'desktop',
+      width: 1280,
+      height: 720,
+      preferred: { x: 18, y: 70 },
+      blockers: [
+        { left: 1080, top: 8, right: 1272, bottom: 72 },
+        { left: 1180, top: 390, right: 1272, bottom: 716 },
+        { left: 8, top: 610, right: 110, bottom: 716 },
+        { left: 380, top: 680, right: 900, bottom: 718 },
+        { left: 560, top: 8, right: 720, bottom: 36 },
+      ],
+    },
+    {
+      name: 'landscape',
+      width: 844,
+      height: 390,
+      preferred: { x: 16, y: 66 },
+      blockers: [
+        { left: 778, top: 8, right: 838, bottom: 98 },
+        { left: 756, top: 100, right: 836, bottom: 380 },
+        { left: 8, top: 310, right: 82, bottom: 380 },
+        { left: 235, top: 358, right: 610, bottom: 390 },
+        { left: 352, top: 8, right: 492, bottom: 36 },
+      ],
+    },
+  ];
+  let cases = 3;
+  for (const viewport of viewportCases) {
+    const scale = Math.min(viewport.width / 800, viewport.height / 600);
+    const offsetX = (viewport.width - 800 * scale) * 0.5;
+    const offsetY = (viewport.height - 600 * scale) * 0.5;
+    for (const level of G.levels) {
+      const { sim } = makeSim(G, level.id);
+      const circles = sim.buildings.map((b) => ({
+        x: offsetX + b.x * scale,
+        y: offsetY + b.y * scale,
+        radius: 68.92 * b.baseScale * 1.3 * scale,
+      }));
+      const position = G.findDevMenuPlacement({
+        preferred: viewport.preferred,
+        viewport: { width: viewport.width, height: viewport.height },
+        size: { width: 140, height: 70 },
+        circles,
+        blockers: viewport.blockers,
+      });
+      check(`devMenu.layout.${viewport.name}.${level.id}`, position !== null);
+      cases++;
+    }
   }
   return { cases };
 }
@@ -633,6 +768,10 @@ async function main() {
   console.log(`flags ok cases=${flags.cases}`);
   const transform = transformProbe(G);
   console.log(`transform ok cases=${transform.cases}`);
+  const bulkTransform = bulkTransformProbe(G);
+  console.log(`bulk-transform ok cases=${bulkTransform.cases}`);
+  const devMenuLayout = devMenuLayoutProbe(G);
+  console.log(`dev-menu-layout ok cases=${devMenuLayout.cases}`);
   const stress = stressProbe(G);
   console.log(
     `stress ok transforms=${stress.transforms} bosses=${stress.bossTransforms} steps=${stress.stepsRun} issues=${stress.issues}`,
