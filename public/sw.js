@@ -348,6 +348,7 @@ class TarByteStream {
       this.length -= take;
       rem -= take;
     }
+    if (rem > 0) throw new Error('bundle truncated');
     return parts;
   }
 }

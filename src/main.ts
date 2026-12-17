@@ -379,15 +379,15 @@ async function boot(): Promise<void> {
     onTogglePause: () => togglePause(),
     onToggleSpeed: () => toggleSpeed(),
     onToggleSfx: () => {
-      audio.unlock();
-      if (flowScreen === 'title') audio.startMusic('menu');
       audio.setSfxEnabled(!audio.sfxEnabled);
+      audio.unlock();
+      if (flowScreen === 'title' && audio.musicEnabled) audio.startMusic('menu');
       hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
     },
     onToggleMusic: () => {
-      audio.unlock();
       audio.setMusicEnabled(!audio.musicEnabled);
-      if (flowScreen === 'title') audio.startMusic('menu');
+      if (flowScreen === 'title' && audio.musicEnabled) audio.startMusic('menu');
+      audio.unlock();
       hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
     },
     onDomGesture: () => {

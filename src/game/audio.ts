@@ -327,6 +327,7 @@ export class SoundManager {
         .catch(() => false);
     } else {
       this.unlocked = ctx.state === 'running';
+      if (this.unlocked) this.flushAllPendingPlays();
       resumePromise = Promise.resolve(this.unlocked);
     }
     if (this.sfxEnabled && !this.codecUnsupported) {
