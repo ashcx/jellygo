@@ -577,7 +577,7 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
   }
 
   function handleDevConvert(b: BuildingEntity, target: BuildingType): void {
-    if (!dev.enabled || !dev.cheat || !sim) return;
+    if (!dev.enabled || !dev.cheat || !sim || sim.status !== 'playing') return;
     if (!sim.devTransformBuilding(b, target)) {
       audio.play('error', 0.5);
       return;
@@ -587,7 +587,7 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
   }
 
   function handleDevConvertAll(target: DevBulkBuildingType): void {
-    if (!dev.enabled || !dev.cheat || !sim) return;
+    if (!dev.enabled || !dev.cheat || !sim || sim.status !== 'playing') return;
     if (sim.devTransformBlueBuildings(target) === 0) return;
     audio.play('transform', 0.75);
     flushInstantSimEvents();

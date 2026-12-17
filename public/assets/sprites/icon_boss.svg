@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="36" height="36" viewBox="-18 -18 36 36">
+  <use xlink:href="#b-medallion" width="28.8" height="28.8"/>
+  <g fill-rule="evenodd">
+    <!-- 5 bold rounded jelly splash droplets around the Giant Barrack dome -->
+    <path fill="#0072e1" d="M-2.4-7.2c-.35-2.65-1.45-4.7-1.05-6.95.3-1.65 1.7-2.85 3.45-2.85s3.15 1.2 3.45 2.85c.4 2.25-.7 4.3-1.05 6.95z"/>
+    <path fill="#0072e1" d="M-9.3-3.1c-1.8-1.95-4-2.85-5.2-4.85-.85-1.4-.25-3.1 1.2-3.95 1.4-.8 3.2-.45 4 1 .95 1.9 1.4 4.1 2.8 6.1z"/>
+    <path fill="#0072e1" d="M9.3-3.1c1.8-1.95 4-2.85 5.2-4.85.85-1.4.25-3.1-1.2-3.95-1.4-.8-3.2-.45-4 1-.95 1.9-1.4 4.1-2.8 6.1z"/>
+    <path fill="#0072e1" d="M-9.8 3.2c-2.35-.5-4.4-.15-5.85-1.25-1.15-.85-1.35-2.55-.45-3.75.9-1.2 2.55-1.4 3.8-.45 1.4 1.05 2.4 2.5 4.15 3.35z"/>
+    <path fill="#0072e1" d="M9.8 3.2c2.35-.5 4.4-.15 5.85-1.25 1.15-.85 1.35-2.55.45-3.75-.9-1.2-2.55-1.4-3.8-.45-1.4 1.05-2.4 2.5-4.15 3.35z"/>
+    <!-- Splash tip glossy sheen -->
+    <ellipse cx="-.35" cy="-14.3" rx="1.5" ry="1.85" fill="url(#b-drop)"/>
+    <ellipse cx="-12.3" cy="-9.4" rx="1.4" ry="1.7" transform="rotate(-35 -12.3 -9.4)" fill="url(#b-drop)"/>
+    <ellipse cx="12.1" cy="-9.4" rx="1.4" ry="1.7" transform="rotate(35 12.1 -9.4)" fill="url(#b-drop)"/>
+    <ellipse cx="-14.5" cy="-.3" rx="1.35" ry="1.55" transform="rotate(-70 -14.5 -.3)" fill="url(#b-drop)"/>
+    <ellipse cx="14.3" cy="-.3" rx="1.35" ry="1.55" transform="rotate(70 14.3 -.3)" fill="url(#b-drop)"/>
+    <!-- Chunky wide Giant Barrack dome -->
+    <path fill="#0072e1" d="M0-8.1c6.6 0 11.4 4.15 11.4 9.75 0 3.7-1.65 6.4-4.7 7.6-2.15.85-4.4 1.15-6.7 1.15s-4.55-.3-6.7-1.15c-3.05-1.2-4.7-3.9-4.7-7.6 0-5.6 4.8-9.75 11.4-9.75"/>
+    <path fill="url(#b-sheen)" d="M0-8.1c6.6 0 11.4 4.15 11.4 9.75 0 3.7-1.65 6.4-4.7 7.6-2.15.85-4.4 1.15-6.7 1.15s-4.55-.3-6.7-1.15c-3.05-1.2-4.7-3.9-4.7-7.6 0-5.6 4.8-9.75 11.4-9.75"/>
+    <path fill="url(#b-overlay)" style="mix-blend-mode:overlay" d="M8.5.4c2 1.85 2.4 5.15-.1 7.6-2.55 2.45-7 2.25-8.4.4-1.35-1.85 0-4.95 2.95-7.1C5.9-.85 6.9-1.1 8.5.4"/>
+    <path fill="url(#b-bot)" d="M11.35 2.55c-.3 3.25-1.9 5.55-4.65 6.7-2.15.85-4.4 1.15-6.7 1.15s-4.55-.3-6.7-1.15c-2.75-1.15-4.35-3.45-4.65-6.7 1.8 2.15 3.65 3.15 5.95 3.1 2.2-.05 3.45.9 5.4.9s3.2-.95 5.4-.9c2.3.05 4.15-.95 5.95-3.1"/>
+    <path fill="url(#b-spec)" d="M-8.2-.9c-.1 1-.9.9-.9-.1.55-2.6 2.5-4.55 5.1-5.4.9-.25 1.1.7.25 1.15-2.15.95-3.85 2.5-4.45 4.35"/>
+    <!-- Signature pirate eyepatch strap + patch + fierce eye -->
+    <path fill="url(#b-strap)" d="M-2.2-8.0c2.9 3.45 6.35 6.15 13.15 10.65-.3 1.05-.75 1.85-1.35 2.55-6.9-4.15-10.7-7.15-14.2-12.45.75-.4 1.55-.65 2.4-.75"/>
+    <circle cx="-4.2" cy=".95" r="4.3" fill="url(#b-es)"/>
+    <circle cx="-4.25" cy=".85" r="3.45" fill="url(#b-ew)"/>
+    <circle cx="-3.7" cy="1.1" r="1.6" fill="url(#b-ep)"/>
+    <circle cx="-4.75" cy=".1" r=".75" fill="#fff" fill-opacity=".8"/>
+    <path fill="#111" d="M-7.9-2.85c2.25.55 4.55 1.35 6.75 1.75.4.65.15 1.65-.55 2-2.3-.25-4.55-.95-6.55-2-.2-.55-.15-1.3.35-1.75"/>
+    <circle cx="4" cy=".6" r="4.4" fill="url(#b-es)"/>
+    <circle cx="3.9" cy=".55" r="3.8" fill="url(#b-patch)"/>
+  </g>
+  <defs>
+    <linearGradient id="b-ring" x1="-819.2" x2="819.2" gradientTransform="matrix(0 .0193 -.0176 0 .95 -.55)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#eee"/>
+      <stop offset="1" stop-color="#9c9c9c"/>
+    </linearGradient>
+    <radialGradient id="b-disc" cx="0" cy="0" r="819.2" gradientTransform="translate(0 -.1) scale(.0159)" gradientUnits="userSpaceOnUse">
+      <stop offset=".408" stop-opacity="0"/>
+      <stop offset="1" stop-opacity=".502"/>
+    </radialGradient>
+    <radialGradient id="b-drop" cx=".45" cy=".4" r=".55">
+      <stop offset="0" stop-color="#d4f6ff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#7ce2ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b-sheen" cx=".3" cy=".25" r=".68">
+      <stop offset="0" stop-color="#fff" stop-opacity=".52"/>
+      <stop offset=".68" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b-overlay" cx=".5" cy=".5" r=".65">
+      <stop offset=".15" stop-color="#fff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-bot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-opacity="0"/>
+      <stop offset="1" stop-opacity=".3"/>
+    </linearGradient>
+    <radialGradient id="b-spec" cx=".5" cy=".5" r=".6">
+      <stop offset=".2" stop-color="#fff" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="b-strap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a2a2a"/>
+      <stop offset=".5" stop-color="#0a0a0a"/>
+      <stop offset="1" stop-color="#262626"/>
+    </linearGradient>
+    <radialGradient id="b-es" cx=".5" cy=".5" r=".5">
+      <stop offset=".7" stop-opacity=".28"/>
+      <stop offset="1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b-ew" cx=".38" cy=".35" r=".65">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#bfbfbf"/>
+    </radialGradient>
+    <radialGradient id="b-ep" cx=".35" cy=".35" r=".65">
+      <stop offset="0" stop-color="#4d4d4d"/>
+      <stop offset="1"/>
+    </radialGradient>
+    <radialGradient id="b-patch" cx=".35" cy=".3" r=".7">
+      <stop offset="0" stop-color="#4a4a4a"/>
+      <stop offset=".78" stop-color="#080808"/>
+      <stop offset="1" stop-color="#292929"/>
+    </radialGradient>
+    <g id="b-medallion" fill-rule="evenodd">
+      <path fill="url(#b-disc)" d="M12.45-.1q0 5.15-3.65 8.8T0 12.35-8.85 8.7q-3.6-3.65-3.6-8.8t3.6-8.85q3.7-3.6 8.85-3.6t8.8 3.6q3.65 3.7 3.65 8.85"/>
+      <path fill="url(#b-ring)" d="M10.15-10.2Q14.4-6 14.4 0q0 5.95-4.25 10.2Q5.95 14.4 0 14.4q-6 0-10.2-4.2-4.2-4.25-4.2-10.2 0-6 4.2-10.2T0-14.4q5.95 0 10.15 4.2M8.8-8.85q-3.65-3.6-8.8-3.6t-8.85 3.6q-3.6 3.7-3.6 8.85t3.6 8.8q3.7 3.65 8.85 3.65T8.8 8.8 12.45 0 8.8-8.85"/>
+    </g>
+  </defs>
+</svg>

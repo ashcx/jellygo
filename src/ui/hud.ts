@@ -115,7 +115,7 @@ const DEV_CONVERT_TYPES = [
   { type: 'barracks', label: 'Barracks', icon: 'icon_barracks.svg', bulk: false },
   { type: 'fort', label: 'Fort', icon: 'icon_fort.svg', bulk: true },
   { type: 'lab', label: 'Lab', icon: 'icon_lab.svg', bulk: true },
-  { type: 'boss', label: 'Giant', icon: 'icon_boss.png', bulk: true },
+  { type: 'boss', label: 'Giant', icon: 'icon_boss.svg', bulk: true },
 ] as const satisfies ReadonlyArray<{
   type: BuildingType;
   label: string;
@@ -401,13 +401,16 @@ export class HudController {
   private transitionVeilEl!: HTMLElement;
 
   private lastRadialKey = '';
+  private bottomBarEl!: HTMLElement;
   private devMenuEl: HTMLDetailsElement | null = null;
   private devToggleBtns: HTMLButtonElement[] = [];
   private lastDevMenuLayoutKey = '';
+  private lastDevMenuTriggerKey = '';
   private devConvertEl: HTMLElement | null = null;
   private devConvertBtns: HTMLButtonElement[] = [];
   private devBulkConvertEl: HTMLElement | null = null;
   private devConvertBaseWidth = 0;
+  private lastDevConvertKey = '';
   private lastPowerKey = '';
   private lastBonusVisualKey = '';
   private lastBonusTickKey = '';
@@ -645,8 +648,15 @@ export class HudController {
     this.upgradeAllBtn = this.root.querySelector('.jg-upgrade-all-btn')!;
     this.upgradeAllIconEl = this.upgradeAllBtn.querySelector('.jg-upgrade-all-icon')!;
     this.powerBarEl = this.root.querySelector('.jg-power-bar')!;
+    this.bottomBarEl = this.root.querySelector('.jg-bottom-bar')!;
     this.radialContainer = this.root.querySelector('.jg-radial-layer')!;
     this.devMenuEl = this.root.querySelector('.jg-dev-menu');
+    this.devMenuEl?.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.devMenuEl?.addEventListener('toggle', () => {
+      this.lastDevMenuTriggerKey = '';
+      this.lastDevMenuLayoutKey = '';
+      this.syncDevMenuPosition();
+    });
     this.devToggleBtns = [...(this.devMenuEl?.querySelectorAll<HTMLButtonElement>('[data-dev-flag]') ?? [])];
     for (const btn of this.devToggleBtns) {
       btn.addEventListener('click', (e) => {
@@ -1586,6 +1596,9 @@ export class HudController {
     this.previewSpec = null;
     this.radialContainer.replaceChildren();
     this.devConvertEl?.classList.add('hidden');
+    this.lastDevConvertKey = '';
+    this.lastDevMenuTriggerKey = '';
+    this.lastDevMenuLayoutKey = '';
     this.syncDevMenu();
     this.tooltipEl.classList.add('hidden');
     this.bonusCountdownEl.classList.add('hidden');
@@ -2876,7 +2889,10 @@ export class HudController {
 
   private syncDevMenu(): void {
     const state = this.cb.getDevState?.();
-    this.devBulkConvertEl?.classList.toggle('hidden', !(state?.dev && state.cheat));
+    const cheatOn = Boolean(state?.dev && state.cheat);
+    this.root.classList.toggle('dev-cheat-active', cheatOn);
+    this.devBulkConvertEl?.classList.toggle('hidden', !cheatOn);
+    this.lastDevMenuTriggerKey = '';
     if (!state) return;
     for (const btn of this.devToggleBtns) {
       const flag = btn.dataset.devFlag as DevFlag;
@@ -2888,7 +2904,7 @@ export class HudController {
 
   private syncDevMenuPosition(): void {
     const menu = this.devMenuEl;
-    if (!menu) return;
+    if (!menu || !this.sim || this.modalOpen !== 'none') return;
     if (!menu.open) {
       if (this.lastDevMenuLayoutKey) {
         menu.style.position = '';
@@ -2896,13 +2912,29 @@ export class HudController {
         menu.style.top = '';
         this.lastDevMenuLayoutKey = '';
       }
+      this.lastDevMenuTriggerKey = '';
       return;
     }
 
-    const menuRect = menu.getBoundingClientRect();
-    const levelRect = this.levelBtn.getBoundingClientRect();
     const width = this.viewport.width;
     const height = this.viewport.height;
+    const triggerKey = [
+      `${width}x${height}`,
+      this.renderer.worldScale.toFixed(3),
+      this.sim.level.id,
+      this.sim.buildings.map((b) => `${b.id}:${b.type}:${b.level}:${b.baseScale}`).join(','),
+      this.lastDevConvertKey,
+      this.lastRadialKey,
+      this.lastTooltipKey,
+      !this.tutorialStripEl.classList.contains('hidden') ? '1' : '0',
+      this.devCheatActive() ? '1' : '0',
+      this.cb.getDevState?.().fps ? '1' : '0',
+    ].join('|');
+    if (triggerKey === this.lastDevMenuTriggerKey) return;
+
+    const mountRect = this.viewport.getMountRect();
+    const menuRect = this.viewport.toLocalRect(menu, mountRect);
+    const levelRect = this.viewport.toLocalRect(this.levelBtn, mountRect);
     const circles = this.sim.buildings.map((b) => {
       const screen = this.renderer.worldToScreen(b.x, b.y);
       return {
@@ -2915,7 +2947,7 @@ export class HudController {
       this.topRightEl,
       this.leftThumbEl,
       this.rightThumbEl,
-      this.root.querySelector('.jg-bottom-bar'),
+      this.bottomBarEl,
       this.tutorialStripEl,
       this.tooltipEl,
       this.devConvertEl,
@@ -2924,7 +2956,7 @@ export class HudController {
     ];
     const blockers = elements.flatMap((el) => {
       if (!el || el.classList.contains('hidden')) return [];
-      const rect = el.getBoundingClientRect();
+      const rect = this.viewport.toLocalRect(el, mountRect);
       if (rect.width === 0 || rect.height === 0) return [];
       return [{ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }];
     });
@@ -2933,7 +2965,10 @@ export class HudController {
       ...circles.map((circle) => `${circle.x}:${circle.y}:${circle.radius}`),
       ...blockers.map((rect) => `${rect.left}:${rect.top}:${rect.right}:${rect.bottom}`),
     ].join('|');
-    if (geometryKey === this.lastDevMenuLayoutKey) return;
+    if (geometryKey === this.lastDevMenuLayoutKey) {
+      this.lastDevMenuTriggerKey = triggerKey;
+      return;
+    }
 
     const placement = findDevMenuPlacement({
       preferred: { x: levelRect.left, y: levelRect.bottom + 6 },
@@ -2946,6 +2981,7 @@ export class HudController {
     menu.style.left = `${placement?.x ?? levelRect.left}px`;
     menu.style.top = `${placement?.y ?? levelRect.bottom + 6}px`;
     this.lastDevMenuLayoutKey = geometryKey;
+    this.lastDevMenuTriggerKey = triggerKey;
   }
 
   private triggerDevConvert(target: BuildingType): void {
@@ -2971,33 +3007,37 @@ export class HudController {
       this.sim.status !== 'playing'
     ) {
       panel.classList.add('hidden');
+      this.lastDevConvertKey = '';
       return;
     }
     const screen = this.renderer.worldToScreen(b.x, b.y);
     const vw = this.viewport.width;
     const vh = this.viewport.height;
     const baseScale = Math.max(0.9, Math.min(1.8, this.renderer.worldScale * 0.92));
+    const pScale = this.panelScale(b);
     for (const btn of this.devConvertBtns) {
       const on = btn.dataset.convertType === b.type;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', String(on));
     }
-    panel.style.left = `${screen.x}px`;
-    panel.style.top = '8px';
-    panel.style.transform = `translateX(-50%) scale(${baseScale})`;
+    const key = `${b.id}|${b.type}|${Math.round(screen.x)}|${Math.round(screen.y)}|${vw}x${vh}|${baseScale.toFixed(3)}|${pScale.toFixed(2)}`;
+    if (!panel.classList.contains('hidden') && key === this.lastDevConvertKey) return;
+
     panel.classList.remove('hidden');
     if (this.devConvertBaseWidth === 0) {
-      this.devConvertBaseWidth = panel.getBoundingClientRect().width / baseScale;
+      this.devConvertBaseWidth = panel.offsetWidth;
     }
-    const scale = Math.min(baseScale, Math.max(0, (vw - 12) / this.devConvertBaseWidth));
+    const baseH = panel.offsetHeight || 56;
+    const scale = Math.min(baseScale, Math.max(0, (vw - 12) / Math.max(1, this.devConvertBaseWidth)));
     const halfW = (this.devConvertBaseWidth * scale) / 2;
-    const panelH = 56 * scale;
+    const panelH = baseH * scale;
     const left = Math.max(halfW + 6, Math.min(vw - halfW - 6, screen.x));
-    const below = screen.y + (INFO_CARD_TOP_UNITS + 14) * this.panelScale(b);
+    const below = screen.y + (INFO_CARD_TOP_UNITS + 14) * pScale;
     const top = Math.max(8, Math.min(vh - panelH - 8, below));
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
     panel.style.transform = `translateX(-50%) scale(${scale})`;
+    this.lastDevConvertKey = key;
   }
 
   private syncRadialMenu(): void {

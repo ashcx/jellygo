@@ -2036,7 +2036,7 @@ html.jg-portrait .jg-ach-close {
 
 .jg-dev-menu {
   position: relative;
-  z-index: 60;
+  z-index: 30;
   width: max-content;
   border-radius: 8px;
   background: rgba(20, 10, 48, 0.86);
@@ -2090,7 +2090,7 @@ html.jg-portrait .jg-ach-close {
 
 .jg-dev-convert {
   position: fixed;
-  z-index: 55;
+  z-index: 34;
   display: flex;
   gap: 6px;
   padding: 6px;
@@ -3265,7 +3265,8 @@ html.jg-short-480 .jg-tutorial-professor {
     min-height: 48px;
   }
 
-  html.jg-short-450 .jg-hud.tutorial-strip-active .jg-top-right {
+  html.jg-short-450 .jg-hud.tutorial-strip-active .jg-top-right,
+  .jg-hud.dev-cheat-active .jg-top-right {
     flex-direction: row;
     gap: 6px;
   }
