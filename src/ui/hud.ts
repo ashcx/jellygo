@@ -1,4 +1,5 @@
 import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById, endingForVictory } from '../game/achievements';
+import type { DevFlag, DevState } from '../dev/devMode';
 import { FORT_RANGE, type GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -58,6 +59,10 @@ export interface HudCallbacks {
   onStarChime?: () => void;
   onModalChange?: (modal: HudModal) => void;
   onPortraitGuardChange?: (active: boolean) => void;
+  /** Live dev state for the overlay and cheat UI. Absent when dev mode is off. */
+  getDevState?: () => DevState;
+  onDevFlagToggle?: (flag: DevFlag) => void;
+  onDevConvertBuilding?: (b: BuildingEntity, target: BuildingType) => void;
 }
 
 export type HudModal =
@@ -95,6 +100,20 @@ const INFO_CARD_TOP_UNITS = 34;
 
 const VICTORY_BEAT_MS = 700;
 const STORY_ART_DEADLINE_MS = DEFAULT_IMG_TIMEOUT_MS * 2;
+
+const DEV_CONVERT_TYPES: ReadonlyArray<{ type: BuildingType; label: string }> = [
+  { type: 'house', label: 'House' },
+  { type: 'barracks', label: 'Barracks' },
+  { type: 'fort', label: 'Fort' },
+  { type: 'lab', label: 'Lab' },
+  { type: 'boss', label: 'Giant' },
+];
+
+const DEV_TOGGLES: ReadonlyArray<{ flag: DevFlag; label: string }> = [
+  { flag: 'fps', label: 'FPS' },
+  { flag: 'unlockAll', label: 'Unlock All' },
+  { flag: 'cheat', label: 'Cheat' },
+];
 
 const LEVELS_PER_PAGE = 15;
 
@@ -366,6 +385,11 @@ export class HudController {
   private transitionVeilEl!: HTMLElement;
 
   private lastRadialKey = '';
+  private devMenuEl: HTMLElement | null = null;
+  private devToggleBtns: HTMLButtonElement[] = [];
+  private devConvertEl: HTMLElement | null = null;
+  private devConvertBtns: HTMLButtonElement[] = [];
+  private devConvertBaseWidth = 0;
   private lastPowerKey = '';
   private lastBonusVisualKey = '';
   private lastBonusTickKey = '';
@@ -455,6 +479,16 @@ export class HudController {
   private buildDOM(): void {
     const cdRadius = 23;
     const cdCirc = (2 * Math.PI * cdRadius).toFixed(2);
+    const devOn = Boolean(this.cb.getDevState?.().dev);
+    const devOverlayHtml = devOn
+      ? `<div class="jg-dev-menu" role="group" aria-label="Dev options"><span class="jg-dev-title">DEV</span>${DEV_TOGGLES.map(
+          (t) =>
+            `<button type="button" class="jg-dev-toggle" data-dev-flag="${t.flag}" aria-pressed="false">${t.label}</button>`,
+        ).join('')}<div class="jg-dev-convert hidden" role="group" aria-label="Dev convert">${DEV_CONVERT_TYPES.map(
+          (t) =>
+            `<button type="button" data-convert-type="${t.type}" aria-pressed="false">${t.label}</button>`,
+        ).join('')}</div></div>`
+      : '';
     this.root.innerHTML = `
       <div class="jg-top-left">
         <button class="jg-flash-pill jg-level-pill" title="Select Level">
@@ -527,6 +561,7 @@ export class HudController {
         <strong class="jg-ach-name"></strong>
       </div>
       <div class="jg-radial-layer"></div>
+      ${devOverlayHtml}
       <div class="jg-tooltip hidden">
         <div class="jg-info-card">
           <img src="./assets/ui/info_card.svg" alt="" />
@@ -620,6 +655,24 @@ export class HudController {
     this.upgradeAllIconEl = this.upgradeAllBtn.querySelector('.jg-upgrade-all-icon')!;
     this.powerBarEl = this.root.querySelector('.jg-power-bar')!;
     this.radialContainer = this.root.querySelector('.jg-radial-layer')!;
+    this.devMenuEl = this.root.querySelector('.jg-dev-menu');
+    this.devToggleBtns = [...(this.devMenuEl?.querySelectorAll<HTMLButtonElement>('[data-dev-flag]') ?? [])];
+    for (const btn of this.devToggleBtns) {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cb.onDevFlagToggle?.(btn.dataset.devFlag as DevFlag);
+      });
+    }
+    this.devConvertEl = this.root.querySelector('.jg-dev-convert');
+    this.devConvertBtns = [...(this.devConvertEl?.querySelectorAll<HTMLButtonElement>('[data-convert-type]') ?? [])];
+    for (const btn of this.devConvertBtns) {
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.triggerDevConvert(btn.dataset.convertType as BuildingType);
+      });
+    }
+    this.syncDevMenu();
     this.tooltipEl = this.root.querySelector('.jg-tooltip')!;
     this.tipProdEl = this.tooltipEl.querySelector('.jg-info-val.prod')!;
     this.tipCapEl = this.tooltipEl.querySelector('.jg-info-val.cap')!;
@@ -1467,6 +1520,7 @@ export class HudController {
       this.lastTooltipKey = '';
     }
     if (modal !== 'none') {
+      this.devConvertEl?.classList.add('hidden');
       this.stopProfSwap();
     } else if (!this.tutorialStripEl.classList.contains('hidden')) {
       this.startProfSwap();
@@ -1510,6 +1564,8 @@ export class HudController {
     this.lastTooltipKey = '';
     this.previewSpec = null;
     this.radialContainer.replaceChildren();
+    this.devConvertEl?.classList.add('hidden');
+    this.syncDevMenu();
     this.tooltipEl.classList.add('hidden');
     this.bonusCountdownEl.classList.add('hidden');
     this.hideTutorial();
@@ -1663,6 +1719,26 @@ export class HudController {
 
   public isVictoryBeatPending(): boolean {
     return this.victoryBeatUntil !== null;
+  }
+
+  /** Re-sync level lock badges after the live dev unlockAll flag changes. */
+  public refreshLevelsView(): void {
+    if (this.modalOpen === 'levels') this.renderLevelsView();
+  }
+
+  public refreshDevMode(): void {
+    this.syncDevMenu();
+    this.syncDevConvertMenu();
+    this.refreshLevelsView();
+    if (!this.sim) return;
+    this.lastTooltipKey = '';
+    this.lastRadialKey = '';
+    this.lastRadialStructKey = '';
+    this.radialBtnEntries.length = 0;
+    this.radialContainer.replaceChildren();
+    this.previewSpec = null;
+    this.updateTooltip(this.input.getPreviewState().hoveredTarget);
+    this.syncRadialMenu();
   }
 
   public closeTopModal(): boolean {
@@ -2471,6 +2547,11 @@ export class HudController {
   }
 
   public updateTooltip(hovered: BuildingEntity | null, fromTouchRadial = false): void {
+    if (this.devCheatActive()) {
+      this.lastTooltipKey = '';
+      this.tooltipEl.classList.add('hidden');
+      return;
+    }
     const previewTarget =
       !hovered && this.previewSpec && this.sim
         ? this.sim.buildingMap.get(this.previewSpec.buildingId) ?? null
@@ -2715,6 +2796,7 @@ export class HudController {
 
     // 5. Radial Action Ring around tapped/selected single friendly building
     this.syncRadialMenu();
+    this.syncDevConvertMenu();
 
     if (!this.resultShown) {
       if (snap.status === 'victory' && (this.modalOpen === 'none' || this.modalOpen === 'victory')) {
@@ -2745,7 +2827,92 @@ export class HudController {
     }
   }
 
+  private devCheatActive(): boolean {
+    return this.cb.getDevState?.().cheat === true;
+  }
+
+  private syncDevMenu(): void {
+    const state = this.cb.getDevState?.();
+    if (!state) return;
+    for (const btn of this.devToggleBtns) {
+      const flag = btn.dataset.devFlag as DevFlag;
+      const on = flag === 'fps' || flag === 'unlockAll' || flag === 'cheat' ? state[flag] : false;
+      btn.setAttribute('aria-pressed', String(on));
+      btn.classList.toggle('on', on);
+    }
+  }
+
+  private triggerDevConvert(target: BuildingType): void {
+    const ids = this.input.selectedIds;
+    if (!this.sim || ids.length !== 1) return;
+    const b = this.sim.buildingMap.get(ids[0]);
+    if (!b || b.owner !== 'blue') return;
+    this.cb.onDevConvertBuilding?.(b, target);
+  }
+
+  private syncDevConvertMenu(): void {
+    const panel = this.devConvertEl;
+    if (!panel) return;
+    const state = this.cb.getDevState?.();
+    const active = Boolean(state && state.dev && state.cheat);
+    const ids = this.input.selectedIds;
+    const b = active && ids.length === 1 && this.sim ? this.sim.buildingMap.get(ids[0]) : undefined;
+    if (
+      !active ||
+      !b ||
+      b.owner !== 'blue' ||
+      this.modalOpen !== 'none' ||
+      this.sim.status !== 'playing'
+    ) {
+      panel.classList.add('hidden');
+      return;
+    }
+    const screen = this.renderer.worldToScreen(b.x, b.y);
+    const vw = this.viewport.width;
+    const vh = this.viewport.height;
+    const baseScale = Math.max(0.9, Math.min(1.8, this.renderer.worldScale * 0.92));
+    const baseMinHeight = `${44.1 / baseScale}px`;
+    for (const btn of this.devConvertBtns) {
+      if (btn.style.minHeight !== baseMinHeight) btn.style.minHeight = baseMinHeight;
+      const on = btn.dataset.convertType === b.type;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    panel.style.left = `${screen.x}px`;
+    panel.style.top = '8px';
+    panel.style.transform = `translateX(-50%) scale(${baseScale})`;
+    panel.classList.remove('hidden');
+    if (this.devConvertBaseWidth === 0) {
+      this.devConvertBaseWidth = panel.getBoundingClientRect().width / baseScale;
+    }
+    const scale = Math.min(baseScale, Math.max(0, (vw - 12) / this.devConvertBaseWidth));
+    const halfW = (this.devConvertBaseWidth * scale) / 2;
+    const panelH = 44.1 + 15 * scale;
+    const left = Math.max(halfW + 6, Math.min(vw - halfW - 6, screen.x));
+    const below = screen.y + (INFO_CARD_TOP_UNITS + 14) * this.panelScale(b);
+    const top = Math.max(8, Math.min(vh - panelH - 8, below));
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    panel.style.transform = `translateX(-50%) scale(${scale})`;
+    if (scale !== baseScale) {
+      const minHeight = `${44.1 / scale}px`;
+      for (const btn of this.devConvertBtns) {
+        if (btn.style.minHeight !== minHeight) btn.style.minHeight = minHeight;
+      }
+    }
+  }
+
   private syncRadialMenu(): void {
+    if (this.devCheatActive()) {
+      if (this.lastRadialKey !== '' || this.lastRadialStructKey !== '') {
+        this.lastRadialKey = '';
+        this.lastRadialStructKey = '';
+        this.radialBtnEntries.length = 0;
+        this.radialContainer.replaceChildren();
+      }
+      if (this.previewSpec) this.previewSpec = null;
+      return;
+    }
     const tid = this.input.radialTargetId;
     const b = tid ? this.sim.buildingMap.get(tid) : undefined;
     if (!b || b.owner !== 'blue' || this.modalOpen !== 'none' || this.sim.status !== 'playing') {

@@ -6,7 +6,16 @@ import { SoundManager } from './game/audio';
 import { achievementById, evaluateUnlocks } from './game/achievements';
 import { SaveStore, sanitizeQuality } from './game/save';
 import { GameSimulation } from './game/simulation';
-import type { BuildingEntity, BuildingsConfigMap, LevelData, LevelStats, QualityLevel, WeaponType } from './game/types';
+import type {
+  BuildingEntity,
+  BuildingsConfigMap,
+  BuildingType,
+  LevelData,
+  LevelStats,
+  QualityLevel,
+  WeaponType,
+} from './game/types';
+import { DevModeController, type DevFlag } from './dev/devMode';
 import { AssetRegistry } from './render/textures';
 import { WorldRenderer } from './render/worldRenderer';
 import { preloadImages } from './ui/assetPreloader';
@@ -154,7 +163,9 @@ async function boot(): Promise<void> {
       )
     : null;
 
-  const save = new SaveStore();
+  const dev = new DevModeController(window.location.search);
+
+  const save = new SaveStore({ isUnlockAll: () => dev.unlockAll });
   const initialQuality = sanitizeQuality(save.state.quality ?? 'high');
   const initialDpr = viewport.physicalDpr;
   const initialResolution =
@@ -352,6 +363,8 @@ async function boot(): Promise<void> {
     onStoryAdvance: () => advanceStory(),
   });
 
+  input.setCheatSelectionAllowed(dev.enabled && dev.cheat);
+
   hud = new HudController(mount, levels, renderer, input, viewport, {
     onSelectLevel: (lid) => void loadLevel(lid),
     onSelectHat: (hat) => setPlayerHat(hat),
@@ -428,6 +441,9 @@ async function boot(): Promise<void> {
       }
       syncAudioAndTicker(!active);
     },
+    getDevState: () => dev.getState(),
+    onDevFlagToggle: (flag) => dev.toggleFlag(flag),
+    onDevConvertBuilding: (b, target) => handleDevConvert(b, target),
   });
 
   tutorial = new TutorialController(hud, input, {
@@ -438,6 +454,28 @@ async function boot(): Promise<void> {
   hud.attachSave(save);
   hud.setAudioFlags(audio.sfxEnabled, audio.musicEnabled);
   hud.setCurrentHat(playerHat);
+
+  let fpsEl: HTMLDivElement | null = null;
+  let fpsUiAccum = 0;
+  function applyFpsPill(): void {
+    if (dev.fps && !fpsEl) {
+      fpsEl = document.createElement('div');
+      fpsEl.className = 'jg-fps-pill';
+      fpsEl.textContent = '-- FPS';
+      mount?.appendChild(fpsEl);
+    } else if (!dev.fps && fpsEl) {
+      fpsEl.remove();
+      fpsEl = null;
+      fpsUiAccum = 0;
+    }
+  }
+
+  dev.subscribe((state) => {
+    applyFpsPill();
+    input.setCheatSelectionAllowed(state.dev && state.cheat);
+    if (!state.cheat && sim) input.pruneStaleSelection();
+    hud.refreshDevMode();
+  });
 
   function shouldRunTicker(): boolean {
     if (webglContextLost || portraitGuardPaused || (typeof document !== 'undefined' && document.hidden)) return false;
@@ -582,6 +620,16 @@ async function boot(): Promise<void> {
     } else {
       input.clearSelection();
     }
+  }
+
+  function handleDevConvert(b: BuildingEntity, target: BuildingType): void {
+    if (!dev.enabled || !dev.cheat || !sim) return;
+    if (!sim.devTransformBuilding(b, target)) {
+      audio.play('error', 0.5);
+      return;
+    }
+    audio.play('transform', 0.75);
+    flushInstantSimEvents();
   }
 
   function handleLabWeapon(b: BuildingEntity, weapon: WeaponType): void {
@@ -936,13 +984,7 @@ async function boot(): Promise<void> {
   const PERF_WINDOW = 120;
   const frameDeltas: number[] = [];
   const jsTimes: number[] = [];
-  let fpsEl: HTMLDivElement | null = null;
-  if (urlParams.get('fps') === '1') {
-    fpsEl = document.createElement('div');
-    fpsEl.className = 'jg-fps-pill';
-    fpsEl.textContent = '-- FPS';
-    mount.appendChild(fpsEl);
-  }
+  applyFpsPill();
 
   function getPerfStats() {
     const gl =
@@ -982,7 +1024,6 @@ async function boot(): Promise<void> {
     };
   }
 
-  let fpsUiAccum = 0;
   app.ticker.add((ticker) => {
     const tStart = performance.now();
     const frameDtMs = tStart - lastRafNow;
@@ -1047,7 +1088,7 @@ async function boot(): Promise<void> {
   });
 
   // Clean debug/automation handle for headless browser tests
-  (window as unknown as Record<string, unknown>).__jellygo = {
+  const debugApi: Record<string, unknown> = {
     loadLevel,
     setPlayerHat,
     getSave: () => save,
@@ -1109,6 +1150,11 @@ async function boot(): Promise<void> {
       if (!app.ticker.started && !webglContextLost) app.render();
     },
   };
+  if (dev.enabled) {
+    debugApi.getDevState = () => dev.getState();
+    debugApi.setDevFlag = (flag: string, value: boolean) => dev.setFlag(flag as DevFlag, Boolean(value));
+  }
+  (window as unknown as Record<string, unknown>).__jellygo = debugApi;
 
   syncAudioAndTicker(true);
 
