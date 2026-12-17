@@ -280,6 +280,51 @@ function transformProbe(G) {
   return { cases };
 }
 
+function bulkTransformProbe(G) {
+  const { sim } = makeSim(G, 'l9');
+  const targets = ['fort', 'lab', 'boss'];
+  const blueBuildings = sim.buildings.filter((b) => b.owner === 'blue');
+  const nonBlueBefore = sim.buildings
+    .filter((b) => b.owner !== 'blue')
+    .map((b) => ({ id: b.id, owner: b.owner, type: b.type, level: b.level, n: b.n }));
+  const countsBefore = new Map(blueBuildings.map((b) => [b.id, b.n]));
+  const statsBefore = deepStats(sim);
+  const statsVersionBefore = sim.statsVersion;
+  check('bulk.sourcesFound', blueBuildings.length === 2 && nonBlueBefore.length > 0);
+  if (typeof sim.devTransformBlueBuildings !== 'function') {
+    check('bulk.operation', false, 'GameSimulation lacks devTransformBlueBuildings');
+    return { cases: 0 };
+  }
+
+  let cases = 0;
+  for (const target of targets) {
+    sim.events.length = 0;
+    const expectedCount = blueBuildings.filter((b) => b.type !== target).length;
+    const converted = sim.devTransformBlueBuildings(target);
+    check(`bulk.convert.${target}`, converted === expectedCount, `got ${converted}, expected ${expectedCount}`);
+    check(`bulk.types.${target}`, blueBuildings.every((b) => b.type === target));
+    check(`bulk.counts.${target}`, blueBuildings.every((b) => b.n === countsBefore.get(b.id)));
+    const transformEvents = sim.events.filter((ev) => ev.type === 'transform');
+    check(`bulk.events.${target}`, transformEvents.length === expectedCount);
+    const eventCount = sim.events.length;
+    check(
+      `bulk.repeat.${target}`,
+      sim.devTransformBlueBuildings(target) === 0 && sim.events.length === eventCount,
+    );
+    check(
+      `bulk.nonBlue.${target}`,
+      JSON.stringify(
+        sim.buildings
+          .filter((b) => b.owner !== 'blue')
+          .map((b) => ({ id: b.id, owner: b.owner, type: b.type, level: b.level, n: b.n })),
+      ) === JSON.stringify(nonBlueBefore),
+    );
+    check(`bulk.noStats.${target}`, deepStats(sim) === statsBefore && sim.statsVersion === statsVersionBefore);
+    cases++;
+  }
+  return { cases };
+}
+
 function finiteSim(sim) {
   const numFields = ['n', 'baseProduction', 'baseSpeed', 'baseDefense', 'capacity', 'firerate', 'busyTimer', 'x', 'y', 'scale'];
   for (const b of sim.buildings) {
@@ -633,6 +678,8 @@ async function main() {
   console.log(`flags ok cases=${flags.cases}`);
   const transform = transformProbe(G);
   console.log(`transform ok cases=${transform.cases}`);
+  const bulkTransform = bulkTransformProbe(G);
+  console.log(`bulk-transform ok cases=${bulkTransform.cases}`);
   const stress = stressProbe(G);
   console.log(
     `stress ok transforms=${stress.transforms} bosses=${stress.bossTransforms} steps=${stress.stepsRun} issues=${stress.issues}`,
