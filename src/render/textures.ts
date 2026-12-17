@@ -1,4 +1,4 @@
-import { CanvasSource, ImageSource, Rectangle, Texture } from 'pixi.js';
+import { CanvasSource, ImageSource, Rectangle, Texture, type TextureSource } from 'pixi.js';
 import { FACTION_CSS, type BuildingType, type FactionColor } from '../game/types';
 
 interface AtlasFrame {
@@ -37,24 +37,37 @@ export interface BuildingAssetSet {
 
 export interface BackgroundBundle {
   readonly center: Texture;
-  readonly centerFeathered: Texture;
-  readonly centerFeatheredVert: Texture;
   readonly leftWing: Texture;
+  readonly leftSeam: Texture;
   readonly rightWing: Texture;
+  readonly rightSeam: Texture;
   readonly topWing: Texture;
+  readonly topSeam: Texture;
   readonly bottomWing: Texture;
+  readonly bottomSeam: Texture;
+  readonly destroyed: boolean;
   destroy(): void;
 }
 
 const DEFAULT_FETCH_TIMEOUT_MS = 6000;
 const ATLAS_PAGE_TIMEOUT_MS = 12000;
 const BG_FETCH_TIMEOUT_MS = 8000;
-const MAX_BG_CACHE = 3;
-const MAX_BAKED_FILLS = 32;
+const MAX_BG_CACHE = 2;
+const MAX_BAKED_FILLS = 48;
 
 const cache = new Map<string, Texture>();
 const bgCache = new Map<number, BackgroundBundle>();
 const bgPending = new Map<number, Promise<BackgroundBundle>>();
+
+let wingScratchCanvas: HTMLCanvasElement | null = null;
+function getWingScratchCanvas(): HTMLCanvasElement {
+  if (!wingScratchCanvas) {
+    wingScratchCanvas = document.createElement('canvas');
+    wingScratchCanvas.width = 32;
+    wingScratchCanvas.height = 32;
+  }
+  return wingScratchCanvas;
+}
 
 async function fetchBlobWithTimeout(url: string, timeoutMs: number): Promise<Blob> {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -63,13 +76,10 @@ async function fetchBlobWithTimeout(url: string, timeoutMs: number): Promise<Blo
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
     return await res.blob();
   }
-  let stallTimer: ReturnType<typeof setTimeout> | null = null;
-  let capTimer: ReturnType<typeof setTimeout> | null = null;
-  const armStall = () => {
-    if (stallTimer !== null) clearTimeout(stallTimer);
-    stallTimer = setTimeout(() => controller.abort(new Error(`Stalled after ${timeoutMs}ms loading ${url}`)), timeoutMs);
-  };
-  capTimer = setTimeout(() => controller.abort(new Error(`Timeout after ${timeoutMs * 5}ms loading ${url}`)), timeoutMs * 5);
+  const capTimer = setTimeout(
+    () => controller.abort(new Error(`Timeout after ${timeoutMs * 2}ms loading ${url}`)),
+    timeoutMs * 2,
+  );
   const aborted = new Promise<never>((_, reject) => {
     controller.signal.addEventListener(
       'abort',
@@ -79,26 +89,11 @@ async function fetchBlobWithTimeout(url: string, timeoutMs: number): Promise<Blo
   });
   void aborted.catch(() => {});
   try {
-    armStall();
     const res = await Promise.race([fetch(url, { signal: controller.signal }), aborted]);
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-    if (!res.body?.getReader) {
-      return await Promise.race([res.blob(), aborted]);
-    }
-    const reader = res.body.getReader();
-    const chunks: BlobPart[] = [];
-    for (;;) {
-      const { done, value } = await Promise.race([reader.read(), aborted]);
-      if (done) break;
-      if (value && value.byteLength > 0) {
-        chunks.push(new Uint8Array(value));
-        armStall();
-      }
-    }
-    return new Blob(chunks, { type: res.headers.get('content-type') || undefined });
+    return await Promise.race([res.blob(), aborted]);
   } finally {
-    if (stallTimer !== null) clearTimeout(stallTimer);
-    if (capTimer !== null) clearTimeout(capTimer);
+    clearTimeout(capTimer);
   }
 }
 
@@ -216,9 +211,9 @@ export function createSoftGlowTexture(size = 64): Texture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  const tex = new Texture({
-    source: new CanvasSource({ resource: canvas, resolution: 1, autoDensity: false }),
-  });
+  const source = new CanvasSource({ resource: canvas, resolution: 1, autoDensity: false });
+  source.autoGarbageCollect = false;
+  const tex = new Texture({ source });
   cache.set(key, tex);
   return tex;
 }
@@ -238,9 +233,32 @@ export function createDotTexture(size = 16): Texture {
   ctx.arc(r, r, r - 1, 0, Math.PI * 2);
   ctx.fill();
 
-  const tex = new Texture({
-    source: new CanvasSource({ resource: canvas, resolution: 1, autoDensity: false }),
-  });
+  const source = new CanvasSource({ resource: canvas, resolution: 1, autoDensity: false });
+  source.autoGarbageCollect = false;
+  const tex = new Texture({ source });
+  cache.set(key, tex);
+  return tex;
+}
+
+export function createRingTexture(size = 128): Texture {
+  const key = `__ring_${size}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const half = size * 0.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(4, size * (6 / 128));
+  ctx.beginPath();
+  ctx.arc(half, half, 56 * (size / 128), 0, Math.PI * 2);
+  ctx.stroke();
+
+  const source = new CanvasSource({ resource: canvas, resolution: 1, autoDensity: false });
+  source.autoGarbageCollect = false;
+  const tex = new Texture({ source });
   cache.set(key, tex);
   return tex;
 }
@@ -261,8 +279,10 @@ export class AssetRegistry {
   public missileGloss!: Texture;
   public glowTex: Texture = createSoftGlowTexture(64);
   public dotTex: Texture = createDotTexture(16);
+  public ringTex: Texture = createRingTexture(128);
   private activeBgId: number | null = null;
-  private bakedFillCanvases = new Map<string, HTMLCanvasElement>();
+  private pendingBgId: number | null = null;
+  private bakedFillEntries = new Map<string, { tex: Texture; canvas: HTMLCanvasElement }>();
 
   private coreLoaded = false;
   private corePromise: Promise<void> | null = null;
@@ -504,14 +524,19 @@ export class AssetRegistry {
     if (bgCache.size <= MAX_BG_CACHE) return;
     for (const [id, bundle] of bgCache) {
       if (bgCache.size <= MAX_BG_CACHE) break;
-      if (id === preserveId || id === this.activeBgId) continue;
+      if (id === preserveId || id === this.activeBgId || id === this.pendingBgId) continue;
       bgCache.delete(id);
       bundle.destroy();
     }
   }
 
+  public setPendingBackground(bgId: number | null): void {
+    this.pendingBgId = bgId;
+  }
+
   public setActiveBackground(bgId: number): void {
     this.activeBgId = bgId;
+    if (this.pendingBgId === bgId) this.pendingBgId = null;
     const hit = bgCache.get(bgId);
     if (hit) {
       bgCache.delete(bgId);
@@ -543,144 +568,143 @@ export class AssetRegistry {
           ? new Texture({ source: new CanvasSource({ resource: bgResource, resolution: scale, autoDensity: false }) })
           : new Texture({ source: new ImageSource({ resource: bgResource, resolution: scale }) });
 
-      const featherCanvas = (horizontal: boolean): Texture => {
-        const fCanvas = document.createElement('canvas');
-        fCanvas.width = pixW;
-        fCanvas.height = pixH;
-        createdCanvases.push(fCanvas);
-        const fCtx = fCanvas.getContext('2d')!;
-        fCtx.drawImage(bgResource, 0, 0, pixW, pixH);
-        const fadePx = Math.round(36 * scale);
-        fCtx.globalCompositeOperation = 'destination-out';
-        if (horizontal) {
-          const lGrad = fCtx.createLinearGradient(0, 0, fadePx, 0);
-          lGrad.addColorStop(0, 'rgba(0,0,0,1)');
-          lGrad.addColorStop(1, 'rgba(0,0,0,0)');
-          fCtx.fillStyle = lGrad;
-          fCtx.fillRect(0, 0, fadePx, fCanvas.height);
-
-          const rGrad = fCtx.createLinearGradient(fCanvas.width - fadePx, 0, fCanvas.width, 0);
-          rGrad.addColorStop(0, 'rgba(0,0,0,0)');
-          rGrad.addColorStop(1, 'rgba(0,0,0,1)');
-          fCtx.fillStyle = rGrad;
-          fCtx.fillRect(fCanvas.width - fadePx, 0, fadePx, fCanvas.height);
-        } else {
-          const tGrad = fCtx.createLinearGradient(0, 0, 0, fadePx);
-          tGrad.addColorStop(0, 'rgba(0,0,0,1)');
-          tGrad.addColorStop(1, 'rgba(0,0,0,0)');
-          fCtx.fillStyle = tGrad;
-          fCtx.fillRect(0, 0, fCanvas.width, fadePx);
-
-          const bGrad = fCtx.createLinearGradient(0, fCanvas.height - fadePx, 0, fCanvas.height);
-          bGrad.addColorStop(0, 'rgba(0,0,0,0)');
-          bGrad.addColorStop(1, 'rgba(0,0,0,1)');
-          fCtx.fillStyle = bGrad;
-          fCtx.fillRect(0, fCanvas.height - fadePx, fCanvas.width, fadePx);
+      const makeWingPair = (side: 'left' | 'right' | 'top' | 'bottom'): { wing: Texture; seam: Texture } => {
+        if (destroyed || ('width' in bgResource && bgResource.width === 0)) {
+          return { wing: Texture.EMPTY, seam: Texture.EMPTY };
         }
-        fCtx.globalCompositeOperation = 'source-over';
-        return new Texture({
-          source: new CanvasSource({ resource: fCanvas, resolution: scale, autoDensity: false }),
-        });
-      };
-
-      const makeWing = (side: 'left' | 'right' | 'top' | 'bottom'): Texture => {
         const horiz = side === 'left' || side === 'right';
-        const wOut = horiz ? 128 : 256;
-        const hOut = horiz ? 256 : 128;
         const samplePx = Math.max(1, Math.round(48 * scale));
         const sx = side === 'right' ? Math.max(0, pixW - samplePx) : 0;
         const sy = side === 'bottom' ? Math.max(0, pixH - samplePx) : 0;
         const sw = horiz ? samplePx : pixW;
         const sh = horiz ? pixH : samplePx;
 
-        // Progressive multi-step downsample + smooth upscale gives soft atmospheric blur without slow ctx.filter
-        const s1 = document.createElement('canvas');
-        s1.width = horiz ? 16 : 32;
-        s1.height = horiz ? 32 : 16;
-        const s1Ctx = s1.getContext('2d')!;
-        s1Ctx.imageSmoothingEnabled = true;
-        s1Ctx.imageSmoothingQuality = 'high';
-        s1Ctx.drawImage(bgResource, sx, sy, sw, sh, 0, 0, s1.width, s1.height);
-
-        const s2 = document.createElement('canvas');
-        s2.width = horiz ? 48 : 96;
-        s2.height = horiz ? 96 : 48;
-        const s2Ctx = s2.getContext('2d')!;
-        s2Ctx.imageSmoothingEnabled = true;
-        s2Ctx.imageSmoothingQuality = 'high';
-        s2Ctx.drawImage(s1, 0, 0, s2.width, s2.height);
-        s1.width = 0;
-        s1.height = 0;
+        const scratch = getWingScratchCanvas();
+        const sw2 = horiz ? 16 : 32;
+        const sh2 = horiz ? 32 : 16;
+        const sctx = scratch.getContext('2d')!;
+        sctx.clearRect(0, 0, sw2, sh2);
+        sctx.imageSmoothingEnabled = true;
+        sctx.imageSmoothingQuality = 'medium';
+        sctx.drawImage(bgResource, sx, sy, sw, sh, 0, 0, sw2, sh2);
 
         const out = document.createElement('canvas');
-        out.width = wOut;
-        out.height = hOut;
+        out.width = 64;
+        out.height = 64;
         createdCanvases.push(out);
         const octx = out.getContext('2d')!;
         octx.imageSmoothingEnabled = true;
-        octx.imageSmoothingQuality = 'high';
-        octx.drawImage(s2, 0, 0, wOut, hOut);
-        s2.width = 0;
-        s2.height = 0;
+        octx.imageSmoothingQuality = 'medium';
+        octx.drawImage(scratch, 0, 0, sw2, sh2, 0, 0, 64, 64);
 
         const vig =
           side === 'left'
-            ? octx.createLinearGradient(0, 0, wOut, 0)
+            ? octx.createLinearGradient(0, 0, 48, 0)
             : side === 'right'
-              ? octx.createLinearGradient(wOut, 0, 0, 0)
+              ? octx.createLinearGradient(64, 0, 16, 0)
               : side === 'top'
-                ? octx.createLinearGradient(0, 0, 0, hOut)
-                : octx.createLinearGradient(0, hOut, 0, 0);
+                ? octx.createLinearGradient(0, 0, 0, 48)
+                : octx.createLinearGradient(0, 64, 0, 16);
         vig.addColorStop(0, 'rgba(6, 5, 22, 0.28)');
         vig.addColorStop(1, 'rgba(6, 5, 22, 0)');
         octx.fillStyle = vig;
-        octx.fillRect(0, 0, wOut, hOut);
+        octx.fillRect(0, 0, 64, 64);
 
-        return new Texture({
-          source: new CanvasSource({ resource: out, resolution: 1, autoDensity: false }),
-        });
+        octx.globalCompositeOperation = 'destination-out';
+        if (side === 'left') {
+          const seam = octx.createLinearGradient(48, 0, 64, 0);
+          seam.addColorStop(0, 'rgba(0,0,0,0)');
+          seam.addColorStop(1, 'rgba(0,0,0,1)');
+          octx.fillStyle = seam;
+          octx.fillRect(48, 0, 16, 64);
+        } else if (side === 'right') {
+          const seam = octx.createLinearGradient(0, 0, 16, 0);
+          seam.addColorStop(0, 'rgba(0,0,0,1)');
+          seam.addColorStop(1, 'rgba(0,0,0,0)');
+          octx.fillStyle = seam;
+          octx.fillRect(0, 0, 16, 64);
+        } else if (side === 'top') {
+          const seam = octx.createLinearGradient(0, 48, 0, 64);
+          seam.addColorStop(0, 'rgba(0,0,0,0)');
+          seam.addColorStop(1, 'rgba(0,0,0,1)');
+          octx.fillStyle = seam;
+          octx.fillRect(0, 48, 64, 16);
+        } else {
+          const seam = octx.createLinearGradient(0, 0, 0, 16);
+          seam.addColorStop(0, 'rgba(0,0,0,1)');
+          seam.addColorStop(1, 'rgba(0,0,0,0)');
+          octx.fillStyle = seam;
+          octx.fillRect(0, 0, 64, 16);
+        }
+        octx.globalCompositeOperation = 'source-over';
+
+        const source = new CanvasSource({ resource: out, resolution: 1, autoDensity: false });
+        const wingFrame =
+          side === 'left'
+            ? new Rectangle(0, 0, 48, 64)
+            : side === 'right'
+              ? new Rectangle(16, 0, 48, 64)
+              : side === 'top'
+                ? new Rectangle(0, 0, 64, 48)
+                : new Rectangle(0, 16, 64, 48);
+        const seamFrame =
+          side === 'left'
+            ? new Rectangle(48, 0, 16, 64)
+            : side === 'right'
+              ? new Rectangle(0, 0, 16, 64)
+              : side === 'top'
+                ? new Rectangle(0, 48, 64, 16)
+                : new Rectangle(0, 0, 64, 16);
+        return {
+          wing: new Texture({ source, frame: wingFrame }),
+          seam: new Texture({ source, frame: seamFrame }),
+        };
       };
 
-      let cachedFeatheredH: Texture | null = null;
-      let cachedFeatheredV: Texture | null = null;
-      let cachedLeft: Texture | null = null;
-      let cachedRight: Texture | null = null;
-      let cachedTop: Texture | null = null;
-      let cachedBottom: Texture | null = null;
+      let cachedLeft: { wing: Texture; seam: Texture } | null = null;
+      let cachedRight: { wing: Texture; seam: Texture } | null = null;
+      let cachedTop: { wing: Texture; seam: Texture } | null = null;
+      let cachedBottom: { wing: Texture; seam: Texture } | null = null;
       let destroyed = false;
 
       const bundle: BackgroundBundle = {
         center,
-        get centerFeathered() {
-          return (cachedFeatheredH ??= featherCanvas(true));
-        },
-        get centerFeatheredVert() {
-          return (cachedFeatheredV ??= featherCanvas(false));
-        },
         get leftWing() {
-          return (cachedLeft ??= makeWing('left'));
+          return (cachedLeft ??= makeWingPair('left')).wing;
+        },
+        get leftSeam() {
+          return (cachedLeft ??= makeWingPair('left')).seam;
         },
         get rightWing() {
-          return (cachedRight ??= makeWing('right'));
+          return (cachedRight ??= makeWingPair('right')).wing;
+        },
+        get rightSeam() {
+          return (cachedRight ??= makeWingPair('right')).seam;
         },
         get topWing() {
-          return (cachedTop ??= makeWing('top'));
+          return (cachedTop ??= makeWingPair('top')).wing;
+        },
+        get topSeam() {
+          return (cachedTop ??= makeWingPair('top')).seam;
         },
         get bottomWing() {
-          return (cachedBottom ??= makeWing('bottom'));
+          return (cachedBottom ??= makeWingPair('bottom')).wing;
+        },
+        get bottomSeam() {
+          return (cachedBottom ??= makeWingPair('bottom')).seam;
+        },
+        get destroyed() {
+          return destroyed;
         },
         destroy() {
           if (destroyed) return;
           destroyed = true;
           center.destroy(true);
-          cachedFeatheredH?.destroy(true);
-          cachedFeatheredV?.destroy(true);
-          cachedLeft?.destroy(true);
-          cachedRight?.destroy(true);
-          cachedTop?.destroy(true);
-          cachedBottom?.destroy(true);
-          cachedFeatheredH = null;
-          cachedFeatheredV = null;
+          for (const pair of [cachedLeft, cachedRight, cachedTop, cachedBottom]) {
+            if (!pair) continue;
+            pair.wing.destroy(true);
+            pair.seam.destroy(false);
+          }
           cachedLeft = null;
           cachedRight = null;
           cachedTop = null;
@@ -710,9 +734,45 @@ export class AssetRegistry {
     return prom;
   }
 
-  public prefetchBackground(bgId: number): void {
-    if (bgCache.has(bgId) || bgPending.has(bgId)) return;
-    void this.getBackgroundBundle(bgId).catch(() => {});
+  public prefetchBackground(
+    bgId: number,
+    gpuRenderer?: { texture?: { initSource?: (source: TextureSource) => void } },
+  ): void {
+    const warmGpu = (bundle: BackgroundBundle) => {
+      if (bundle.destroyed) return;
+      try {
+        const wide = typeof window !== 'undefined' ? window.innerWidth >= window.innerHeight : true;
+        const w1 = wide ? bundle.leftWing : bundle.topWing;
+        const w2 = wide ? bundle.rightWing : bundle.bottomWing;
+        const texSys = gpuRenderer?.texture;
+        if (typeof texSys?.initSource === 'function') {
+          texSys.initSource(bundle.center.source);
+          texSys.initSource(w1.source);
+          texSys.initSource(w2.source);
+        }
+      } catch {
+        // Ignore non-fatal GPU pre-upload
+      }
+    };
+    const existing = bgCache.get(bgId);
+    if (existing) {
+      warmGpu(existing);
+      return;
+    }
+    const pending = bgPending.get(bgId);
+    if (pending) {
+      void pending
+        .then((bundle) => {
+          if (bgCache.has(bgId)) warmGpu(bundle);
+        })
+        .catch(() => {});
+      return;
+    }
+    void this.getBackgroundBundle(bgId)
+      .then((bundle) => {
+        if (bgCache.has(bgId)) warmGpu(bundle);
+      })
+      .catch(() => {});
   }
 
   public getBuildingAssets(type: BuildingType, level: number): BuildingAssetSet {
@@ -726,89 +786,116 @@ export class AssetRegistry {
    * 2) Composite `_glow.svg` using Canvas 2D `'overlay'`
    * 3) Clip strictly to `_color.svg` (`destination-in`) so exterior glass stays crystal clear
    */
-  public pruneBakedFills(keepKeys: Set<string>, maxEntries = MAX_BAKED_FILLS): void {
-    if (this.bakedFills.size <= maxEntries) return;
-    for (const [key, tex] of this.bakedFills) {
-      if (this.bakedFills.size <= maxEntries) break;
-      if (keepKeys.has(key)) continue;
-      this.bakedFills.delete(key);
-      const canvas = this.bakedFillCanvases.get(key);
-      this.bakedFillCanvases.delete(key);
-      tex.destroy(true);
-      if (canvas) {
-        canvas.width = 0;
-        canvas.height = 0;
+  public pruneBakedFills(keepKeys: Set<string>): void {
+    if (keepKeys.size === 0) {
+      for (const entry of this.bakedFillEntries.values()) {
+        entry.tex.destroy(true);
+        entry.canvas.width = 0;
+        entry.canvas.height = 0;
       }
+      this.bakedFillEntries.clear();
+      this.bakedFills.clear();
+      return;
+    }
+    if (this.bakedFillEntries.size <= MAX_BAKED_FILLS) return;
+    for (const [key, entry] of this.bakedFillEntries) {
+      if (this.bakedFillEntries.size <= MAX_BAKED_FILLS) break;
+      if (keepKeys.has(key)) continue;
+      this.bakedFillEntries.delete(key);
+      this.bakedFills.delete(key);
+      entry.tex.destroy(true);
+      entry.canvas.width = 0;
+      entry.canvas.height = 0;
     }
   }
 
   public getBakedBuildingFill(type: BuildingType, level: number, owner: FactionColor): Texture {
     const asset = this.getBuildingAssets(type, level);
     const cacheKey = `${asset.key}_${owner}`;
-    const existing = this.bakedFills.get(cacheKey);
-    if (existing) {
-      this.bakedFills.delete(cacheKey);
-      this.bakedFills.set(cacheKey, existing);
-      return existing;
+    const hit = this.bakedFillEntries.get(cacheKey);
+    if (hit) {
+      this.bakedFillEntries.delete(cacheKey);
+      this.bakedFillEntries.set(cacheKey, hit);
+      return hit.tex;
     }
-
-    const canvas = document.createElement('canvas');
-    let w: number;
-    let h: number;
 
     if (asset.colorAtlas && asset.glowAtlas) {
       const cf = asset.colorAtlas.frame;
       const gf = asset.glowAtlas.frame;
-      w = Math.round(cf.origW * asset.scale);
-      h = Math.round(cf.origH * asset.scale);
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d')!;
+      const s = asset.scale || 2;
+      const fillCanvas = document.createElement('canvas');
+      fillCanvas.width = cf.w;
+      fillCanvas.height = cf.h;
+      const fctx = fillCanvas.getContext('2d')!;
 
-      const drawColor = () =>
-        ctx.drawImage(asset.colorAtlas!.resource, cf.x, cf.y, cf.w, cf.h, cf.trimX, cf.trimY, cf.w, cf.h);
-
+      const drawColor = () => fctx.drawImage(asset.colorAtlas!.resource, cf.x, cf.y, cf.w, cf.h, 0, 0, cf.w, cf.h);
       drawColor();
-      ctx.globalCompositeOperation = 'source-in';
-      ctx.fillStyle = FACTION_CSS[owner];
-      ctx.fillRect(0, 0, w, h);
+      fctx.globalCompositeOperation = 'source-in';
+      fctx.fillStyle = FACTION_CSS[owner];
+      fctx.fillRect(0, 0, cf.w, cf.h);
 
-      ctx.globalCompositeOperation = 'overlay';
-      ctx.globalAlpha = owner === 'black' ? 0.25 : 1;
-      ctx.drawImage(asset.glowAtlas.resource, gf.x, gf.y, gf.w, gf.h, gf.trimX, gf.trimY, gf.w, gf.h);
-      ctx.globalAlpha = 1;
+      fctx.save();
+      fctx.beginPath();
+      fctx.rect(0, 0, cf.w, cf.h);
+      fctx.clip();
+      fctx.globalCompositeOperation = 'overlay';
+      fctx.globalAlpha = owner === 'black' ? 0.25 : 1;
+      fctx.drawImage(
+        asset.glowAtlas.resource,
+        gf.x,
+        gf.y,
+        gf.w,
+        gf.h,
+        gf.trimX - cf.trimX,
+        gf.trimY - cf.trimY,
+        gf.w,
+        gf.h,
+      );
+      fctx.restore();
+      fctx.globalAlpha = 1;
 
-      ctx.globalCompositeOperation = 'destination-in';
+      fctx.globalCompositeOperation = 'destination-in';
       drawColor();
-      ctx.globalCompositeOperation = 'source-over';
-    } else {
-      const colorCanvas = asset.colorCanvas!;
-      const glowCanvas = asset.glowCanvas!;
-      w = colorCanvas.width;
-      h = colorCanvas.height;
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d')!;
+      fctx.globalCompositeOperation = 'source-over';
 
-      ctx.drawImage(colorCanvas, 0, 0);
-      ctx.globalCompositeOperation = 'source-in';
-      ctx.fillStyle = FACTION_CSS[owner];
-      ctx.fillRect(0, 0, w, h);
-
-      if (owner === 'black') {
-        ctx.globalCompositeOperation = 'overlay';
-        ctx.globalAlpha = 0.25;
-        ctx.drawImage(glowCanvas, 0, 0);
-        ctx.globalAlpha = 1;
-      } else {
-        ctx.globalCompositeOperation = 'overlay';
-        ctx.drawImage(glowCanvas, 0, 0);
-      }
-
-      ctx.globalCompositeOperation = 'destination-in';
-      ctx.drawImage(colorCanvas, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
+      const tex = new Texture({
+        source: new CanvasSource({ resource: fillCanvas, resolution: s, autoDensity: false }),
+        frame: new Rectangle(0, 0, cf.w / s, cf.h / s),
+        orig: new Rectangle(0, 0, cf.origW, cf.origH),
+        trim: new Rectangle(cf.trimX / s, cf.trimY / s, cf.w / s, cf.h / s),
+      });
+      this.bakedFillEntries.set(cacheKey, { tex, canvas: fillCanvas });
+      this.bakedFills.set(cacheKey, tex);
+      return tex;
     }
+
+    const canvas = document.createElement('canvas');
+    const colorCanvas = asset.colorCanvas!;
+    const glowCanvas = asset.glowCanvas!;
+    const w = colorCanvas.width;
+    const h = colorCanvas.height;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+
+    ctx.drawImage(colorCanvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = FACTION_CSS[owner];
+    ctx.fillRect(0, 0, w, h);
+
+    if (owner === 'black') {
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.globalAlpha = 0.25;
+      ctx.drawImage(glowCanvas, 0, 0);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.drawImage(glowCanvas, 0, 0);
+    }
+
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(colorCanvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
 
     const tex = new Texture({
       source: new CanvasSource({
@@ -817,8 +904,8 @@ export class AssetRegistry {
         autoDensity: false,
       }),
     });
+    this.bakedFillEntries.set(cacheKey, { tex, canvas });
     this.bakedFills.set(cacheKey, tex);
-    this.bakedFillCanvases.set(cacheKey, canvas);
     return tex;
   }
 }

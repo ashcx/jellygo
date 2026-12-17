@@ -1562,17 +1562,18 @@ async function main() {
     await client.screenshot(path.join(SHOT_DIR, 'missile-gloss-black.png'));
 
     async function reloadAndWait() {
+      await client.eval('window.__jgPreReload = true').catch(() => {});
       await client.send('Page.reload', { ignoreCache: true });
       await sleep(200);
       for (let i = 0; i < 140; i++) {
         let ready = false;
         try {
-          ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim() && !document.getElementById("jg-boot-loading"))');
+          ready = await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim() && !document.getElementById("jg-boot-loading") && !window.__jgPreReload)');
         } catch {}
         if (ready) break;
         await sleep(250);
       }
-      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSave && !document.getElementById("jg-boot-loading"))'), 'S4 reload: __jellygo.getSave missing or boot overlay stuck');
+      assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSave && !document.getElementById("jg-boot-loading") && !window.__jgPreReload)'), 'S4 reload: __jellygo.getSave missing or boot overlay stuck');
     }
 
     async function unlockAndWaitAudio() {

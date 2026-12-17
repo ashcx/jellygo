@@ -177,7 +177,7 @@ export class SaveStore {
   constructor(options: SaveStoreOptions = {}) {
     this.storage = options.storage ?? browserStorage;
     this.onError = options.onError;
-    this.lifetimeFlushMs = Math.max(0, options.lifetimeFlushMs ?? 1500);
+    this.lifetimeFlushMs = Math.max(0, options.lifetimeFlushMs ?? 10000);
     const legacyReadFailed = this.load();
     const v2Raw = this.safeGet(SAVE_KEY_V2);
     if (!this.futureVersionBlocked && !legacyReadFailed && v2Raw === null) {

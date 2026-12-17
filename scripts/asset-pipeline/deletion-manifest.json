@@ -210,7 +210,12 @@
   "assets/ui/hats_panel.svg"
  ],
  "replaced_by_webp": [
-  "assets/ui/end_splash.svg"
+  "assets/ui/end_splash.svg",
+  "assets/ui/story_1.svg",
+  "assets/ui/story_2.svg",
+  "assets/ui/story_3.svg",
+  "assets/ui/story_4.svg",
+  "assets/ui/story_after.svg"
  ],
  "tutorial_png_replaced": [
   "assets/tutorial/professor-1.png",

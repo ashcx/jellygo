@@ -77,6 +77,7 @@ const LEVEL_3STAR_SCORES: number[] = [
 export class GameSimulation {
   public readonly level: LevelData;
   public readonly buildingsConfig: BuildingsConfigMap;
+  private readonly configByTypeLevel: Record<BuildingType, BuildingLevelConfig[]>;
   public readonly pathfinder: PathFinder;
 
   public buildings: BuildingEntity[] = [];
@@ -161,11 +162,46 @@ export class GameSimulation {
   private bonusSpawnAt: number;
   private factionHats = new Map<FactionColor, string>();
   private readonly rng: Rng;
+  private readonly snapTotals: Record<FactionColor, number> = {
+    blue: 0,
+    neutral: 0,
+    red: 0,
+    green: 0,
+    black: 0,
+    orange: 0,
+  };
+  private readonly snapActiveFactions: FactionColor[] = [];
+  private readonly snapObj: SimSnapshot = {
+    status: 'playing',
+    elapsedTime: 0,
+    upgrades: 0,
+    upgradesCost: 0,
+    enemiesKilled: 0,
+    enemiesKilledFort: 0,
+    capturedNeutral: 0,
+    score: 0,
+    stars: 1,
+    factionTotals: this.snapTotals,
+    activeFactions: this.snapActiveFactions,
+  };
 
   constructor(level: LevelData, buildingsConfig: BuildingsConfigMap, playerHat = '', rng: Rng = Math.random) {
     this.rng = rng;
     this.level = level;
     this.buildingsConfig = buildingsConfig;
+    this.configByTypeLevel = {
+      house: [],
+      barracks: [],
+      fort: [],
+      lab: [],
+      boss: [],
+    };
+    for (const type of ['house', 'barracks', 'fort', 'lab', 'boss'] as const) {
+      const dst = this.configByTypeLevel[type];
+      for (const cfg of buildingsConfig[type]) {
+        dst[cfg.level] = cfg;
+      }
+    }
 
     this.factionHats.set('blue', playerHat);
     this.factionHats.set('neutral', '');
@@ -248,9 +284,8 @@ export class GameSimulation {
   }
 
   public getConfig(type: BuildingType, level: number): BuildingLevelConfig {
-    const arr = this.buildingsConfig[type];
-    const found = arr.find((c) => c.level === level);
-    return found ?? arr[0];
+    const arr = this.configByTypeLevel[type];
+    return arr[level] ?? arr[0];
   }
 
   public getEffectiveProduction(b: BuildingEntity): number {
@@ -275,7 +310,7 @@ export class GameSimulation {
     if (this.level.id === 'l1' || this.level.id === 'l2' || this.level.id === 'l8') {
       return 10000;
     }
-    const cfg = this.buildingsConfig[type].find((c) => c.level === targetLevel);
+    const cfg = this.configByTypeLevel[type][targetLevel];
     return cfg ? cfg.cost : Number.MAX_SAFE_INTEGER;
   }
 
@@ -283,7 +318,7 @@ export class GameSimulation {
     if (b.type === 'house' || b.type === 'boss') {
       return false;
     }
-    return this.buildingsConfig[b.type].some((c) => c.level === b.level + 1);
+    return Boolean(this.configByTypeLevel[b.type][b.level + 1]);
   }
 
   public isUpgradeAllowed(b: BuildingEntity): boolean {
@@ -310,7 +345,11 @@ export class GameSimulation {
       return false;
     }
     if (b.type === 'house') {
-      return (['barracks', 'fort', 'lab'] as const).some((t) => b.n >= this.getUpgradeCost(t, 0));
+      return (
+        b.n >= this.getUpgradeCost('barracks', 0) ||
+        b.n >= this.getUpgradeCost('fort', 0) ||
+        b.n >= this.getUpgradeCost('lab', 0)
+      );
     }
     return b.n >= this.getUpgradeCost(b.type, b.level + 1);
   }
@@ -1282,15 +1321,16 @@ export class GameSimulation {
   }
 
   public getSnapshot(): SimSnapshot {
-    const totals: Record<FactionColor, number> = {
-      blue: 0,
-      neutral: 0,
-      red: 0,
-      green: 0,
-      black: 0,
-      orange: 0,
-    };
-    const activeFactions: FactionColor[] = [];
+    const totals = this.snapTotals;
+    totals.blue = 0;
+    totals.neutral = 0;
+    totals.red = 0;
+    totals.green = 0;
+    totals.black = 0;
+    totals.orange = 0;
+
+    const activeFactions = this.snapActiveFactions;
+    activeFactions.length = 0;
     let seenMask = 0;
     const markSeen = (c: FactionColor) => {
       const bit = c === 'blue' ? 1 : c === 'red' ? 2 : c === 'green' ? 4 : c === 'black' ? 8 : c === 'orange' ? 16 : 0;
@@ -1330,18 +1370,16 @@ export class GameSimulation {
     const target3 = LEVEL_3STAR_SCORES[idx] ?? 50;
     const stars: 1 | 2 | 3 = score >= target3 ? 3 : score >= target3 * 0.7 ? 2 : 1;
 
-    return {
-      status: this.status,
-      elapsedTime: this.elapsedTime,
-      upgrades: this.upgrades,
-      upgradesCost: this.upgradesCost,
-      enemiesKilled: this.enemiesKilled,
-      enemiesKilledFort: this.enemiesKilledFort,
-      capturedNeutral: this.capturedNeutral,
-      score,
-      stars,
-      factionTotals: totals,
-      activeFactions,
-    };
+    const snap = this.snapObj;
+    snap.status = this.status;
+    snap.elapsedTime = this.elapsedTime;
+    snap.upgrades = this.upgrades;
+    snap.upgradesCost = this.upgradesCost;
+    snap.enemiesKilled = this.enemiesKilled;
+    snap.enemiesKilledFort = this.enemiesKilledFort;
+    snap.capturedNeutral = this.capturedNeutral;
+    snap.score = score;
+    snap.stars = stars;
+    return snap;
   }
 }

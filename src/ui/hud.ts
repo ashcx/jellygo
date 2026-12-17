@@ -18,6 +18,12 @@ import {
   ensureElementImagesReady,
   preloadImages,
 } from './assetPreloader';
+import {
+  hydrateDeferredContainerImages,
+  PORTRAIT_GUARD_MARKUP,
+  TITLE_AND_CREDITS_MARKUP,
+  TITLE_SHELL_ASSETS,
+} from './titleShellMarkup';
 import type { InputController, InputMode } from './inputController';
 import type { ViewportNormalizer } from './viewport';
 
@@ -58,6 +64,7 @@ export interface HudCallbacks {
   onStarChime?: () => void;
   onModalChange?: (modal: HudModal) => void;
   onPortraitGuardChange?: (active: boolean) => void;
+  onPreviewLevel?: (levelId: string) => void;
 }
 
 export type HudModal =
@@ -121,13 +128,7 @@ const ACHIEVEMENT_DISPLAY_ORDER = [
 
 const LEVEL_DIFFICULTY_BY_PAGE = ['Easy', 'Easy', 'Medium', 'Medium', 'Hard', 'Bonus'] as const;
 
-const TITLE_ASSETS = [
-  './assets/ui/menu_bg.webp',
-  './assets/ui/btn_menu_start.svg',
-  './assets/ui/btn_menu_credits.svg',
-  './assets/ui/btn_audio_sound.svg',
-  './assets/ui/btn_audio_music.svg',
-] as const;
+const TITLE_ASSETS = TITLE_SHELL_ASSETS;
 
 const GAMEPLAY_HUD_ASSETS = [
   './assets/ui/btn_quick_restart.svg',
@@ -262,6 +263,7 @@ export class HudController {
   private musicEnabled = true;
   private currentHat = '';
   private modalOpen: HudModal = 'none';
+  private lastPrefetchedPreviewId = '';
   private hatsReturnToVictory = false;
   private hatsReturnToLevels = false;
   private resultShown = false;
@@ -320,7 +322,9 @@ export class HudController {
   private lastTutBubbleKey = '';
   private lastTutInsetKey = '';
   private lastTutInsetFastKey = '';
-  private lastTooltipViewport = '';
+  private lastTooltipVpW = 0;
+  private lastTooltipVpH = 0;
+  private readonly activePowerFactions: Array<'blue' | 'red' | 'green' | 'black' | 'orange'> = [];
   private showingLockedInfo = false;
   private goodAnchorCx = 0;
   private goodAnchorBottom = 0;
@@ -420,10 +424,15 @@ export class HudController {
     input: InputController,
     viewport: ViewportNormalizer,
     cb: HudCallbacks,
+    adoptedRoot?: HTMLElement,
   ) {
-    this.root = document.createElement('div');
-    this.root.className = 'jg-hud';
-    mount.appendChild(this.root);
+    if (adoptedRoot) {
+      this.root = adoptedRoot;
+    } else {
+      this.root = document.createElement('div');
+      this.root.className = 'jg-hud';
+      mount.appendChild(this.root);
+    }
 
     this.levels = levels;
     this.renderer = renderer;
@@ -431,7 +440,7 @@ export class HudController {
     this.viewport = viewport;
     this.cb = cb;
 
-    this.buildDOM();
+    this.buildDOM(Boolean(adoptedRoot));
     this.viewport.onChange(() => {
       if (this.achToastVisible) {
         this.toastRect = this.achToastEl.getBoundingClientRect();
@@ -452,10 +461,10 @@ export class HudController {
     return this.save?.state.bestStars[levelId] ?? 0;
   }
 
-  private buildDOM(): void {
+  private buildDOM(adoptShell = false): void {
     const cdRadius = 23;
     const cdCirc = (2 * Math.PI * cdRadius).toFixed(2);
-    this.root.innerHTML = `
+    const gameplayMarkup = `
       <div class="jg-top-left">
         <button class="jg-flash-pill jg-level-pill" title="Select Level">
           <span class="jg-level-dot"></span>
@@ -466,10 +475,10 @@ export class HudController {
       <div class="jg-top-right">
         <button class="jg-top-circle jg-speed-btn" title="Speed (F)">1×</button>
         <button class="jg-top-circle jg-icon-btn jg-restart-btn" title="Restart (R)" aria-label="Restart">
-          <img src="./assets/ui/btn_quick_restart.svg" alt="Restart" />
+          <img data-src="./assets/ui/btn_quick_restart.svg" alt="Restart" />
         </button>
         <button class="jg-top-circle jg-icon-btn jg-pause-btn" title="Pause / Settings (P)" aria-label="Pause and Settings">
-          <img src="./assets/ui/btn_pause.svg" alt="Pause" />
+          <img data-src="./assets/ui/btn_pause.svg" alt="Pause" />
         </button>
       </div>
 
@@ -478,7 +487,7 @@ export class HudController {
           <circle class="jg-cd-track" cx="28" cy="28" r="${cdRadius}" />
           <circle class="jg-cd-arc" cx="28" cy="28" r="${cdRadius}" stroke-dasharray="${cdCirc}" stroke-dashoffset="0" />
         </svg>
-        <img class="jg-cd-icon" src="./assets/sprites/bonus_icon_production.svg" alt="" />
+        <img class="jg-cd-icon" data-src="./assets/sprites/bonus_icon_production.svg" alt="" />
         <span class="jg-cd-owner"></span>
       </div>
 
@@ -489,7 +498,7 @@ export class HudController {
           title="Select all Barracks & Houses (Space)"
           aria-label="Select All"
         >
-          <img src="./assets/sprites/icon_barracks.svg" alt="" />
+          <img data-src="./assets/sprites/icon_barracks.svg" alt="" />
           <span class="jg-thumb-label">Select All</span>
         </button>
       </div>
@@ -502,7 +511,7 @@ export class HudController {
           title="Upgrade All Barracks"
           aria-label="Upgrade All Barracks"
         >
-          <img class="jg-upgrade-all-icon" src="./assets/sprites/icon_upgrade_all.svg" alt="" />
+          <img class="jg-upgrade-all-icon" data-src="./assets/sprites/icon_upgrade_all.svg" alt="" />
           <span class="jg-thumb-label jg-upgrade-all-label">Upgrade All</span>
         </button>
       </div>
@@ -510,7 +519,7 @@ export class HudController {
       <div class="jg-bottom-bar">
         <div class="jg-power-wrap">
           <div class="jg-power-bar"></div>
-          <img class="jg-bar-gloss" src="./assets/ui/jellybar_frame.svg" alt="" />
+          <img class="jg-bar-gloss" data-src="./assets/ui/jellybar_frame.svg" alt="" />
         </div>
       </div>
 
@@ -529,7 +538,7 @@ export class HudController {
       <div class="jg-radial-layer"></div>
       <div class="jg-tooltip hidden">
         <div class="jg-info-card">
-          <img src="./assets/ui/info_card.svg" alt="" />
+          <img data-src="./assets/ui/info_card.svg" alt="" />
           <span class="jg-info-val prod"></span>
           <span class="jg-info-val cap"></span>
           <span class="jg-info-val def"></span>
@@ -540,7 +549,7 @@ export class HudController {
       <div class="jg-tutorial-inset hidden" aria-hidden="true"></div>
       <div class="jg-tutorial-bubble hidden"></div>
       <div class="jg-tutorial-good hidden" aria-hidden="true">
-        <img src="./assets/tutorial/good_badge.svg" alt="Good!" />
+        <img data-src="./assets/tutorial/good_badge.svg" alt="Good!" />
       </div>
       <div class="jg-tutorial-strip hidden">
         <div class="jg-tut-photo hidden" aria-hidden="true"></div>
@@ -549,41 +558,10 @@ export class HudController {
           <div class="jg-tut-strength-pills hidden"></div>
           <div class="jg-tut-weapons-row hidden" aria-hidden="true"></div>
         </div>
-        <img class="jg-tutorial-professor" src="./assets/tutorial/professor-1.webp" alt="" />
+        <img class="jg-tutorial-professor" data-src="./assets/tutorial/professor-1.webp" alt="" />
       </div>
-      <button class="jg-tutorial-skip hidden">Skip Tutorial</button>
-      <div class="jg-title-screen hidden">
-        <div class="jg-title-frame">
-          <img class="jg-title-bg" src="./assets/ui/menu_bg.webp" alt="JellyGo!" />
-          <button class="jg-title-play jg-swf-btn" aria-label="Start">
-            <img src="./assets/ui/btn_menu_start.svg" alt="Start" />
-          </button>
-          <button class="jg-title-credits-btn jg-swf-btn" aria-label="Credits">
-            <img src="./assets/ui/btn_menu_credits.svg" alt="Credits" />
-          </button>
-          <div class="jg-title-audio-group">
-            <button class="jg-title-audio jg-swf-btn" data-k="sfx" aria-label="Sound FX">
-              <img src="./assets/ui/btn_audio_sound.svg" alt="Sound FX" />
-            </button>
-            <button class="jg-title-audio jg-swf-btn" data-k="music" aria-label="Music">
-              <img src="./assets/ui/btn_audio_music.svg" alt="Music" />
-            </button>
-          </div>
-        </div>
-        <div class="jg-credits-panel hidden" role="dialog" aria-modal="true" aria-label="Credits">
-          <div class="jg-flash-card jg-credits-frame">
-            <img class="jg-panel-bg" src="./assets/ui/credits_panel.svg" alt="Credits" />
-            <div class="jg-credits-body">
-              <div class="jg-credits-dev">Ash</div>
-              <div class="jg-credits-port-label">Ported over to PixiJS by Ash</div>
-              <a class="jg-credits-link" href="https://github.com/ashcx" target="_blank" rel="noopener noreferrer">https://github.com/ashcx</a>
-            </div>
-            <button class="jg-swf-btn jg-credits-close" aria-label="Close credits">
-              <img src="./assets/ui/btn_close.svg" alt="Close" />
-            </button>
-          </div>
-        </div>
-      </div>
+      <button class="jg-tutorial-skip hidden">Skip Tutorial</button>`;
+    const postTitleMarkup = `
       <div class="jg-story-screen hidden">
         <div class="jg-story-stage">
           <div class="jg-story-card">
@@ -593,21 +571,15 @@ export class HudController {
         <button class="jg-story-skip">Skip</button>
       </div>
       <div class="jg-modal-backdrop hidden"></div>
-      <div class="jg-transition-veil hidden" aria-hidden="true"></div>
-      <div class="jg-portrait-guard">
-        <div class="jg-pg-card">
-          <svg class="jg-pg-icon" viewBox="0 0 80 80" aria-hidden="true">
-            <rect x="24" y="10" width="32" height="54" rx="6" fill="rgba(52,168,255,0.22)" stroke="#ffffff" stroke-width="3"/>
-            <circle cx="40" cy="57" r="2.6" fill="#ffffff"/>
-            <path d="M62 28c6 7 6 19 0 26" fill="none" stroke="#ffd200" stroke-width="3.2" stroke-linecap="round"/>
-            <path d="M58 51l4 4 5-3" fill="none" stroke="#ffd200" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <h2>Rotate to Landscape</h2>
-          <p>Jelly Go! plays best horizontally across the full battlefield.</p>
-          <button class="jg-pg-dismiss">Continue in Portrait</button>
-        </div>
-      </div>
-    `;
+      <div class="jg-transition-veil hidden" aria-hidden="true"></div>`;
+
+    const existingTitle = adoptShell ? this.root.querySelector('.jg-title-screen') : null;
+    if (existingTitle) {
+      existingTitle.insertAdjacentHTML('beforebegin', gameplayMarkup);
+      existingTitle.insertAdjacentHTML('afterend', postTitleMarkup);
+    } else {
+      this.root.innerHTML = `${gameplayMarkup}${TITLE_AND_CREDITS_MARKUP}${postTitleMarkup}${PORTRAIT_GUARD_MARKUP}`;
+    }
 
     this.topLeftEl = this.root.querySelector('.jg-top-left')!;
     this.topRightEl = this.root.querySelector('.jg-top-right')!;
@@ -635,7 +607,6 @@ export class HudController {
     this.restartPopEl = this.root.querySelector('.jg-restart-pop')!;
     this.achToastEl = this.root.querySelector('.jg-ach-toast')!;
     this.tutorialStripEl = this.root.querySelector('.jg-tutorial-strip')!;
-    this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.webp')";
     this.tutorialPhotoEl = this.root.querySelector('.jg-tut-photo')!;
     this.tutorialTextEl = this.root.querySelector('.jg-tutorial-text')!;
     this.tutorialStrengthPillsEl = this.root.querySelector('.jg-tut-strength-pills')!;
@@ -672,6 +643,7 @@ export class HudController {
       e.stopPropagation();
       this.cb.onDomGesture?.();
       this.cb.onButtonSound();
+      this.hydrateDeferredImages(this.creditsEl);
       if (areElementImagesReady(this.creditsEl)) {
         this.creditsEl.classList.remove('hidden');
       } else {
@@ -828,17 +800,25 @@ export class HudController {
     this.root.addEventListener('pointerover', this.onHudPointerOver);
   }
 
+  private hydrateDeferredImages(container: ParentNode = this.root): void {
+    hydrateDeferredContainerImages(container);
+    if (
+      container === this.root &&
+      this.tutorialStripEl &&
+      !this.tutorialStripEl.style.backgroundImage
+    ) {
+      this.tutorialStripEl.style.backgroundImage = "url('./assets/tutorial/strip-blueprint.webp')";
+    }
+  }
+
   public async preloadTitleAssets(): Promise<void> {
     await preloadImages(TITLE_ASSETS, 5, { pin: true });
     await ensureElementImagesReady(this.titleEl);
   }
 
-  public async preloadGameplayHudAssets(levelId = 'l1'): Promise<void> {
-    const tutUrls = TUTORIAL_ASSETS_BY_LEVEL[levelId] ?? [];
-    await Promise.all([
-      preloadImages(GAMEPLAY_HUD_ASSETS, 6, { pin: true }),
-      tutUrls.length > 0 ? preloadImages(tutUrls, 6) : Promise.resolve(),
-    ]);
+  public async preloadGameplayHudAssets(_levelId = 'l1'): Promise<void> {
+    this.hydrateDeferredImages(this.root);
+    await preloadImages(GAMEPLAY_HUD_ASSETS, 6, { pin: true });
   }
 
   public async preloadTutorialAssetsForLevel(levelId: string): Promise<void> {
@@ -850,11 +830,11 @@ export class HudController {
       await preloadImages(
         [
           firstCard,
-          './assets/ui/story_1.svg',
-          './assets/ui/story_2.svg',
-          './assets/ui/story_3.svg',
-          './assets/ui/story_4.svg',
-          './assets/ui/story_after.svg',
+          './assets/ui/story_1.webp',
+          './assets/ui/story_2.webp',
+          './assets/ui/story_3.webp',
+          './assets/ui/story_4.webp',
+          './assets/ui/story_after.webp',
         ],
         3,
       );
@@ -862,12 +842,13 @@ export class HudController {
     }
     const tutUrls = TUTORIAL_ASSETS_BY_LEVEL[levelId];
     if (tutUrls && tutUrls.length > 0) {
-      await preloadImages(tutUrls, 4);
+      await preloadImages(tutUrls, 4, { pin: true });
     }
   }
 
-  public async preloadUiShell(): Promise<void> {
-    const marker = this.save?.markerLevel() ?? this.sim?.level.id ?? 'l1';
+  public async preloadUiShell(includeMarkerPreview = false): Promise<void> {
+    this.hydrateDeferredImages(this.root);
+    const marker = includeMarkerPreview ? (this.save?.markerLevel() ?? this.sim?.level.id ?? 'l1') : 'l1';
     const previewUrl = marker !== 'story' ? `./assets/previews/${marker}.webp` : './assets/previews/l1.webp';
     await Promise.all([
       preloadImages([...GAMEPLAY_HUD_ASSETS, ...PAUSE_ASSETS], 6, { pin: true }),
@@ -875,6 +856,11 @@ export class HudController {
     ]);
     this.ensurePauseView();
     this.ensureLevelsView();
+  }
+
+  public async preloadLevelPreview(levelId: string): Promise<void> {
+    if (!levelId || levelId === 'story') return;
+    await preloadImages([`./assets/previews/${levelId}.webp`], 2);
   }
 
   public async preloadSecondaryAssets(opts?: { skipStory?: boolean; skipEnding?: boolean }): Promise<void> {
@@ -893,17 +879,17 @@ export class HudController {
     if (!opts?.skipStory) {
       list.push(
         './assets/ui/story_0.svg',
-        './assets/ui/story_1.svg',
-        './assets/ui/story_2.svg',
-        './assets/ui/story_3.svg',
-        './assets/ui/story_4.svg',
-        './assets/ui/story_after.svg',
+        './assets/ui/story_1.webp',
+        './assets/ui/story_2.webp',
+        './assets/ui/story_3.webp',
+        './assets/ui/story_4.webp',
+        './assets/ui/story_after.webp',
       );
     }
     if (!opts?.skipEnding) {
       list.push('./assets/ui/end_splash.webp', './assets/ui/end_stats_panel.svg');
     }
-    await preloadImages(list, 3);
+    await preloadImages(list, 1);
   }
 
   private makePickerBackdropLayers(): HTMLElement[] {
@@ -1388,11 +1374,18 @@ export class HudController {
       this.stopUpgradeAllHold();
     }
     const scope = this.upgradeAllHoldScope ?? this.resolveUpgradeAllScope();
-    const anyReady =
-      !tutorialLocked && this.sim.buildings.some((b) => b.owner === 'blue' && b.type === scope && this.sim.canUpgrade(b));
-    const anyEligible =
-      !tutorialLocked &&
-      this.sim.buildings.some((b) => b.owner === 'blue' && b.type === scope && this.sim.isUpgradeAllowed(b));
+    let anyReady = false;
+    let anyEligible = false;
+    if (!tutorialLocked) {
+      const buildings = this.sim.buildings;
+      for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        if (b.owner !== 'blue' || b.type !== scope) continue;
+        if (!anyReady && this.sim.canUpgrade(b)) anyReady = true;
+        if (!anyEligible && this.sim.isUpgradeAllowed(b)) anyEligible = true;
+        if (anyReady && anyEligible) break;
+      }
+    }
     const holding = !tutorialLocked && this.upgradeAllHoldScope !== null;
     const disabled = tutorialLocked || (!anyReady && !anyEligible && !holding);
     const rightKey = `${scope}:${tutorialLocked}:${anyReady}:${anyEligible}:${holding}:${disabled}`;
@@ -1405,7 +1398,7 @@ export class HudController {
       lab: 'Upgrade All Labs',
     };
     const nextIcon = './assets/sprites/icon_upgrade_all.svg';
-    if (this.upgradeAllIconEl.getAttribute('src') !== nextIcon) {
+    if (this.modalOpen !== 'title' && this.upgradeAllIconEl.getAttribute('src') !== nextIcon) {
       this.upgradeAllIconEl.src = nextIcon;
     }
     if (this.upgradeAllBtn.dataset.scope !== scope) {
@@ -1550,12 +1543,13 @@ export class HudController {
     this.titlePlayBtn.setAttribute('aria-busy', String(busy));
   }
 
-  public showTitle(): void {
+  public showTitle(preserveCredits = false): void {
+    const keepCredits = preserveCredits && !this.creditsEl.classList.contains('hidden');
     this.hideTransitionVeil();
     this.setTitlePlayBusy(false);
     this.setModalState('title');
     this.modalBackdrop.classList.add('hidden');
-    this.creditsEl.classList.add('hidden');
+    if (!keepCredits) this.creditsEl.classList.add('hidden');
     this.titleEl.classList.remove('hidden');
     this.setAudioFlags(this.sfxEnabled, this.musicEnabled);
   }
@@ -1577,13 +1571,14 @@ export class HudController {
     this.storyScreenEl.classList.remove('hidden');
     this.storyScreenEl.classList.remove('demo');
     this.storyStageEl.classList.remove('hidden');
-    const src = kind === 'after' ? './assets/ui/story_after.svg' : `./assets/ui/story_${kind}.svg`;
-    if (this.storyArtEl.getAttribute('src') !== src) {
-      this.storyArtEl.src = src;
+    const src = kind === 'after' ? './assets/ui/story_after.webp' : `./assets/ui/story_${kind}.webp`;
+    const resolvedSrc = kind === 0 ? './assets/ui/story_0.svg' : src;
+    if (this.storyArtEl.getAttribute('src') !== resolvedSrc) {
+      this.storyArtEl.src = resolvedSrc;
     }
     this.storyArtEl.classList.remove('hidden');
     this.storyArtEl.onerror = () => {
-      if (this.storyArtEl.getAttribute('src') === src) {
+      if (this.storyArtEl.getAttribute('src') === resolvedSrc) {
         this.storyArtEl.classList.add('hidden');
       }
     };
@@ -1618,11 +1613,11 @@ export class HudController {
     if (kind === 0) {
       void preloadImages(
         [
-          './assets/ui/story_1.svg',
-          './assets/ui/story_2.svg',
-          './assets/ui/story_3.svg',
-          './assets/ui/story_4.svg',
-          './assets/ui/story_after.svg',
+          './assets/ui/story_1.webp',
+          './assets/ui/story_2.webp',
+          './assets/ui/story_3.webp',
+          './assets/ui/story_4.webp',
+          './assets/ui/story_after.webp',
         ],
         2,
       );
@@ -1961,6 +1956,7 @@ export class HudController {
       this.stopProfSwap();
       return;
     }
+    this.hydrateDeferredImages(this.root);
     this.root.classList.add('tutorial-strip-active');
     this.tutorialStripEl.classList.remove('hidden');
     const levelId = this.sim?.level.id ?? '';
@@ -1972,6 +1968,7 @@ export class HudController {
   }
 
   public showTutorialGood(target: BuildingEntity | null, durationMs = 900): void {
+    this.hydrateDeferredImages(this.tutorialGoodEl);
     if (this.goodHideTimer !== null) {
       window.clearTimeout(this.goodHideTimer);
       this.goodHideTimer = null;
@@ -2425,7 +2422,9 @@ export class HudController {
       window.clearTimeout(this.profRestoreTimer);
       this.profRestoreTimer = null;
     }
-    this.tutorialProfEl.src = './assets/tutorial/professor-1.webp';
+    if (this.tutorialProfEl.getAttribute('src')) {
+      this.tutorialProfEl.src = './assets/tutorial/professor-1.webp';
+    }
   }
 
   /** Screen pixels per building-local unit for the action panel and info card. */
@@ -2488,6 +2487,7 @@ export class HudController {
       }
       return;
     }
+    this.hydrateDeferredImages(this.tooltipEl);
     if (
       this.input.lastInputMode === 'touch' &&
       !fromTouchRadial &&
@@ -2500,6 +2500,7 @@ export class HudController {
       }
       return;
     }
+    this.hydrateDeferredImages(this.tooltipEl);
 
     // Info_mc is parented to the building: always centred directly below it, never beside it.
     const pos = this.renderer.worldToScreen(previewTarget.x, previewTarget.y);
@@ -2585,14 +2586,23 @@ export class HudController {
     if (!this.sim) return;
 
     // 1. Original JellyBar_mc segments (memoized so DOM updates only when totals change)
-    const factions = FACTION_ORDER.filter((f) => f !== 'neutral' && snap.factionTotals[f] > 0);
-    const total = factions.reduce((acc, f) => acc + snap.factionTotals[f], 0);
-    const powerKey =
-      total > 0
-        ? factions.map((f) => `${f}:${snap.factionTotals[f]}`).join('|')
-        : snap.status === 'victory'
-          ? 'victory'
-          : 'empty';
+    const factions = this.activePowerFactions;
+    factions.length = 0;
+    let total = 0;
+    let powerKey = '';
+    for (let i = 0; i < FACTION_ORDER.length; i++) {
+      const f = FACTION_ORDER[i];
+      if (f === 'neutral') continue;
+      const val = snap.factionTotals[f];
+      if (val > 0) {
+        factions.push(f);
+        total += val;
+        powerKey += powerKey ? `|${f}:${val}` : `${f}:${val}`;
+      }
+    }
+    if (total === 0) {
+      powerKey = snap.status === 'victory' ? 'victory' : 'empty';
+    }
     if (powerKey !== this.lastPowerKey) {
       this.lastPowerKey = powerKey;
       if (total > 0) {
@@ -2600,7 +2610,7 @@ export class HudController {
         if (factionsKey !== this.lastPowerFactionsKey) {
           this.lastPowerFactionsKey = factionsKey;
           const nodes = factions.map((f) => {
-            let entry = this.powerSegNodes.get(f as 'blue' | 'red' | 'green' | 'black' | 'orange');
+            let entry = this.powerSegNodes.get(f);
             if (!entry) {
               const seg = document.createElement('div');
               seg.className = 'jg-power-seg';
@@ -2608,7 +2618,7 @@ export class HudController {
               const span = document.createElement('span');
               seg.appendChild(span);
               entry = { seg, span };
-              this.powerSegNodes.set(f as 'blue' | 'red' | 'green' | 'black' | 'orange', entry);
+              this.powerSegNodes.set(f, entry);
             }
             return entry.seg;
           });
@@ -2617,7 +2627,7 @@ export class HudController {
         for (const f of factions) {
           const val = snap.factionTotals[f];
           const pct = (val / total) * 100;
-          const entry = this.powerSegNodes.get(f as 'blue' | 'red' | 'green' | 'black' | 'orange')!;
+          const entry = this.powerSegNodes.get(f)!;
           entry.seg.style.width = `${pct.toFixed(2)}%`;
           const txt = String(val);
           if (entry.span.textContent !== txt) entry.span.textContent = txt;
@@ -2691,12 +2701,16 @@ export class HudController {
     }
 
     // 4b. Keep Flash locked Info_mc card visible when no transient hover/touch peek is active
-    const vpKey = `${this.viewport.width}x${this.viewport.height}`;
-    const vpChanged = vpKey !== this.lastTooltipViewport;
-    if (vpChanged) this.lastTooltipViewport = vpKey;
+    const vpW = this.viewport.width;
+    const vpH = this.viewport.height;
+    const vpChanged = vpW !== this.lastTooltipVpW || vpH !== this.lastTooltipVpH;
+    if (vpChanged) {
+      this.lastTooltipVpW = vpW;
+      this.lastTooltipVpH = vpH;
+    }
 
     const lockedInfo = this.modalOpen === 'none' ? (this.cb.getTutorialLockedInfoTarget?.() ?? null) : null;
-    const hoverTarget = this.input.getPreviewState().hoveredTarget;
+    const hoverTarget = this.input.getHoveredTarget();
     const touchPeekActive =
       this.input.lastInputMode === 'touch' && Boolean(this.input.peekTargetId || this.input.radialTargetId);
     if (lockedInfo && !this.previewSpec && !touchPeekActive && (!hoverTarget || hoverTarget.id === lockedInfo.id)) {
@@ -2846,10 +2860,10 @@ export class HudController {
         btn.style.marginTop = `${-btnSize / 2}px`;
         if (entry.badge.textContent !== act.costText) entry.badge.textContent = act.costText;
       }
-    }
 
-    this.radialContainer.style.left = `${screen.x}px`;
-    this.radialContainer.style.top = `${screen.y}px`;
+      this.radialContainer.style.left = `${screen.x}px`;
+      this.radialContainer.style.top = `${screen.y}px`;
+    }
   }
 
   private getActionsForBuilding(b: BuildingEntity): Array<{
@@ -2971,6 +2985,11 @@ export class HudController {
     this.lsPlayBtn.disabled = locked;
     this.lsPlayBtn.classList.toggle('disabled', locked);
     this.lsPlayTagEl.textContent = locked ? `Lvl ${this.levelTileLabel(level)} Locked` : `Play Lvl ${this.levelTileLabel(level)}`;
+
+    if (!locked && this.lastPrefetchedPreviewId !== levelId) {
+      this.lastPrefetchedPreviewId = levelId;
+      this.cb.onPreviewLevel?.(levelId);
+    }
   }
 
   private renderLevelsView(): void {

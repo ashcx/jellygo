@@ -412,7 +412,7 @@ async function runOne(runIdx) {
     const cacheReadTargets = [
       './assets/sounds/music1.opus',
       './assets/atlas/core-atlas-0.webp',
-      './assets/ui/story_4.svg',
+      './assets/ui/story_4.webp',
       './assets/backgrounds/bg_559.webp',
     ];
     const cacheHitResults = await client.eval(`(async () => {
@@ -547,11 +547,11 @@ async function runOne(runIdx) {
     await sleep(1200);
     await client.eval('window.__jellygo.resetPerfStats(); true');
     let l76Perf1x = null;
-    const perf1xDeadline = Date.now() + 4500;
+    const perf1xDeadline = Date.now() + 7500;
     while (Date.now() < perf1xDeadline) {
       await sleep(250);
       l76Perf1x = await client.eval('window.__jellygo.getPerfStats()');
-      if (l76Perf1x.samples >= 15) break;
+      if (l76Perf1x.samples >= 35) break;
     }
     await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     await client.eval('window.__jellygo.resetPerfStats(); true');
