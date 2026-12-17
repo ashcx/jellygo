@@ -1,5 +1,6 @@
 import { ACHIEVEMENTS, HAT_ACHIEVEMENT, STANDARD_HATS, achievementById, endingForVictory } from '../game/achievements';
 import type { DevFlag, DevState } from '../dev/devMode';
+import { findDevMenuPlacement } from './devMenuPlacement';
 import { FORT_RANGE, type DevBulkBuildingType, type GameSimulation } from '../game/simulation';
 import type { SaveStore } from '../game/save';
 import {
@@ -400,8 +401,9 @@ export class HudController {
   private transitionVeilEl!: HTMLElement;
 
   private lastRadialKey = '';
-  private devMenuEl: HTMLElement | null = null;
+  private devMenuEl: HTMLDetailsElement | null = null;
   private devToggleBtns: HTMLButtonElement[] = [];
+  private lastDevMenuLayoutKey = '';
   private devConvertEl: HTMLElement | null = null;
   private devConvertBtns: HTMLButtonElement[] = [];
   private devBulkConvertEl: HTMLElement | null = null;
@@ -2837,6 +2839,7 @@ export class HudController {
     // 5. Radial Action Ring around tapped/selected single friendly building
     this.syncRadialMenu();
     this.syncDevConvertMenu();
+    this.syncDevMenuPosition();
 
     if (!this.resultShown) {
       if (snap.status === 'victory' && (this.modalOpen === 'none' || this.modalOpen === 'victory')) {
@@ -2881,6 +2884,68 @@ export class HudController {
       btn.setAttribute('aria-pressed', String(on));
       btn.classList.toggle('on', on);
     }
+  }
+
+  private syncDevMenuPosition(): void {
+    const menu = this.devMenuEl;
+    if (!menu) return;
+    if (!menu.open) {
+      if (this.lastDevMenuLayoutKey) {
+        menu.style.position = '';
+        menu.style.left = '';
+        menu.style.top = '';
+        this.lastDevMenuLayoutKey = '';
+      }
+      return;
+    }
+
+    const menuRect = menu.getBoundingClientRect();
+    const levelRect = this.levelBtn.getBoundingClientRect();
+    const width = this.viewport.width;
+    const height = this.viewport.height;
+    const circles = this.sim.buildings.map((b) => {
+      const screen = this.renderer.worldToScreen(b.x, b.y);
+      return {
+        x: screen.x,
+        y: screen.y,
+        radius: this.sim.getBuildingVisualRadius(b) * this.renderer.worldScale,
+      };
+    });
+    const elements: Array<Element | null> = [
+      this.topRightEl,
+      this.leftThumbEl,
+      this.rightThumbEl,
+      this.root.querySelector('.jg-bottom-bar'),
+      this.tutorialStripEl,
+      this.tooltipEl,
+      this.devConvertEl,
+      this.root.parentElement?.querySelector('.jg-fps-pill') ?? null,
+      ...this.radialContainer.querySelectorAll('.jg-radial-btn'),
+    ];
+    const blockers = elements.flatMap((el) => {
+      if (!el || el.classList.contains('hidden')) return [];
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return [];
+      return [{ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }];
+    });
+    const geometryKey = [
+      `${width}x${height}:${menuRect.width}x${menuRect.height}:${levelRect.left}:${levelRect.bottom}`,
+      ...circles.map((circle) => `${circle.x}:${circle.y}:${circle.radius}`),
+      ...blockers.map((rect) => `${rect.left}:${rect.top}:${rect.right}:${rect.bottom}`),
+    ].join('|');
+    if (geometryKey === this.lastDevMenuLayoutKey) return;
+
+    const placement = findDevMenuPlacement({
+      preferred: { x: levelRect.left, y: levelRect.bottom + 6 },
+      viewport: { width, height },
+      size: { width: menuRect.width, height: menuRect.height },
+      circles,
+      blockers,
+    });
+    menu.style.position = 'fixed';
+    menu.style.left = `${placement?.x ?? levelRect.left}px`;
+    menu.style.top = `${placement?.y ?? levelRect.bottom + 6}px`;
+    this.lastDevMenuLayoutKey = geometryKey;
   }
 
   private triggerDevConvert(target: BuildingType): void {

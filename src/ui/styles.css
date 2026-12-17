@@ -2058,22 +2058,25 @@ html.jg-portrait .jg-ach-close {
 
 .jg-dev-controls {
   display: flex;
-  gap: 5px;
-  padding: 0 5px 5px;
+  gap: 4px;
+  padding: 0 4px 4px;
 }
 
 .jg-dev-toggle {
-  min-width: 54px;
+  min-width: 34px;
+  max-width: 48px;
   min-height: 44px;
-  padding: 4px 8px;
+  padding: 4px 2px;
   border-radius: 8px;
   border: 1.5px solid rgba(255, 255, 255, 0.45);
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1.1;
+  text-align: center;
+  white-space: normal;
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
