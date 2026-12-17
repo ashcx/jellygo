@@ -2035,28 +2035,31 @@ html.jg-portrait .jg-ach-close {
 }
 
 .jg-dev-menu {
-  position: fixed;
-  left: max(10px, env(safe-area-inset-left, 0px));
-  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  position: relative;
   z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 10px;
+  width: max-content;
+  border-radius: 8px;
   background: rgba(20, 10, 48, 0.86);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.4);
   pointer-events: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #ffd200;
 }
 
-.jg-dev-title {
+.jg-dev-menu summary {
+  padding: 4px 8px;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.6px;
-  padding-right: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.jg-dev-controls {
+  display: flex;
+  gap: 5px;
+  padding: 0 5px 5px;
 }
 
 .jg-dev-toggle {
@@ -2098,19 +2101,65 @@ html.jg-portrait .jg-ach-close {
 }
 
 .jg-dev-convert button {
-  min-width: 54px;
-  min-height: 44px;
-  padding: 4px 6px;
-  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 4px;
+  border-radius: 8px;
   border: 1.5px solid rgba(255, 255, 255, 0.5);
   background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
   font: inherit;
-  font-size: 12px;
+  font-size: 0;
   line-height: 1.1;
   cursor: pointer;
   pointer-events: auto;
   touch-action: manipulation;
+}
+
+.jg-dev-convert button img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.jg-dev-bulk {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jg-dev-bulk-btn {
+  display: flex;
+  width: 64px;
+  height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1.5px solid rgba(255,255,255,.65);
+  border-radius: 12px;
+  background: rgba(20,10,48,.86);
+  color: #fff;
+  font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.jg-dev-bulk-btn img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.jg-top-left.jg-top-left-dev {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .jg-dev-convert button.active {

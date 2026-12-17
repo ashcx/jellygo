@@ -6,7 +6,7 @@ import { AIManager } from './game/ai';
 import type { SoundManager } from './game/audio';
 import { achievementById, evaluateUnlocks } from './game/achievements';
 import { sanitizeQuality, type SaveStore } from './game/save';
-import { GameSimulation } from './game/simulation';
+import { GameSimulation, type DevBulkBuildingType } from './game/simulation';
 import type {
   BuildingEntity,
   BuildingsConfigMap,
@@ -379,6 +379,7 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
       getDevState: () => dev.getState(),
       onDevFlagToggle: (flag) => dev.toggleFlag(flag),
       onDevConvertBuilding: (b, target) => handleDevConvert(b, target),
+      onDevConvertAllBuildings: (target) => handleDevConvertAll(target),
     },
     adoptedRoot,
   );
@@ -581,6 +582,13 @@ export async function startGameplayRuntime(ctx: GameplayRuntimeContext): Promise
       audio.play('error', 0.5);
       return;
     }
+    audio.play('transform', 0.75);
+    flushInstantSimEvents();
+  }
+
+  function handleDevConvertAll(target: DevBulkBuildingType): void {
+    if (!dev.enabled || !dev.cheat || !sim) return;
+    if (sim.devTransformBlueBuildings(target) === 0) return;
     audio.play('transform', 0.75);
     flushInstantSimEvents();
   }
