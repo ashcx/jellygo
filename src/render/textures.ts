@@ -69,12 +69,28 @@ function getWingScratchCanvas(): HTMLCanvasElement {
   return wingScratchCanvas;
 }
 
+function resolvedBlobMime(url: string, rawType: string | null | undefined): string | undefined {
+  const clean = (rawType || '').trim();
+  if ((!clean || clean.toLowerCase().startsWith('application/octet-stream')) && /\.avif(?:[?#]|$)/i.test(url)) {
+    return 'image/avif';
+  }
+  return clean || undefined;
+}
+
+function ensureBlobMime(url: string, rawCt: string | null, blob: Blob): Blob {
+  const ct = resolvedBlobMime(url, blob.type || rawCt);
+  if (ct && blob.type !== ct) {
+    return new Blob([blob], { type: ct });
+  }
+  return blob;
+}
+
 async function fetchBlobWithTimeout(url: string, timeoutMs: number): Promise<Blob> {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   if (!controller) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-    return await res.blob();
+    return ensureBlobMime(url, res.headers.get('content-type'), await res.blob());
   }
   const capTimer = setTimeout(
     () => controller.abort(new Error(`Timeout after ${timeoutMs * 2}ms loading ${url}`)),
@@ -91,7 +107,7 @@ async function fetchBlobWithTimeout(url: string, timeoutMs: number): Promise<Blo
   try {
     const res = await Promise.race([fetch(url, { signal: controller.signal }), aborted]);
     if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
-    return await Promise.race([res.blob(), aborted]);
+    return ensureBlobMime(url, res.headers.get('content-type'), await Promise.race([res.blob(), aborted]));
   } finally {
     clearTimeout(capTimer);
   }
@@ -557,7 +573,7 @@ export class AssetRegistry {
     if (inflight) return inflight;
 
     const prom = (async () => {
-      const bgResource = await loadBitmap(`./assets/backgrounds/bg_${bgId}.webp`, BG_FETCH_TIMEOUT_MS);
+      const bgResource = await loadBitmap(`./assets/backgrounds/bg_${bgId}.avif`, BG_FETCH_TIMEOUT_MS);
 
       const { w: pixW, h: pixH } = resourceDimensions(bgResource);
       const scale = pixW / 800;

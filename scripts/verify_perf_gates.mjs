@@ -39,6 +39,7 @@ const MIME_MAP = {
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
+  '.avif': 'image/avif',
   '.webp': 'image/webp',
   '.opus': 'audio/ogg',
   '.woff2': 'font/woff2',
@@ -413,7 +414,7 @@ async function runOne(runIdx) {
       './assets/sounds/music1.opus',
       './assets/atlas/core-atlas-0.webp',
       './assets/ui/story_4.webp',
-      './assets/backgrounds/bg_559.webp',
+      './assets/backgrounds/bg_559.avif',
     ];
     const cacheHitResults = await client.eval(`(async () => {
       const out = {};

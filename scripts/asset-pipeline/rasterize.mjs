@@ -61,7 +61,7 @@ const server = http.createServer(async (req, res) => {
       if (!resolved.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); res.end('forbidden'); return; }
       const data = await fs.readFile(resolved);
       const ext = path.extname(resolved).toLowerCase();
-      const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.webp' ? 'image/webp' : 'application/octet-stream';
+      const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.avif' ? 'image/avif' : ext === '.webp' ? 'image/webp' : 'application/octet-stream';
       res.writeHead(200, { 'Content-Type': mime }); res.end(data); return;
     }
     res.writeHead(404); res.end('not found');

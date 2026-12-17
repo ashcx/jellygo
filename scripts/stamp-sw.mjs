@@ -69,7 +69,7 @@ const bootSet = new Set([
           'assets/icons/icon-192.png',
           'assets/atlas/core-atlas.json',
           'assets/atlas/core-atlas-0.webp',
-          'assets/backgrounds/bg_559.webp',
+          'assets/backgrounds/bg_559.avif',
         ].includes(r),
     )
     .map((r) => `./${r}`),
@@ -105,7 +105,7 @@ const STORY_RELS = new Set([
   'assets/ui/story_3.webp',
   'assets/ui/story_4.webp',
   'assets/ui/story_after.webp',
-  'assets/backgrounds/bg_1389.webp',
+  'assets/backgrounds/bg_1389.avif',
   'assets/sounds/story_music.opus',
 ]);
 const CORE_EXTRA_RELS = new Set([
@@ -113,7 +113,7 @@ const CORE_EXTRA_RELS = new Set([
   'assets/tutorial/strip-blueprint.webp',
   'assets/tutorial/professor-1.webp',
   'assets/tutorial/good_badge.svg',
-  'assets/previews/l1.webp',
+  'assets/previews/l1.avif',
 ]);
 const TAIL_ONLY_SOUNDS = new Set([
   'assets/sounds/music1.opus',

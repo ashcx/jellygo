@@ -902,7 +902,7 @@ export class HudController {
   public async preloadUiShell(includeMarkerPreview = false): Promise<void> {
     this.hydrateDeferredImages(this.root);
     const marker = includeMarkerPreview ? (this.save?.markerLevel() ?? this.sim?.level.id ?? 'l1') : 'l1';
-    const previewUrl = marker !== 'story' ? `./assets/previews/${marker}.webp` : './assets/previews/l1.webp';
+    const previewUrl = marker !== 'story' ? `./assets/previews/${marker}.avif` : './assets/previews/l1.avif';
     await Promise.all([
       preloadImages([...GAMEPLAY_HUD_ASSETS, ...PAUSE_ASSETS], 6, { pin: true }),
       preloadImages([...LEVELS_ASSETS, previewUrl, ...CREDITS_ASSETS, ...RESULT_HATS_CHROME_ASSETS], 6),
@@ -913,7 +913,7 @@ export class HudController {
 
   public async preloadLevelPreview(levelId: string): Promise<void> {
     if (!levelId || levelId === 'story') return;
-    await preloadImages([`./assets/previews/${levelId}.webp`], 2);
+    await preloadImages([`./assets/previews/${levelId}.avif`], 2);
   }
 
   public async preloadSecondaryAssets(opts?: { skipStory?: boolean; skipEnding?: boolean }): Promise<void> {
@@ -1146,7 +1146,7 @@ export class HudController {
       </div>
       <div class="jg-ls-preview" role="button" tabindex="0" aria-label="Level preview">
         <div class="jg-ls-preview-stage">
-          <img class="jg-ls-preview-img" src="./assets/previews/l1.webp" alt="Level preview" decoding="async" />
+          <img class="jg-ls-preview-img" src="./assets/previews/l1.avif" alt="Level preview" decoding="async" />
           <div class="jg-ls-preview-lock hidden">
             <img src="./assets/ui/ls_lock.svg" alt="Locked" />
           </div>
@@ -3137,7 +3137,7 @@ export class HudController {
     if (best !== undefined) statsParts.push(`Best ${best}`);
     else if (locked) statsParts.push('Locked');
 
-    this.lsPreviewImg.src = `./assets/previews/${levelId}.webp`;
+    this.lsPreviewImg.src = `./assets/previews/${levelId}.avif`;
     this.lsPreviewLockEl.classList.toggle('hidden', !locked);
     this.lsPreviewBoxEl.classList.toggle('is-locked', locked);
     this.lsPreviewBoxEl.setAttribute('data-preview-id', levelId);
@@ -3245,7 +3245,7 @@ export class HudController {
     this.syncLevelsAudioUI();
     this.setLevelPreview(this.lsSelectedLevelId, { armedTouch: this.lsTouchArmed });
     void preloadImages(
-      list.map((l) => `./assets/previews/${l.id}.webp`),
+      list.map((l) => `./assets/previews/${l.id}.avif`),
       3,
     );
   }
