@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Multi-run Chrome CDP performance & regression gate suite.
 // Usage: node scripts/verify_perf_gates.mjs [--runs=3]
-import { spawn } from 'node:child_process';
+import { assertGpuRenderer, spawnGpuChrome } from './chrome_gpu.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -310,15 +310,12 @@ async function runOne(runIdx) {
 
   const profile = `/tmp/opencode/jg_perf_r${runIdx}_${process.pid}`;
   await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
-  const chrome = spawn(
+  const chrome = await spawnGpuChrome(
     '/usr/bin/google-chrome',
     [
       '--headless=new',
       '--no-sandbox',
       '--disable-dev-shm-usage',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
       `--remote-debugging-port=${CDP}`,
       `--user-data-dir=${profile}`,
       '--window-size=1024,768',
@@ -361,6 +358,10 @@ async function runOne(runIdx) {
     const baseUrl = `http://127.0.0.1:${PORT}/`;
     await client.send('Page.navigate', { url: baseUrl });
     await waitFor(client, 'Boolean(window.__jellygo && window.__jellygo.getSim())', 180000, 'cold boot');
+    assertGpuRenderer(
+      await client.eval('window.__jellygo.getPerfStats().glRenderer'),
+      'verify_perf_gates WebGL renderer',
+    );
 
     const inventoryExpr = `(async () => {
       const want = ${JSON.stringify(expected)};

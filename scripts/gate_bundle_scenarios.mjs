@@ -4,7 +4,7 @@
 //     a reload on the warm cache does not re-download the bundle.
 //   B bundle 404: per-file WARM_SHELL fallback still completes the cache.
 //   C corrupt bundle bytes: decompression error falls back to per-file warm.
-import { spawn } from 'node:child_process';
+import { assertGpuRenderer, spawnGpuChrome } from './chrome_gpu.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -145,7 +145,19 @@ async function runScenario(name, mode) {
   const initialUrl = needsSeed ? `http://127.0.0.1:${PORT}/__seed` : baseUrl;
   const profile = `/tmp/opencode/jg_scenario_${name}_${process.pid}`;
   await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
-  const chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${CDP}`, `--user-data-dir=${profile}`, `--window-size=1024,768`, initialUrl], { detached: true, stdio: 'ignore' });
+  const chrome = await spawnGpuChrome(
+    '/usr/bin/google-chrome',
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      `--remote-debugging-port=${CDP}`,
+      `--user-data-dir=${profile}`,
+      '--window-size=1024,768',
+      initialUrl,
+    ],
+    { detached: true, stdio: 'ignore' },
+  );
   let client;
   try {
     let wsUrl = null;
@@ -166,6 +178,10 @@ async function runScenario(name, mode) {
       await client.send('Page.navigate', { url: baseUrl });
     }
     await waitFor(client, 'Boolean(window.__jellygo && window.__jellygo.getSim())', 180000, 'boot');
+    assertGpuRenderer(
+      await client.eval('window.__jellygo.getPerfStats().glRenderer'),
+      'gate_bundle_scenarios WebGL renderer',
+    );
     const inventoryExpr = `(async () => {
       const want = ${JSON.stringify(expected)};
       const prefix = ${JSON.stringify(mountPrefix)};

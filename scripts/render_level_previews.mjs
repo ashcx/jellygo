@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertGpuRenderer, spawnGpuChrome } from './chrome_gpu.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(ROOT, 'public/assets/previews');
@@ -144,15 +145,12 @@ async function main() {
   let client;
   try {
     await waitForHttp(`http://127.0.0.1:${PORT}/`);
-    chrome = spawn(
+    chrome = await spawnGpuChrome(
       '/usr/bin/google-chrome',
       [
         '--headless=new',
         '--no-sandbox',
         '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
         `--remote-debugging-port=${CDP_PORT}`,
         `--user-data-dir=${profileDir}`,
         `http://127.0.0.1:${PORT}/?level=l1&preview=1&unlockAll=1`,
@@ -188,6 +186,10 @@ async function main() {
       if (ok) break;
       await sleep(200);
     }
+    assertGpuRenderer(
+      await client.eval('window.__jellygo.getPerfStats().glRenderer'),
+      'render_level_previews WebGL renderer',
+    );
     await client.eval('window.dispatchEvent(new Event("resize"))');
     await client.eval('document.fonts.ready');
     await sleep(150);
