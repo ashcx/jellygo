@@ -1388,7 +1388,47 @@ def prepare_pwa_icons() -> None:
     chrome_bin = Path("/usr/bin/google-chrome")
     if chrome_bin.exists():
         import base64
+        import os
         import tempfile
+        import time
+
+        def _x_ready(n: int) -> bool:
+            if Path(f"/tmp/.X11-unix/X{n}").exists():
+                return True
+            try:
+                return f"@/tmp/.X11-unix/X{n}\n" in Path("/proc/net/unix").read_text(errors="ignore")
+            except OSError:
+                return False
+
+        chrome_env = dict(os.environ)
+        chrome_env["GALLIUM_DRIVER"] = "d3d12"
+        xvfb = None
+        existing = re.match(r":(\d+)$", chrome_env.get("DISPLAY", ""))
+        if not (existing and _x_ready(int(existing.group(1)))):
+            for n in range(99, 130):
+                if _x_ready(n):
+                    continue
+                try:
+                    os.kill(int(Path(f"/tmp/.X{n}-lock").read_text().strip()), 0)
+                    continue
+                except (OSError, ValueError):
+                    pass
+                candidate = subprocess.Popen(
+                    ["Xvfb", f":{n}", "-ac", "-screen", "0", "1280x1024x24"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                deadline = time.time() + 5
+                while time.time() < deadline and candidate.poll() is None and not _x_ready(n):
+                    time.sleep(0.05)
+                if candidate.poll() is None and _x_ready(n):
+                    chrome_env["DISPLAY"] = f":{n}"
+                    xvfb = candidate
+                    break
+                candidate.kill()
+            if xvfb is None:
+                raise RuntimeError("No usable X display for D3D12 Chrome; refusing SwiftShader fallback")
 
         b64 = base64.b64encode(icon_svg.encode("utf-8")).decode("ascii")
         html = f"""<!doctype html><html><body style="margin:0;background:transparent;"><img src="data:image/svg+xml;base64,{b64}" style="width:100vw;height:100vh;display:block;"/></body></html>"""
@@ -1404,17 +1444,23 @@ def prepare_pwa_icons() -> None:
                         "--headless=new",
                         "--no-sandbox",
                         "--disable-dev-shm-usage",
+                        "--no-first-run",
+                        "--use-gl=angle",
+                        "--use-angle=gl",
                         "--default-background-color=00000000",
                         f"--window-size={sz},{sz}",
                         f"--screenshot={out_png}",
                         html_path.as_uri(),
                     ],
                     check=True,
+                    env=chrome_env,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
         finally:
             html_path.unlink(missing_ok=True)
+            if xvfb is not None:
+                xvfb.terminate()
         print(f"Prepared PWA icons in {icon_dir}")
 
 

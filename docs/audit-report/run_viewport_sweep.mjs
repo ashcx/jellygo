@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnGpuChrome } from '../../scripts/chrome_gpu.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -354,15 +355,12 @@ async function main() {
 
   try {
     await waitForHttp(`http://127.0.0.1:${PREVIEW_PORT}/`);
-    chrome = spawn(
+    chrome = await spawnGpuChrome(
       '/usr/bin/google-chrome',
       [
         '--headless=new',
         '--no-sandbox',
         '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
         `--remote-debugging-port=${CDP_PORT}`,
         `--user-data-dir=${CHROME_PROFILE}`,
         `http://127.0.0.1:${PREVIEW_PORT}/`,

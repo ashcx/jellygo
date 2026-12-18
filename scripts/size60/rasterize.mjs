@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawnGpuChrome } from '../chrome_gpu.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -74,7 +74,7 @@ const profileDir = `/tmp/opencode/size60refs_prof_${process.pid}`;
 await fs.rm(profileDir, { recursive: true, force: true }).catch(() => {});
 let chrome, client;
 try {
-  chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profileDir}`, `http://127.0.0.1:${port}/__baker.html`], { detached: true, stdio: 'ignore' });
+  chrome = await spawnGpuChrome('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profileDir}`, `http://127.0.0.1:${port}/__baker.html`], { detached: true, stdio: 'ignore' });
   let wsUrl = null;
   for (let i = 0; i < 80 && !wsUrl; i++) {
     try { const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`); if (res.ok) { const list = await res.json(); wsUrl = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl)?.webSocketDebuggerUrl; } } catch {}

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnGpuChrome } from '../../scripts/chrome_gpu.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const AUDIT_DIR = path.join(ROOT, 'docs/audit-report');
@@ -299,20 +300,17 @@ async function main() {
 
   try {
     await waitForHttp(`http://127.0.0.1:${PREVIEW_PORT}/`);
-    chrome = spawn(
+    chrome = await spawnGpuChrome(
       '/usr/bin/google-chrome',
       [
         '--headless=new',
         '--no-sandbox',
         '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
         `--remote-debugging-port=${CDP_PORT}`,
         `--user-data-dir=${chromeProfile}`,
         'about:blank',
       ],
-      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+      { detached: true, stdio: 'ignore' },
     );
 
     let pageTarget = null;

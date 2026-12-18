@@ -11,6 +11,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync, gunzipSync } from 'node:zlib';
+import { hasD3d12Renderer, spawnGpuChrome } from './chrome_gpu.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -209,7 +210,7 @@ async function browserGate(distFiles) {
       await sleep(250);
     }
     await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
-    chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage',
+    chrome = await spawnGpuChrome('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage',
       `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`, '--window-size=1280,800', `${origin}/`],
       { detached: true, stdio: 'ignore' });
     let wsUrl = null;
@@ -290,6 +291,7 @@ async function browserGate(distFiles) {
     await sleep(5000);
     const stats = await client.eval('window.__jellygo.getPerfStats()');
     console.log(`perf stats after loadLevel+5s: ${JSON.stringify(stats)}`);
+    check(hasD3d12Renderer(stats?.glRenderer), 'D3D12 GPU renderer (no SwiftShader)', String(stats?.glRenderer));
   } finally {
     client?.close();
     if (chrome?.pid) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* gone */ } }

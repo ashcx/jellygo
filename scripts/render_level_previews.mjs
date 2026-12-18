@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnGpuChrome } from './chrome_gpu.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(ROOT, 'public/assets/previews');
@@ -90,15 +91,12 @@ async function main() {
   let client;
   try {
     await waitForHttp(`http://127.0.0.1:${PORT}/`);
-    chrome = spawn(
+    chrome = await spawnGpuChrome(
       '/usr/bin/google-chrome',
       [
         '--headless=new',
         '--no-sandbox',
         '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
         `--remote-debugging-port=${CDP_PORT}`,
         `--user-data-dir=${profileDir}`,
         `http://127.0.0.1:${PORT}/?level=l1&preview=1&unlockAll=1`,

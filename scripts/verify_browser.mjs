@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertGpuRenderer, spawnGpuChrome } from './chrome_gpu.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EVIDENCE_DIR = process.env.JG_EVIDENCE_DIR
@@ -151,15 +152,12 @@ async function main() {
   let client;
   try {
     await waitForHttp(`http://127.0.0.1:${PREVIEW_PORT}/`);
-    chrome = spawn(
+    chrome = await spawnGpuChrome(
       '/usr/bin/google-chrome',
       [
         '--headless=new',
         '--no-sandbox',
         '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
         `--remote-debugging-port=${CDP_PORT}`,
         `--user-data-dir=${chromeProfile}`,
         `http://127.0.0.1:${PREVIEW_PORT}/`,
@@ -276,6 +274,11 @@ async function main() {
       await pollBooted(true);
     }
     assert(await client.eval('Boolean(window.__jellygo && window.__jellygo.getSim())'), '__jellygo did not boot');
+    const glRenderer = assertGpuRenderer(
+      await client.eval('window.__jellygo.getPerfStats().glRenderer'),
+      'verify_browser WebGL renderer',
+    );
+    console.log('✓ D3D12 GPU renderer:', glRenderer);
 
     if (SWEEP) {
       await client.send('Emulation.setDeviceMetricsOverride', { width: 852, height: 393, deviceScaleFactor: 1, mobile: true });
@@ -3220,7 +3223,7 @@ async function main() {
     assert(await client.eval(`Boolean(document.querySelector('.jg-ending-modal'))`), 'S6-T3 l45 victory next must open ending modal');
     console.log('✓ S6-T3 l45 victory+ending follows the beat:', t3EndingMs);
 
-    // rAF is frozen and driven with absolute synthetic timestamps so mid-count sampling and the capture are deterministic under SwiftShader.
+    // rAF is frozen and driven with absolute synthetic timestamps so mid-count sampling and the capture are deterministic.
     await client.setViewport(852, 393, true);
     await client.eval(`window.__jellygo.loadLevel('l1')`);
     await sleep(400);

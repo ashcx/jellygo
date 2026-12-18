@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertGpuRenderer, spawnGpuChrome } from '../../../../scripts/chrome_gpu.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
@@ -188,15 +189,13 @@ async function cmdLaunch(flags) {
   });
   vite.unref();
 
-  const chrome = spawn(
+  const chrome = await spawnGpuChrome(
     'google-chrome',
     [
       '--headless=new',
       '--no-sandbox',
       '--disable-gpu-sandbox',
       '--enable-webgl',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
       `--remote-debugging-port=${cdpPort}`,
       `--user-data-dir=${userDataDir}`,
       `--window-size=${width},${height}`,
@@ -206,6 +205,7 @@ async function cmdLaunch(flags) {
       cwd: REPO_ROOT,
       detached: true,
       stdio: 'ignore',
+      persistentDisplay: true,
     },
   );
   chrome.unref();
@@ -215,6 +215,7 @@ async function cmdLaunch(flags) {
     await waitForHttp(baseUrl);
     const wsUrl = await waitForCdpTarget(cdpPort);
     const client = await connectCdp(wsUrl);
+    let glRenderer = null;
     try {
       await client.send('Page.enable');
       await client.send('Emulation.setDeviceMetricsOverride', {
@@ -232,6 +233,10 @@ async function cmdLaunch(flags) {
         await sleep(150);
       }
       if (!ready) throw new Error('App did not initialize window.__jellygo after launch');
+      glRenderer = assertGpuRenderer(
+        await client.eval('window.__jellygo.getPerfStats().glRenderer'),
+        'control-jellygo WebGL renderer',
+      );
     } finally {
       client.ws.close();
     }
@@ -244,6 +249,9 @@ async function cmdLaunch(flags) {
       wsUrl,
       previewPid: vite.pid,
       chromePid: chrome.pid,
+      xvfbPid: chrome.gpuDisplay?.pid ?? null,
+      display: chrome.gpuDisplay?.display ?? null,
+      glRenderer,
       userDataDir,
       evidenceDir,
       createdAt: new Date().toISOString(),
@@ -252,6 +260,7 @@ async function cmdLaunch(flags) {
     console.log(JSON.stringify(state, null, 2));
   } catch (err) {
     await stopPid(chrome.pid);
+    await stopPid(chrome.gpuDisplay?.pid);
     await stopPid(vite.pid);
     fs.rmSync(userDataDir, { recursive: true, force: true });
     throw err;
@@ -264,6 +273,8 @@ async function cmdDoctor(flags) {
     runId: run.runId,
     previewAlive: pidAlive(run.previewPid),
     chromeAlive: pidAlive(run.chromePid),
+    xvfbAlive: pidAlive(run.xvfbPid),
+    glRenderer: run.glRenderer ?? null,
     httpOk: false,
     cdpOk: false,
     appReady: false,
@@ -530,6 +541,7 @@ async function cmdCleanup(flags) {
   }
   const run = JSON.parse(fs.readFileSync(sp, 'utf8'));
   await stopPid(run.chromePid);
+  await stopPid(run.xvfbPid);
   await stopPid(run.previewPid);
   if (run.userDataDir) fs.rmSync(run.userDataDir, { recursive: true, force: true });
   fs.rmSync(sp, { force: true });
@@ -538,6 +550,7 @@ async function cmdCleanup(flags) {
       runId: run.runId,
       cleaned: true,
       chromeDead: !pidAlive(run.chromePid),
+      xvfbDead: !pidAlive(run.xvfbPid),
       previewDead: !pidAlive(run.previewPid),
       evidencePreservedAt: run.evidenceDir,
     }),

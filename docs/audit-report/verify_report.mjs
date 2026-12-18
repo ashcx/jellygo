@@ -1,8 +1,8 @@
 import http from 'node:http';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnGpuChrome } from '../../scripts/chrome_gpu.mjs';
 
 const REPORT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PREVIEW_PORT = 4203;
@@ -113,7 +113,7 @@ async function main() {
   const failedUrls = [];
 
   try {
-    chrome = spawn(
+    chrome = await spawnGpuChrome(
       '/usr/bin/google-chrome',
       [
         '--headless=new',

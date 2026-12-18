@@ -16,6 +16,7 @@ node .agents/skills/verify/scripts/control-jellygo.mjs launch --run-id my-run --
 ```
 
 - Auto-selects free preview and CDP ports (or pass `--port` / `--cdp-port`).
+- Chrome launches via `scripts/chrome_gpu.mjs`: D3D12 GPU (`--use-gl=angle --use-angle=gl`, `GALLIUM_DRIVER=d3d12`) on an owned Xvfb display, never SwiftShader. Launch fails unless the WebGL renderer is D3D12; the renderer and Xvfb pid are recorded in run state, `doctor` reports them, and `cleanup` stops the Xvfb.
 - Stores browser profile in `/tmp/jellygo-verify-profile-<run-id>`, state in `/tmp/jellygo-verify-<run-id>.json`, and evidence in `/tmp/jellygo-verify-evidence/<run-id>` (or `--evidence-dir <dir>`).
 
 ## Doctor

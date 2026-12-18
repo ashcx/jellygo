@@ -4,7 +4,7 @@
 //     a reload on the warm cache does not re-download the bundle.
 //   B bundle 404: per-file WARM_SHELL fallback still completes the cache.
 //   C corrupt bundle bytes: decompression error falls back to per-file warm.
-import { spawn } from 'node:child_process';
+import { spawnGpuChrome } from './chrome_gpu.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -91,7 +91,7 @@ async function runScenario(name, mode) {
   }
   const profile = `/tmp/opencode/jg_scenario_${name}_${process.pid}`;
   await fs.rm(profile, { recursive: true, force: true }).catch(() => {});
-  const chrome = spawn('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${CDP}`, `--user-data-dir=${profile}`, `--window-size=1024,768`, `http://127.0.0.1:${PORT}/`], { detached: true, stdio: 'ignore' });
+  const chrome = await spawnGpuChrome('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${CDP}`, `--user-data-dir=${profile}`, `--window-size=1024,768`, `http://127.0.0.1:${PORT}/`], { detached: true, stdio: 'ignore' });
   let client;
   try {
     let wsUrl = null;
