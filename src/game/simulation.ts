@@ -485,6 +485,7 @@ export class GameSimulation {
     let converted = 0;
     for (const b of this.buildings) {
       if (b.owner !== 'blue' || b.type === targetType) continue;
+      if (b.type === 'lab' && b.labState !== 'idle') continue;
       if (this.devTransformBuilding(b, targetType)) converted++;
     }
     return converted;
