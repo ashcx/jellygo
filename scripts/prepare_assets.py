@@ -330,7 +330,6 @@ def prepare_fonts() -> None:
 
 def prepare_backgrounds(levels: list[dict[str, Any]]) -> None:
     bg_ids = sorted({lvl["backgroundId"] for lvl in levels if lvl.get("backgroundId")})
-    palettes: dict[str, dict[str, str]] = {}
 
     for cid in bg_ids:
         src = SVG_SRC / f"DefineSprite_{cid}" / "1.svg"
@@ -343,11 +342,9 @@ def prepare_backgrounds(levels: list[dict[str, Any]]) -> None:
             raise RuntimeError(f"Background {cid} missing root <g>")
         _, _, _, _, tx, ty = parse_matrix(main_g.attrib.get("transform"))
         set_svg_viewport(root, tx, ty, 800, 600)
-        palettes[str(cid)] = extract_bg_palette(root)
         write_svg(root, PUB / "backgrounds" / f"bg_{cid}.svg")
 
-    (DATA_DIR / "bg_palettes.json").write_text(json.dumps(palettes, indent=2) + "\n", encoding="utf-8")
-    print(f"Prepared {len(bg_ids)} backgrounds + bg_palettes.json")
+    print(f"Prepared {len(bg_ids)} backgrounds")
 
 
 def _extract_jelly_shell(tree_root: ET.Element, out_path: Path) -> None:
