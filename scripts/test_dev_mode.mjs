@@ -323,6 +323,60 @@ function bulkTransformProbe(G) {
     check(`bulk.noStats.${target}`, deepStats(sim) === statsBefore && sim.statsVersion === statsVersionBefore);
     cases++;
   }
+
+  // Active (charging / loaded) labs must be preserved during bulk conversion, while idle labs
+  // (including labs that have already fired) convert normally.
+  sim.devTransformBlueBuildings('lab');
+  const [labA, labB] = blueBuildings;
+  labA.n = 100;
+  labB.n = 100;
+
+  // 1. Charging lab preserved; idle lab converts.
+  check('bulk.lab.startCharging', sim.startLabWeapon(labA, 'freeze') && labA.labState === 'charging');
+  sim.update(0.5);
+  const chargeElapsedBefore = labA.labChargeElapsed;
+  sim.events.length = 0;
+  const convertedWithCharging = sim.devTransformBlueBuildings('fort');
+  check(
+    'bulk.lab.skipCharging',
+    convertedWithCharging === 1 &&
+      labA.type === 'lab' &&
+      labA.labState === 'charging' &&
+      labA.labWeapon === 'freeze' &&
+      labA.labChargeElapsed === chargeElapsedBefore &&
+      labB.type === 'fort' &&
+      sim.events.filter((ev) => ev.type === 'transform').length === 1,
+    `converted=${convertedWithCharging}, labA=${labA.type}:${labA.labState}, labB=${labB.type}`,
+  );
+
+  // 2. Loaded lab preserved; other blue building converts.
+  for (let i = 0; i < 400 && labA.labState === 'charging'; i++) sim.update(0.1);
+  check('bulk.lab.reachedLoaded', labA.labState === 'loaded');
+  sim.events.length = 0;
+  const convertedWithLoaded = sim.devTransformBlueBuildings('boss');
+  check(
+    'bulk.lab.skipLoaded',
+    convertedWithLoaded === 1 &&
+      labA.type === 'lab' &&
+      labA.labState === 'loaded' &&
+      labA.labWeapon === 'freeze' &&
+      labB.type === 'boss' &&
+      sim.events.filter((ev) => ev.type === 'transform').length === 1,
+    `converted=${convertedWithLoaded}, labA=${labA.type}:${labA.labState}, labB=${labB.type}`,
+  );
+
+  // 3. Fired lab (returned to idle) converts along with other buildings.
+  const foe = sim.buildings.find((b) => b.owner !== 'blue' && b.owner !== 'neutral');
+  check('bulk.lab.fireLoaded', Boolean(foe) && sim.sendTroops(labA, foe, 0.5) > 0 && labA.labState === 'idle');
+  sim.events.length = 0;
+  const convertedAfterFire = sim.devTransformBlueBuildings('fort');
+  check(
+    'bulk.lab.convertAfterFire',
+    convertedAfterFire === 2 && labA.type === 'fort' && labB.type === 'fort',
+    `converted=${convertedAfterFire}, labA=${labA.type}, labB=${labB.type}`,
+  );
+  cases += 3;
+
   return { cases };
 }
 
